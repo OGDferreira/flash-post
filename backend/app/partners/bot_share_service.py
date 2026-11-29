@@ -93,6 +93,8 @@ def partnership_out(part: BotPartner, owner: User | None, partner: User | None, 
         "invite_expires_at": part.invite_expires_at.isoformat() if part.invite_expires_at else None,
         "expired": invite_expired(part),
         "split_by_kind": part.split_by_kind or None,
+        "commission_cycle_every": part.commission_cycle_every,
+        "commission_cycle_owner_takes": part.commission_cycle_owner_takes,
         "owner": user_brief(owner),
         "partner": user_brief(partner),
     }
@@ -239,14 +241,35 @@ async def partner_access(
     return PartnerAccess(partnership=part, bot=bot, owner_workspace=workspace)
 
 
+def _is_cycle_owner_sale(part: BotPartner, prior_sales_count: int) -> bool:
+    """True when this sale (the (prior_sales_count + 1)-th for the partnership) falls in the
+    owner's slice of the commission cycle.
+
+    With every=X and owner_takes=Y: within each cycle of X sales, the last Y go to the owner
+    (positions X-Y, X-Y+1, ..., X-1 within the cycle). Example: every=5, owner_takes=1 →
+    sales #5, 10, 15, … go to the owner.
+    """
+    every = part.commission_cycle_every
+    takes = part.commission_cycle_owner_takes
+    if not every or not takes or takes <= 0 or every <= 0 or takes >= every:
+        return False
+    pos = prior_sales_count % every
+    return pos >= (every - takes)
+
+
 async def record_sale_split(db: AsyncSession, order: TgOrder) -> list[BotPartnerSale]:
     """On a paid order, record the split for every active partner of the bot, once each.
 
     One ledger row per (order, partnership). ``net`` is the order net after the gateway fee
     minus that partnership's bot fee; the partner's percent of that net is theirs and the
-    owner keeps the rest (per row, relative to that partner). Idempotent: a partner already
-    recorded for this order is skipped. Returns the rows created (empty when the bot has no
-    active partner or everything was already recorded). Caller commits.
+    owner keeps the rest (per row, relative to that partner).
+
+    When the commission cycle rule is active (commission_cycle_every / commission_cycle_owner_takes)
+    and this sale falls in the owner's slice of the cycle, the owner receives 100% of the net
+    (partner_amount = 0, is_cycle_owner_sale = True). The two rules can be active simultaneously.
+
+    Idempotent: a partner already recorded for this order is skipped. Returns the rows created
+    (empty when the bot has no active partner or everything was already recorded). Caller commits.
     """
     parts = await active_partners_of_bot(db, order.bot_id)
     if not parts:
@@ -267,9 +290,23 @@ async def record_sale_split(db: AsyncSession, order: TgOrder) -> list[BotPartner
         net = net_after_gateway - bot_fee
         if net < 0:
             net = Decimal("0.00")
-        pct = effective_percent(part, order.kind)  # per-kind override, else general percent
-        partner_amount = _floor(net * pct / Decimal(100))
-        owner_amount = net - partner_amount
+        # Count prior sales for this partnership to determine cycle position.
+        prior_count = int(
+            await db.scalar(
+                select(func.count(BotPartnerSale.id)).where(
+                    BotPartnerSale.partnership_id == part.id
+                )
+            ) or 0
+        )
+        cycle_owner = _is_cycle_owner_sale(part, prior_count)
+        if cycle_owner:
+            pct = Decimal("0.00")
+            partner_amount = Decimal("0.00")
+            owner_amount = net
+        else:
+            pct = effective_percent(part, order.kind)  # per-kind override, else general percent
+            partner_amount = _floor(net * pct / Decimal(100))
+            owner_amount = net - partner_amount
         sale = BotPartnerSale(
             partnership_id=part.id,
             order_id=order.id,
@@ -283,6 +320,7 @@ async def record_sale_split(db: AsyncSession, order: TgOrder) -> list[BotPartner
             partner_percent=pct,
             partner_amount=partner_amount,
             owner_amount=owner_amount,
+            is_cycle_owner_sale=cycle_owner,
             paid_at=order.paid_at or utc_now(),
         )
         db.add(sale)
@@ -331,6 +369,7 @@ async def finance_summary(
             "payout_status": s.payout_status,
             "status_note": s.status_note,
             "status_changed_at": s.status_changed_at.isoformat() if s.status_changed_at else None,
+            "is_cycle_owner_sale": s.is_cycle_owner_sale,
         }
         for s in rows
     ]
@@ -452,8 +491,12 @@ async def compare_totals(
 
 
 async def notify_partner_sales(db: AsyncSession, sales: list[BotPartnerSale]) -> None:
-    """After a shared-bot sale is recorded, tell each partner their cut: in-app + web push
-    (via notify_user) and, if they set one, an HTTP webhook. Best-effort; never raises."""
+    """After a shared-bot sale is recorded, notify the **owner** (not the partner) of each
+    sale. The sales belong to the owner's operation, so only the owner is notified.
+
+    If the partner set a webhook, it still fires so they can track their own commission ledger.
+    Best-effort; never raises.
+    """
     import logging
 
     log = logging.getLogger(__name__)
@@ -463,14 +506,15 @@ async def notify_partner_sales(db: AsyncSession, sales: list[BotPartnerSale]) ->
             bot = await db.get(TgBot, sale.bot_id)
             bot_name = bot.name if bot is not None else "bot"
             gross = money(sale.gross)
-            share = money(sale.partner_amount)
+            owner_share = money(sale.owner_amount)
+            cycle_note = " (ciclo — 100% do dono)" if sale.is_cycle_owner_sale else f" Dono: {owner_share}."
             await notify_user(
                 db,
-                sale.partner_user_id,
+                sale.owner_user_id,
                 "bot_partner_sale",
-                "Nova venda na parceria 💸",
-                f"Venda de {gross} no {bot_name}. Sua parte ({sale.partner_percent}%): {share}.",
-                url="/bot/parceiros",
+                "Nova venda no bot compartilhado 💸",
+                f"Venda de {gross} no {bot_name} (parceiro: {part.partner_user_id if part else '?'}).{cycle_note}",
+                url="/bot",
             )
             await db.commit()
             if part is not None and part.notify_webhook_url:

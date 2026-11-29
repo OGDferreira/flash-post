@@ -92,6 +92,10 @@ class PartnershipUpdate(BaseModel):
     access_level: Annotated[str | None, Field(default=None, pattern="^(operational|read_only)$")] = None
     # Per-offer-kind percent overrides, e.g. {"plan": 50, "upsell": 30}; null/absent clears.
     split_by_kind: Annotated[dict[str, Decimal | None] | None, Field(default=None)] = None
+    # Commission cycle rule: every X sales, Y go fully to the owner. Both must be set together
+    # and owner_takes must be < every. Send null to clear the rule.
+    commission_cycle_every: Annotated[int | None, Field(default=None, ge=2)] = None
+    commission_cycle_owner_takes: Annotated[int | None, Field(default=None, ge=1)] = None
 
 
 def _clean_split_by_kind(raw: dict[str, Decimal | None] | None) -> dict[str, float] | None:
@@ -252,6 +256,21 @@ async def update_partnership(
         part.bot_fee = svc.money(payload.bot_fee)
     if payload.access_level is not None:
         part.access_level = payload.access_level
+    # Commission cycle rule: validate and save when either field is present in the payload.
+    cycle_fields = {"commission_cycle_every", "commission_cycle_owner_takes"}
+    if cycle_fields & payload.model_fields_set:
+        every = payload.commission_cycle_every if "commission_cycle_every" in payload.model_fields_set else part.commission_cycle_every
+        takes = payload.commission_cycle_owner_takes if "commission_cycle_owner_takes" in payload.model_fields_set else part.commission_cycle_owner_takes
+        if every is None and takes is None:
+            part.commission_cycle_every = None
+            part.commission_cycle_owner_takes = None
+        elif every is None or takes is None:
+            raise HTTPException(status_code=422, detail="Informe os dois campos do ciclo juntos (a cada X vendas, Y para o dono).")
+        elif takes >= every:
+            raise HTTPException(status_code=422, detail="'Y vendas para o dono' deve ser menor que 'a cada X vendas'.")
+        else:
+            part.commission_cycle_every = every
+            part.commission_cycle_owner_takes = takes
     if payload.status is not None:
         if payload.status not in ("ACTIVE", "PAUSED", "REVOKED"):
             raise HTTPException(status_code=422, detail="Status inválido.")

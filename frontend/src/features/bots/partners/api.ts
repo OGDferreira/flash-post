@@ -29,6 +29,8 @@ export type Partnership = {
   can_edit?: boolean;
   notify_webhook_url?: string | null;
   split_by_kind?: Partial<Record<SplitKind, number>> | null;
+  commission_cycle_every?: number | null;
+  commission_cycle_owner_takes?: number | null;
   flows?: { id: string; name: string }[];
 };
 
@@ -56,6 +58,7 @@ export type FinanceSale = {
   payout_status: CommissionStatus;
   status_note: string | null;
   status_changed_at: string | null;
+  is_cycle_owner_sale?: boolean;
 };
 
 export type FinancePayout = {
@@ -127,6 +130,8 @@ export function updatePartnership(
     status?: "ACTIVE" | "PAUSED" | "REVOKED";
     access_level?: AccessLevel;
     split_by_kind?: Partial<Record<SplitKind, number | null>> | null;
+    commission_cycle_every?: number | null;
+    commission_cycle_owner_takes?: number | null;
   },
 ) {
   return apiRequest<Partnership>(`/api/bot-partners/${id}`, { method: "PATCH", body });

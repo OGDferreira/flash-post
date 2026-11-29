@@ -211,10 +211,16 @@ async def test_sale_notifies_partner_and_webhook_config(client, db_session, owne
 
     from sqlalchemy import select as _select
 
+    # Notifications go to the owner (not the partner) — the sales belong to the owner's operation.
     notes = list(await db_session.scalars(
-        _select(AppNotification).where(AppNotification.user_id == partner.id, AppNotification.kind == "bot_partner_sale")
+        _select(AppNotification).where(AppNotification.user_id == owner_user.id, AppNotification.kind == "bot_partner_sale")
     ))
     assert len(notes) == 1
+    # Partner receives no sale notification.
+    partner_notes = list(await db_session.scalars(
+        _select(AppNotification).where(AppNotification.user_id == partner.id, AppNotification.kind == "bot_partner_sale")
+    ))
+    assert len(partner_notes) == 0
 
     # Partner configures a webhook URL for the shared bot.
     await client.post("/api/auth/login", headers={"X-CSRF-Token": await _csrf(client)},
