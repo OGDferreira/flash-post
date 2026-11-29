@@ -7,6 +7,9 @@ import { SubscriptionGate } from "@/features/subscription/SubscriptionGate";
 import { homePath } from "@/features/auth/homePanel";
 import { ContactsPage } from "@/pages/ContactsPage";
 import { CollaboratorInvitePage } from "@/features/auth/CollaboratorInvitePage";
+import { ConnectPage } from "@/pages/ConnectPage";
+import { ConnectSuccessPage } from "@/pages/ConnectSuccessPage";
+import { ConnectInvalidPage } from "@/pages/ConnectInvalidPage";
 import { Suspense, lazy, type ComponentType } from "react";
 import {
   BrowserRouter,
@@ -89,6 +92,9 @@ export default function App() {
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/convite/:token" element={<CollaboratorInvitePage />} />
+          <Route path="/connect/success" element={<ConnectSuccessPage />} />
+          <Route path="/connect/invalid" element={<ConnectInvalidPage />} />
+          <Route path="/connect/:token" element={<ConnectPage />} />
           <Route element={<RequireAuth />}>
             <Route element={<RequireWorkspaceUser />}>
               <Route element={<RequireCollaboratorAccess />}>

@@ -40,6 +40,7 @@ from app.global_chat.router import router as global_chat_router
 from app.legal import router as legal_router
 from app.models import DiagnosticsEvent
 from app.instagram.router import router as instagram_router
+from app.instagram.connection_links_router import router as instagram_connection_links_router
 from app.instagram.folders_router import router as instagram_folders_router
 from app.instagram.media_router import router as media_router
 from app.instagram.webhooks import router as instagram_webhooks_router
@@ -192,6 +193,7 @@ def create_app(static_assets_dir: Path | None = None) -> FastAPI:
     application.include_router(subscription_router)
     application.include_router(subscription_admin_router)
     application.include_router(instagram_router)
+    application.include_router(instagram_connection_links_router)
     application.include_router(instagram_automation_router)
     application.include_router(publications_router)
     application.include_router(instagram_webhooks_router)
