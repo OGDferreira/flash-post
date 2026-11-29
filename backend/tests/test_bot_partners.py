@@ -172,16 +172,12 @@ async def test_owner_marks_commission_paid_and_partner_sees_status(client, db_se
     assert res.status_code == 200, res.text
     assert res.json()["payout_status"] == "paid"
 
-    # Partner logs in and sees the status + the by-status totals.
+    # Partner logs in — finance endpoint is now blocked (partners don't see sales/revenue data).
     await client.post("/api/auth/login", headers={"X-CSRF-Token": await _csrf(client)},
                       json={"email": "augusto@example.com", "password": "partner password 123"})
     pheaders = {"X-CSRF-Token": await _csrf(client)}
     fin = await client.get(f"/api/bot-partners/shared/{bot['id']}/finance?period=all", headers=pheaders)
-    assert fin.status_code == 200, fin.text
-    body = fin.json()
-    assert body["sales"][0]["payout_status"] == "paid"
-    assert body["by_status"]["paid"]["count"] == 1
-    assert body["by_status"]["paid"]["partner_amount"] == 50.0
+    assert fin.status_code == 403, fin.text
 
     # A partner cannot change the status (not their endpoint / not their owner scope).
     nope = await client.patch(f"/api/bot-partners/sales/{sale.id}/status", headers=pheaders, json={"status": "pending"})

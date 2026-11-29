@@ -567,18 +567,8 @@ async def shared_get_flow(bot_id: uuid.UUID, flow_id: uuid.UUID, user: Authentic
 
 @router.get("/shared/{bot_id}/flows/{flow_id}/summary")
 async def shared_flow_summary(bot_id: uuid.UUID, flow_id: uuid.UUID, user: AuthenticatedUser, db: DbSession) -> dict:
-    access = await _access_or_404(db, user, bot_id, require_active=False)
-    flow = await _partner_flow_or_404(db, access.bot, flow_id)
-    leads = await db.scalar(select(func.count(TgLead.id)).where(TgLead.flow_id == flow.id))
-    vips = await db.scalar(
-        select(func.count(func.distinct(TgSubscription.lead_id)))
-        .join(TgLead, TgLead.id == TgSubscription.lead_id)
-        .where(TgLead.flow_id == flow.id, TgSubscription.status == "active")
-    )
-    revenue = await db.scalar(
-        select(func.coalesce(func.sum(TgOrder.amount), 0)).where(TgOrder.flow_id == flow.id, TgOrder.status == "paid")
-    )
-    return {"leads": int(leads or 0), "vips": int(vips or 0), "revenue": f"{Decimal(revenue or 0):.2f}"}
+    await _access_or_404(db, user, bot_id, require_active=False)
+    raise HTTPException(status_code=403, detail="Sócios não têm acesso a dados de leads ou vendas.")
 
 
 class SharedFlowSave(BaseModel):
@@ -697,35 +687,15 @@ async def shared_groups(bot_id: uuid.UUID, user: AuthenticatedUser, db: DbSessio
 
 
 @router.get("/shared/{bot_id}/analytics/full")
-async def shared_analytics(
-    bot_id: uuid.UUID, user: AuthenticatedUser, db: DbSession, period: AnalyticsPeriod = "today",
-    start_date: date | None = None, end_date: date | None = None,
-    flow_id: uuid.UUID | None = None, plan: str | None = Query(default=None, max_length=120),
-) -> dict:
-    from app.bots.analytics_full import full_analytics
-
-    access = await _access_or_404(db, user, bot_id, require_active=False)
-    zone = await user_time_zone(db, access.bot.workspace_id, user.id)
-    start, end = period_bounds(period, start_date, end_date, utc_now(), zone)
-    if start is None or end is None:
-        raise HTTPException(status_code=422, detail="Escolha um período limitado.")
-    data = await full_analytics(
-        db, access.bot.workspace_id, start, end, zone, bot_id=access.bot.id, flow_id=flow_id,
-        plan=(plan or "").strip() or None, hide=True,
-    )
-    data["period_label"] = period_label(start, end, zone)
-    return data
+async def shared_analytics(bot_id: uuid.UUID, user: AuthenticatedUser, db: DbSession) -> dict:
+    await _access_or_404(db, user, bot_id, require_active=False)
+    raise HTTPException(status_code=403, detail="Sócios não têm acesso a dados de análises.")
 
 
 @router.get("/shared/{bot_id}/finance")
-async def partner_finance(
-    bot_id: uuid.UUID, user: AuthenticatedUser, db: DbSession, period: AnalyticsPeriod = "30d",
-    start_date: date | None = None, end_date: date | None = None,
-) -> dict:
-    access = await _access_or_404(db, user, bot_id, require_active=False)
-    return await _finance_payload(
-        db, access.partnership, access.bot.workspace_id, user.id, period, start_date, end_date, as_owner=False
-    )
+async def partner_finance(bot_id: uuid.UUID, user: AuthenticatedUser, db: DbSession) -> dict:
+    await _access_or_404(db, user, bot_id, require_active=False)
+    raise HTTPException(status_code=403, detail="Sócios não têm acesso a dados financeiros.")
 
 
 async def _finance_payload(
