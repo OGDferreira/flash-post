@@ -60,6 +60,85 @@ function SplitByKindEditor({ part, onChanged }: { part: Partnership; onChanged: 
     </div>
   );
 }
+function CommissionCycleEditor({ part, onChanged }: { part: Partnership; onChanged: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [every, setEvery] = useState(String(part.commission_cycle_every ?? ""));
+  const [takes, setTakes] = useState(String(part.commission_cycle_owner_takes ?? ""));
+  const hasRule = part.commission_cycle_every != null && part.commission_cycle_owner_takes != null;
+  const save = useMutation({
+    mutationFn: () => {
+      const everyVal = every.trim() === "" ? null : Number(every.replace(",", "."));
+      const takesVal = takes.trim() === "" ? null : Number(takes.replace(",", "."));
+      return updatePartnership(part.id, {
+        commission_cycle_every: everyVal,
+        commission_cycle_owner_takes: takesVal,
+      });
+    },
+    onSuccess: onChanged,
+  });
+
+  return (
+    <div className="mt-3 rounded-xl border border-line bg-well/60 p-3">
+      <button
+        className="flex w-full items-center justify-between text-left text-xs font-medium text-fg-2"
+        onClick={() => setOpen((o) => !o)}
+        type="button"
+      >
+        <span>
+          Ciclo de comissão do dono{" "}
+          {hasRule
+            ? `(a cada ${part.commission_cycle_every} vendas, ${part.commission_cycle_owner_takes} vão ao dono)`
+            : "(desativado)"}
+        </span>
+        <span className="text-muted">{open ? "−" : "+"}</span>
+      </button>
+      {open && (
+        <>
+          <p className="mt-1 text-[11px] text-muted">
+            A cada X vendas do parceiro, Y delas vão 100% para o dono (parceiro recebe 0 nessas vendas). Pode combinar com a % geral.
+            Deixe em branco para desativar.
+          </p>
+          <div className="mt-2 flex flex-wrap items-end gap-2">
+            <label className="text-[11px] text-muted">
+              A cada X vendas
+              <input
+                className="field !min-h-9 !w-28 !text-sm"
+                inputMode="numeric"
+                placeholder="ex: 10"
+                value={every}
+                onChange={(e) => setEvery(e.target.value)}
+              />
+            </label>
+            <label className="text-[11px] text-muted">
+              Y vendas para o dono
+              <input
+                className="field !min-h-9 !w-28 !text-sm"
+                inputMode="numeric"
+                placeholder="ex: 1"
+                value={takes}
+                onChange={(e) => setTakes(e.target.value)}
+              />
+            </label>
+            <button
+              className="btn-secondary !min-h-8 !text-xs"
+              disabled={save.isPending}
+              onClick={() => save.mutate()}
+              type="button"
+            >
+              Salvar ciclo
+            </button>
+          </div>
+          {save.error && (
+            <p className="mt-1 text-xs text-danger">
+              {save.error instanceof ApiError ? save.error.message : "Não foi possível salvar."}
+            </p>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
 import { PartnerFinanceCard } from "./PartnerFinanceCard";
 import { OwnerComparisonDashboard } from "./OwnerComparisonDashboard";
 
@@ -156,6 +235,7 @@ function PartnerRow({ part, canZeroFee, onChanged }: { part: Partnership; canZer
         </p>
       )}
       <SplitByKindEditor part={part} onChanged={onChanged} />
+      <CommissionCycleEditor part={part} onChanged={onChanged} />
     </div>
   );
 }

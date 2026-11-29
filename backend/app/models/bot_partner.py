@@ -88,6 +88,11 @@ class BotPartner(Base):
     invited_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
     )
+    # Commission cycle rule: every ``commission_cycle_every`` sales by this partner,
+    # ``commission_cycle_owner_takes`` of them go fully to the owner (partner gets 0).
+    # Both must be set together and commission_cycle_owner_takes < commission_cycle_every.
+    commission_cycle_every: Mapped[int | None] = mapped_column(Integer)
+    commission_cycle_owner_takes: Mapped[int | None] = mapped_column(Integer)
     # Optional webhook the partner sets to receive a sale ping (Telegram bot, Zapier, ...).
     notify_webhook_url: Mapped[str | None] = mapped_column(String(500))
     # Invite validity: a PENDING invite expires after this many days (set at invite time).
@@ -135,6 +140,10 @@ class BotPartnerSale(Base):
     partner_percent: Mapped[Decimal] = mapped_column(Numeric(5, 2), nullable=False)
     partner_amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
     owner_amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    # True when the owner took 100% of this sale due to the commission cycle rule.
+    is_cycle_owner_sale: Mapped[bool] = mapped_column(
+        default=False, server_default="false", nullable=False
+    )
     paid_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     # Commission settlement status the owner controls: 'pending' | 'paid' | 'denied'.
     payout_status: Mapped[str] = mapped_column(
