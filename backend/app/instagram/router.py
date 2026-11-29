@@ -143,6 +143,8 @@ def _connection_result_page(
 ) -> str:
     if return_to == "/dashboard":
         return f"{get_settings().public_base_url.rstrip('/')}/dashboard?{_result_params(outcome, account, account_id)}"
+    if return_to == "/connect/success":
+        return f"{get_settings().public_base_url.rstrip('/')}/connect/success?{_result_params(outcome, account, account_id)}"
     return _accounts_page(outcome, account, account_id)
 
 
@@ -820,7 +822,7 @@ async def _instagram_callback(
         logger.warning("Instagram OAuth callback with an invalid or expired state.")
         return RedirectResponse(_accounts_page("error"), status_code=303)
     return_to = pending.get("return_to")
-    if return_to not in {"/dashboard", "/feature/accounts"}:
+    if return_to not in {"/dashboard", "/feature/accounts", "/connect/success"}:
         return_to = "/feature/accounts"
 
     if error:
@@ -897,6 +899,7 @@ async def _instagram_callback(
             user,
             membership,
             return_to,
+            pending,
         )
     try:
         (
@@ -979,6 +982,14 @@ async def _instagram_callback(
         await resolve_account_diagnostics(db, account.id)
     await db.flush()
     connected_id = account.id
+    if pending.get("connection_link") is True:
+        from app.models import InstagramConnectionLink
+        from sqlalchemy import update as sa_update
+        await db.execute(
+            sa_update(InstagramConnectionLink)
+            .where(InstagramConnectionLink.token == pending.get("connection_link_token", ""))
+            .values(used_count=InstagramConnectionLink.used_count + 1)
+        )
     await db.commit()
     return RedirectResponse(
         _connection_result_page(return_to, "connected", username, connected_id), status_code=303
@@ -995,6 +1006,7 @@ async def _complete_unified_callback(
     user: User,
     membership: WorkspaceMember,
     return_to: str,
+    pending: dict | None = None,
 ) -> Response:
     """Finish a Unified Login connection: exchange the code once and connect every
     Instagram account the client shared, all sharing the one system-user token."""
@@ -1078,6 +1090,14 @@ async def _complete_unified_callback(
         if first_account_id is None:
             first_account_id = account.id
             first_username = username
+    if pending is not None and pending.get("connection_link") is True:
+        from app.models import InstagramConnectionLink
+        from sqlalchemy import update as sa_update
+        await db.execute(
+            sa_update(InstagramConnectionLink)
+            .where(InstagramConnectionLink.token == pending.get("connection_link_token", ""))
+            .values(used_count=InstagramConnectionLink.used_count + 1)
+        )
     await db.commit()
     return RedirectResponse(
         _connection_result_page(return_to, "connected", first_username, first_account_id),

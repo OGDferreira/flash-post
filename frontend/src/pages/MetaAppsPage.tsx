@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CircleHelp, Pencil, Plus, Save, Trash2, X } from "lucide-react";
+import { Check, CircleHelp, Copy, Link, Pencil, Plus, Save, Trash2, X } from "lucide-react";
 
 import { ErrorState, LoadingState } from "@/components/PageState";
 import { CopyField } from "@/components/ui/CopyField";
@@ -27,6 +27,17 @@ type InstagramMetaAppsResponse = {
   selected_app_id: string | null;
   apps: InstagramMetaApp[];
   platform?: { available: boolean; blocked: boolean; app_id: string | null };
+};
+
+type ConnectionLink = {
+  id: string;
+  token: string;
+  url: string;
+  label: string | null;
+  app_name: string | null;
+  use_platform: boolean;
+  created_at: string;
+  used_count: number;
 };
 
 
@@ -108,6 +119,39 @@ export function MetaAppsPage() {
   const removeMetaApp = useMutation({
     mutationFn: (id: string) => apiRequest(`/api/instagram/apps/${id}`, { method: "DELETE" }),
     onSuccess: invalidateApps,
+  });
+
+  const connectionLinks = useQuery({
+    queryKey: ["instagram", "connection-links"],
+    queryFn: () => apiRequest<ConnectionLink[]>("/api/instagram/connection-links"),
+    enabled: accounts.data?.can_manage === true,
+    retry: false,
+  });
+  const invalidateLinks = useCallback(() => {
+    void queryClient.invalidateQueries({ queryKey: ["instagram", "connection-links"] });
+  }, [queryClient]);
+  const [linkApp, setLinkApp] = useState<string>("platform");
+  const [linkLabel, setLinkLabel] = useState("");
+  const [copiedLinkId, setCopiedLinkId] = useState<string | null>(null);
+  const createLink = useMutation({
+    mutationFn: () =>
+      apiRequest<ConnectionLink>("/api/instagram/connection-links", {
+        method: "POST",
+        body: {
+          use_platform: linkApp === "platform",
+          app_id: linkApp !== "platform" ? linkApp : null,
+          label: linkLabel.trim() || null,
+        },
+      }),
+    onSuccess: () => {
+      setLinkLabel("");
+      invalidateLinks();
+    },
+  });
+  const deleteLink = useMutation({
+    mutationFn: (id: string) =>
+      apiRequest(`/api/instagram/connection-links/${id}`, { method: "DELETE" }),
+    onSuccess: invalidateLinks,
   });
 
   if (accounts.isLoading) return <LoadingState label="Carregando aplicativos Meta" />;
@@ -499,6 +543,116 @@ export function MetaAppsPage() {
             </button>
           </div>
         </form>
+      </section>
+      <section className="space-y-4 rounded-xl border border-line bg-surface p-4 sm:p-5">
+        <div>
+          <h3 className="font-medium text-fg">Links de conexão</h3>
+          <p className="mt-2 text-sm leading-6 text-muted">
+            Gere um link público para conectar uma conta Instagram ao seu workspace sem login no FlashPost.
+            Envie o link para alguém — ao abrir, vai direto para a tela de permissão do Instagram.
+          </p>
+        </div>
+
+        {connectionLinks.isLoading && <LoadingState label="Carregando links" />}
+        {!connectionLinks.isLoading && connectionLinks.data && (
+          <div className="space-y-2">
+            {connectionLinks.data.length === 0 && (
+              <p className="rounded-lg border border-dashed border-line px-4 py-3 text-sm text-muted">
+                Nenhum link gerado ainda.
+              </p>
+            )}
+            {connectionLinks.data.map((link) => (
+              <div key={link.id} className="flex flex-col gap-2 rounded-lg border border-line bg-surface-inset p-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {link.label && <span className="font-medium text-sm text-fg">{link.label}</span>}
+                    <span className="rounded-full bg-surface px-2 py-0.5 text-xs text-muted border border-line">
+                      {link.app_name ?? "App removido"}
+                    </span>
+                    {link.used_count > 0 && (
+                      <span className="rounded-full bg-success/10 px-2 py-0.5 text-xs text-success">
+                        {link.used_count === 1 ? "1 uso" : `${link.used_count} usos`}
+                      </span>
+                    )}
+                  </div>
+                  <p className="mt-1 font-mono text-xs text-muted truncate">{link.url}</p>
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  <button
+                    className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-line px-3 text-sm text-fg-2 hover:bg-surface-raised transition"
+                    type="button"
+                    onClick={async () => {
+                      await navigator.clipboard.writeText(link.url);
+                      setCopiedLinkId(link.id);
+                      setTimeout(() => setCopiedLinkId(null), 1500);
+                    }}
+                  >
+                    {copiedLinkId === link.id ? <Check size={13} className="text-success" /> : <Copy size={13} />}
+                    {copiedLinkId === link.id ? "Copiado" : "Copiar"}
+                  </button>
+                  <button
+                    className="grid size-9 place-items-center rounded-lg border border-danger/30 text-danger hover:bg-danger-soft disabled:opacity-60"
+                    type="button"
+                    aria-label="Remover link"
+                    disabled={deleteLink.isPending}
+                    onClick={async () => {
+                      if (await confirmAction("Remover este link de conexão? Quem tiver o link não conseguirá mais usá-lo.")) {
+                        deleteLink.mutate(link.id);
+                      }
+                    }}
+                  >
+                    <Trash2 size={13} />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        <form
+          className="flex flex-col gap-3 border-t border-line-soft pt-4 sm:flex-row sm:items-end"
+          onSubmit={(e) => {
+            e.preventDefault();
+            createLink.mutate();
+          }}
+        >
+          <label className="grid gap-1.5 text-sm text-fg-2 flex-1">
+            App para o link
+            <select
+              className="min-h-10 rounded-lg border border-line bg-surface-inset px-3 text-fg outline-none focus:border-brand"
+              value={linkApp}
+              onChange={(e) => setLinkApp(e.target.value)}
+            >
+              {metaApps.data?.platform?.available && !metaApps.data.platform.blocked && (
+                <option value="platform">App da plataforma (FlashPost)</option>
+              )}
+              {metaApps.data?.apps.map((app) => (
+                <option key={app.id} value={app.id}>{app.display_name}</option>
+              ))}
+            </select>
+          </label>
+          <label className="grid gap-1.5 text-sm text-fg-2 flex-1">
+            Rótulo (opcional)
+            <input
+              className="min-h-10 rounded-lg border border-line bg-surface-inset px-3 text-fg outline-none focus:border-brand"
+              maxLength={120}
+              placeholder="Ex.: Link para clientes"
+              value={linkLabel}
+              onChange={(e) => setLinkLabel(e.target.value)}
+            />
+          </label>
+          <button
+            className="inline-flex min-h-10 shrink-0 items-center gap-2 rounded-lg bg-brand px-4 py-2 text-sm font-medium text-white disabled:opacity-60"
+            type="submit"
+            disabled={createLink.isPending}
+          >
+            <Link size={15} />
+            {createLink.isPending ? "Gerando..." : "Gerar link"}
+          </button>
+        </form>
+        {createLink.error && (
+          <ErrorState message={createLink.error instanceof ApiError ? createLink.error.message : "Erro ao gerar link."} />
+        )}
       </section>
     </div>
   );
