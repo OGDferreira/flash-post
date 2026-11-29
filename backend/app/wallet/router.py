@@ -167,6 +167,16 @@ async def snakepay_breakdown(db, user: User, workspace_id: uuid.UUID) -> dict[st
             TgOrder.workspace_id == workspace_id, *paid_snake
         )
     )
+    # SnakePay routes the affiliate (sócio) split directly to the chief's ShopId at the
+    # gateway level, so the workspace owner's account only receives net_amount minus that
+    # outgoing split — not the full net_amount.
+    commissions_out = await db.scalar(
+        select(func.coalesce(func.sum(TgOrder.split_amount), 0)).where(
+            TgOrder.workspace_id == workspace_id,
+            TgOrder.split_chief_user_id.is_not(None),
+            *paid_snake,
+        )
+    )
     commissions = await db.scalar(
         select(func.coalesce(func.sum(TgOrder.split_amount), 0)).where(TgOrder.split_chief_user_id == user.id, *paid_snake)
     )
@@ -175,7 +185,11 @@ async def snakepay_breakdown(db, user: User, workspace_id: uuid.UUID) -> dict[st
         fees = _money(await db.scalar(
             select(func.coalesce(func.sum(TgOrder.platform_fee), 0)).where(TgOrder.workspace_id != workspace_id, *paid_snake)
         ))
-    return {"sales": _money(own), "commissions": _money(commissions), "fees": fees}
+    return {
+        "sales": max(Decimal("0.00"), _money(own) - _money(commissions_out)),
+        "commissions": _money(commissions),
+        "fees": fees,
+    }
 
 
 async def _falcon_fees(db) -> dict:
