@@ -1,49 +1,15 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, BarChart3, Bell, Check, CircleDollarSign, Pencil, Share2, X } from "lucide-react";
+import { ArrowLeft, Check, Pencil, Share2, X } from "lucide-react";
 
 import { ApiError } from "@/services/api";
 import { FlowEditor } from "../FlowEditor";
 import { BotApiProvider, partnerBotApi } from "../editor/apiBase";
-import { PartnerFinanceCard } from "./PartnerFinanceCard";
-import { SharedBotAnalytics } from "./SharedBotAnalytics";
-import { acceptInvite, declineInvite, mySharedBots, partnerFinance, setPartnerWebhook, sharedBotDetail, type Partnership } from "./api";
-
-function SaleNotifyCard({ botId, initialUrl }: { botId: string; initialUrl: string | null }) {
-  const queryClient = useQueryClient();
-  const [url, setUrl] = useState(initialUrl ?? "");
-  useEffect(() => { setUrl(initialUrl ?? ""); }, [initialUrl]);
-  const save = useMutation({
-    mutationFn: () => setPartnerWebhook(botId, url.trim() || null),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["bot-partners", "shared", botId] }),
-  });
-  return (
-    <div className="rounded-2xl border border-line bg-surface p-4">
-      <p className="flex items-center gap-2 text-sm font-semibold text-fg"><Bell size={15} /> Aviso de venda</p>
-      <p className="mt-0.5 text-xs text-muted">
-        Você já recebe aviso no app e por notificação push a cada venda. Para também receber em um webhook
-        (bot do Telegram, Zapier, n8n…), cole a URL aqui.
-      </p>
-      <div className="mt-3 flex flex-wrap items-end gap-2">
-        <input
-          className="field !min-h-9 min-w-[16rem] flex-1 !text-sm"
-          placeholder="https://… (opcional)"
-          value={url}
-          onChange={(e) => setUrl(e.target.value)}
-        />
-        <button className="btn-secondary !min-h-9" disabled={save.isPending} onClick={() => save.mutate()} type="button">
-          Salvar
-        </button>
-      </div>
-      {save.isSuccess && <p className="mt-2 text-xs text-success">Webhook salvo.</p>}
-      {save.error && <p className="mt-2 text-sm text-danger">{save.error instanceof ApiError ? save.error.message : "Não foi possível salvar."}</p>}
-    </div>
-  );
-}
+import { acceptInvite, declineInvite, mySharedBots, sharedBotDetail, type Partnership } from "./api";
 
 type View =
   | { kind: "list" }
-  | { kind: "bot"; botId: string; tab: "funil" | "analises" | "financeiro" }
+  | { kind: "bot"; botId: string }
   | { kind: "edit"; botId: string; flowId: string };
 
 function InviteCard({ part, onDone }: { part: Partnership; onDone: () => void }) {
@@ -64,18 +30,12 @@ function InviteCard({ part, onDone }: { part: Partnership; onDone: () => void })
   );
 }
 
-function SharedBotDetail({ botId, tab, onTab, onEdit, onBack }: {
-  botId: string; tab: "funil" | "analises" | "financeiro";
-  onTab: (t: "funil" | "analises" | "financeiro") => void; onEdit: (flowId: string) => void; onBack: () => void;
+function SharedBotDetail({ botId, onEdit, onBack }: {
+  botId: string; onEdit: (flowId: string) => void; onBack: () => void;
 }) {
   const detail = useQuery({ queryKey: ["bot-partners", "shared", botId], queryFn: () => sharedBotDetail(botId) });
   const flows = detail.data?.flows ?? [];
   const canEdit = detail.data?.can_edit ?? false;
-  const tabs: { id: "funil" | "analises" | "financeiro"; label: string; icon: typeof Pencil }[] = [
-    { id: "funil", label: "Funil", icon: Pencil },
-    { id: "analises", label: "Análises", icon: BarChart3 },
-    { id: "financeiro", label: "Financeiro", icon: CircleDollarSign },
-  ];
 
   return (
     <div className="space-y-4">
@@ -87,52 +47,31 @@ function SharedBotDetail({ botId, tab, onTab, onEdit, onBack }: {
         </div>
       </div>
 
-      <div className="flex flex-wrap gap-1.5">
-        {tabs.map((t) => {
-          const Icon = t.icon;
-          return (
-            <button key={t.id} className={`flex min-h-10 items-center gap-1.5 rounded-xl px-3 text-sm ${tab === t.id ? "bg-brand text-white" : "bg-well text-fg-2 hover:bg-surface"}`} onClick={() => onTab(t.id)} type="button">
-              <Icon size={15} /> {t.label}
+      <div className="space-y-2">
+        {!canEdit && detail.data?.access_level === "read_only" ? (
+          <p className="rounded-xl border border-line bg-well px-4 py-3 text-sm text-fg-2">Seu acesso a este bot é <strong>somente leitura</strong>: a edição do funil fica com o dono.</p>
+        ) : !canEdit ? (
+          <p className="rounded-xl border border-warning/30 bg-warning/10 px-4 py-3 text-sm text-warning">A parceria está pausada: você vê o funil, mas as edições ficam bloqueadas até o dono reativar.</p>
+        ) : null}
+        {flows.length === 0 && <p className="text-sm text-muted">Este bot ainda não tem um funil configurado pelo dono.</p>}
+        {flows.map((f) =>
+          canEdit ? (
+            <button key={f.id} className="flex w-full items-center justify-between rounded-2xl border border-line bg-surface px-4 py-3 text-left hover:border-brand" onClick={() => onEdit(f.id)} type="button">
+              <span className="font-medium text-fg">{f.name}</span>
+              <span className="flex items-center gap-1 text-sm text-accent"><Pencil size={15} /> Editar funil</span>
             </button>
-          );
-        })}
+          ) : (
+            <div key={f.id} className="flex w-full items-center justify-between rounded-2xl border border-line bg-surface px-4 py-3 text-left opacity-80">
+              <span className="font-medium text-fg">{f.name}</span>
+            </div>
+          ),
+        )}
       </div>
-
-      {tab === "funil" && (
-        <div className="space-y-2">
-          {!canEdit && detail.data?.access_level === "read_only" ? (
-            <p className="rounded-xl border border-line bg-well px-4 py-3 text-sm text-fg-2">Seu acesso a este bot é <strong>somente leitura</strong>: você acompanha Análises e Financeiro, mas a edição do funil fica com o dono.</p>
-          ) : !canEdit ? (
-            <p className="rounded-xl border border-warning/30 bg-warning/10 px-4 py-3 text-sm text-warning">A parceria está pausada: você vê o funil, mas as edições ficam bloqueadas até o dono reativar.</p>
-          ) : null}
-          {flows.length === 0 && <p className="text-sm text-muted">Este bot ainda não tem um funil configurado pelo dono.</p>}
-          {flows.map((f) =>
-            canEdit ? (
-              <button key={f.id} className="flex w-full items-center justify-between rounded-2xl border border-line bg-surface px-4 py-3 text-left hover:border-brand" onClick={() => onEdit(f.id)} type="button">
-                <span className="font-medium text-fg">{f.name}</span>
-                <span className="flex items-center gap-1 text-sm text-accent"><Pencil size={15} /> Editar funil</span>
-              </button>
-            ) : (
-              <div key={f.id} className="flex w-full items-center justify-between rounded-2xl border border-line bg-surface px-4 py-3 text-left opacity-80">
-                <span className="font-medium text-fg">{f.name}</span>
-              </div>
-            ),
-          )}
-        </div>
-      )}
-      {tab === "analises" && <SharedBotAnalytics botId={botId} />}
-      {tab === "financeiro" && (
-        <div className="space-y-4">
-          <SaleNotifyCard botId={botId} initialUrl={detail.data?.notify_webhook_url ?? null} />
-          <PartnerFinanceCard queryKey={["bot-partners", "partner-finance", botId]} fetchPanel={(period) => partnerFinance(botId, period)} />
-        </div>
-      )}
     </div>
   );
 }
 
-/** Partner view: the bots other owners shared with you — accept invites, edit the funnel,
- * see Análises and the finance panel with the profit split. */
+/** Partner view: the bots other owners shared with you — accept invites and edit the funnel. */
 export function SharedBotsPanel({ onEditingChange }: { onEditingChange?: (editing: boolean) => void }) {
   const queryClient = useQueryClient();
   const [view, setView] = useState<View>({ kind: "list" });
@@ -143,7 +82,7 @@ export function SharedBotsPanel({ onEditingChange }: { onEditingChange?: (editin
   if (view.kind === "edit") {
     return (
       <BotApiProvider value={partnerBotApi(view.botId)}>
-        <FlowEditor flowId={view.flowId} onBack={() => setView({ kind: "bot", botId: view.botId, tab: "funil" })} />
+        <FlowEditor flowId={view.flowId} onBack={() => setView({ kind: "bot", botId: view.botId })} />
       </BotApiProvider>
     );
   }
@@ -152,8 +91,6 @@ export function SharedBotsPanel({ onEditingChange }: { onEditingChange?: (editin
     return (
       <SharedBotDetail
         botId={view.botId}
-        tab={view.tab}
-        onTab={(tab) => setView({ kind: "bot", botId: view.botId, tab })}
         onEdit={(flowId) => setView({ kind: "edit", botId: view.botId, flowId })}
         onBack={() => setView({ kind: "list" })}
       />
@@ -186,7 +123,7 @@ export function SharedBotsPanel({ onEditingChange }: { onEditingChange?: (editin
       {active.length > 0 && (
         <section className="grid gap-2 sm:grid-cols-2">
           {active.map((p) => (
-            <button key={p.id} className="rounded-2xl border border-line bg-surface p-4 text-left hover:border-brand" onClick={() => setView({ kind: "bot", botId: p.bot_id, tab: "funil" })} type="button">
+            <button key={p.id} className="rounded-2xl border border-line bg-surface p-4 text-left hover:border-brand" onClick={() => setView({ kind: "bot", botId: p.bot_id })} type="button">
               <div className="flex items-center justify-between gap-2">
                 <p className="truncate font-semibold text-fg">{p.bot?.name ?? "Bot"}</p>
                 <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${p.status === "ACTIVE" ? "bg-success-soft text-success" : "bg-warning/15 text-warning"}`}>
