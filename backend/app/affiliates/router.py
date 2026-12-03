@@ -214,6 +214,9 @@ class MyChiefResponse(BaseModel):
 class PercentRequest(BaseModel):
     # Below 100: SmokePay refuses splits that take the whole net amount.
     participation_percent: Decimal = Field(ge=0, le=99, decimal_places=2)
+    # Commission cycle: every X sales by the sócio, Y go fully to the chief.
+    commission_cycle_every: int | None = Field(None, ge=2, le=1000)
+    commission_cycle_owner_takes: int | None = Field(None, ge=1, le=999)
 
 
 class AffiliateRow(BaseModel):
@@ -222,6 +225,8 @@ class AffiliateRow(BaseModel):
     full_name: str
     nickname: str
     participation_percent: Decimal
+    commission_cycle_every: int | None = None
+    commission_cycle_owner_takes: int | None = None
     since: str
     accounts_total: int
     accounts_connected: int
@@ -423,6 +428,8 @@ async def _row_for(db: AsyncSession, link: Affiliation, user: User, start, end) 
         full_name=user.full_name,
         nickname=user.nickname,
         participation_percent=percent,
+        commission_cycle_every=link.commission_cycle_every,
+        commission_cycle_owner_takes=link.commission_cycle_owner_takes,
         since=link.created_at.isoformat(),
         accounts_total=accounts_total,
         accounts_connected=accounts_connected,
@@ -655,6 +662,15 @@ async def set_participation(
             f"{user.full_name} definiu sua comissão em {float(payload.participation_percent):g}%. "
             "O novo percentual vale para as próximas vendas.", "/",
         )
+    # Commission cycle rule.
+    every = payload.commission_cycle_every
+    takes = payload.commission_cycle_owner_takes
+    if every is not None and takes is not None and takes < every:
+        link.commission_cycle_every = every
+        link.commission_cycle_owner_takes = takes
+    elif every is None and takes is None:
+        link.commission_cycle_every = None
+        link.commission_cycle_owner_takes = None
     await db.commit()
     start, end = period_bounds(period, start_date, end_date, utc_now())
     return await _row_for(db, link, affiliate, start, end)
