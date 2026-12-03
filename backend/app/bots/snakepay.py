@@ -27,7 +27,7 @@ from app.core.config import get_settings
 
 # Short connect timeout so an unreachable SnakePay falls back to SmokePay quickly.
 # 15 s read because PIX generation can legitimately be slow on the gateway side.
-_TIMEOUT = httpx.Timeout(connect=5.0, read=15.0, write=10.0, pool=5.0)
+_TIMEOUT = httpx.Timeout(connect=2.0, read=15.0, write=10.0, pool=2.0)
 
 CENT = Decimal("0.01")
 FEE_PERCENT = Decimal("3")
