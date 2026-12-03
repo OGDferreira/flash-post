@@ -366,6 +366,36 @@ def _add_transaction_fee(route: BillingRoute, fee: Decimal) -> None:
     route.splits.append({"parent": True, "amount": float(fee)})
 
 
+def _is_affiliation_cycle_owner_sale(link: Affiliation, prior_sales_count: int) -> bool:
+    """True when this sale falls in the chief's slice of the commission cycle.
+
+    With every=X and owner_takes=Y: the last Y positions in each cycle of X sales go to the chief.
+    Example: every=5, owner_takes=1 → sales #5, 10, 15, … go to the chief.
+    """
+    every = link.commission_cycle_every
+    takes = link.commission_cycle_owner_takes
+    if not every or not takes or takes <= 0 or every <= 0 or takes >= every:
+        return False
+    pos = prior_sales_count % every
+    return pos >= (every - takes)
+
+
+async def _count_affiliate_paid_sales(db: AsyncSession, workspace_id: uuid.UUID, chief_user_id: uuid.UUID) -> int:
+    """Count paid sales by this affiliate's workspace that carried a commission split to the chief."""
+    from app.models.telegram_bot import TgOrder
+    from sqlalchemy import func as sa_func
+
+    return int(
+        await db.scalar(
+            select(sa_func.count(TgOrder.id)).where(
+                TgOrder.workspace_id == workspace_id,
+                TgOrder.split_chief_user_id == chief_user_id,
+                TgOrder.status == "paid",
+            )
+        ) or 0
+    )
+
+
 async def _base_route(db: AsyncSession, workspace_id: uuid.UUID, flow_id: uuid.UUID | None) -> BillingRoute:
     workspace = await db.get(Workspace, workspace_id)
     owner = await db.get(User, workspace.owner_id) if workspace else None
@@ -406,6 +436,11 @@ async def _base_route(db: AsyncSession, workspace_id: uuid.UUID, flow_id: uuid.U
         chief = await db.get(User, link.chief_user_id)
         if chief is None:
             return route
+        # Commission cycle rule: if this sale falls in the owner's slice, charge in chief's account.
+        if link.commission_cycle_every and link.commission_cycle_owner_takes:
+            prior = await _count_affiliate_paid_sales(db, workspace_id, link.chief_user_id)
+            if _is_affiliation_cycle_owner_sale(link, prior):
+                return await _owner_all_route(db, link)
         if chief.platform_role == "SUPER_ADMIN":
             rule: dict = {"parent": True}
         else:
@@ -442,10 +477,14 @@ async def _needs_seller_snakepay(db: AsyncSession, workspace: Workspace, flow: T
     return await gateways.gateway_choice(db, workspace, flow) == "snakepay"
 
 
-async def _owner_all_route(db: AsyncSession, link: Affiliation, rule: TgFlowShare) -> BillingRoute:
+async def _owner_all_route(db: AsyncSession, link: Affiliation, rule: TgFlowShare | None = None) -> BillingRoute:
     """The whole sale is charged in the funnel owner's account, with no split to the seller:
     the platform's main account for the Super Admin (no fee), else the owner's subaccount."""
-    route = BillingRoute(origin="owner_all", owner_all=True, share_id=rule.id, chief_user_id=link.chief_user_id)
+    route = BillingRoute(
+        origin="owner_all", owner_all=True,
+        share_id=rule.id if rule is not None else None,
+        chief_user_id=link.chief_user_id,
+    )
     chief = await db.get(User, link.chief_user_id)
     if chief is None:
         route.allowed = False
