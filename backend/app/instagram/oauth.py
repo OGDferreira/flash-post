@@ -64,7 +64,7 @@ def build_authorization_url(
             )
         ),
         "state": state,
-        "enable_fb_login": "false",
+        "enable_fb_login": "0",
     }
     return f"{INSTAGRAM_AUTHORIZATION_ENDPOINT}?{urlencode(parameters)}"
 
