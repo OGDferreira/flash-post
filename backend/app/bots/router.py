@@ -1083,7 +1083,8 @@ async def get_flow(flow_id: uuid.UUID, access: OwnerAccess, db: DbSession) -> di
 async def flow_summary(flow_id: uuid.UUID, access: OwnerAccess, db: DbSession) -> dict:
     """Leads, active VIPs and revenue of one flow (all time), like the editor's header card."""
     flow = await _owned(db, TgFlow, flow_id, access)
-    leads = await db.scalar(select(func.count(TgLead.id)).where(TgLead.flow_id == flow.id))
+    seller = () if admin_view() else (TgLead.seller_hidden.is_(False),)
+    leads = await db.scalar(select(func.count(TgLead.id)).where(TgLead.flow_id == flow.id, *seller))
     vips = await db.scalar(
         select(func.count(func.distinct(TgSubscription.lead_id)))
         .join(TgLead, TgLead.id == TgSubscription.lead_id)
