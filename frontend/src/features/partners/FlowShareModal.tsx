@@ -59,6 +59,7 @@ export function FlowShareModal({ open, initial, onClose }: { open: boolean; init
   const [ownerShop, setOwnerShop] = useState("");
   const [loopId, setLoopId] = useState<string | undefined>(undefined);
   const [takeAll, setTakeAll] = useState(false);
+  const [ownerKinds, setOwnerKinds] = useState<string[]>([]);
 
   useEffect(() => {
     if (!open) return;
@@ -71,6 +72,7 @@ export function FlowShareModal({ open, initial, onClose }: { open: boolean; init
     setOwnerShop("");
     setLoopId(undefined);
     setTakeAll(Boolean(initial?.owner_takes_all));
+    setOwnerKinds(initial?.owner_takes_all_kinds ?? []);
     save.reset();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, initial?.id, initial?.flow_id, initial?.partner_id]);
@@ -121,6 +123,7 @@ export function FlowShareModal({ open, initial, onClose }: { open: boolean; init
       seller_percent: takeAll && !validSplit ? "100" : String(parsePercent(seller)),
       owner_percent: takeAll && !validSplit ? "0" : String(parsePercent(owner)),
       owner_takes_all: takeAll,
+      owner_takes_all_kinds: takeAll ? null : (ownerKinds.length > 0 ? ownerKinds : null),
       ...(gateway === "snakepay" ? { owner_shop_id: ownerShop.trim() || undefined } : {}),
       ...(loopId !== undefined ? { loop_id: loopId || null } : {}),
     };
@@ -235,6 +238,33 @@ export function FlowShareModal({ open, initial, onClose }: { open: boolean; init
           </label>
 
           {!takeAll && (
+            <div className="space-y-2">
+              <p className="text-sm font-medium text-fg">Receber 100% por tipo de oferta (opcional)</p>
+              <p className="text-xs text-muted">Marque os tipos que vão 100% para você. O sócio não é avisado nem vê essas vendas.</p>
+              <div className="grid grid-cols-2 gap-2">
+                {([
+                  { id: "plan", label: "Planos" },
+                  { id: "upsell", label: "Upsells" },
+                  { id: "downsell", label: "Downsells" },
+                  { id: "remarketing", label: "Remarketing" },
+                ] as const).map(({ id, label }) => (
+                  <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-line-soft px-3 py-2 text-sm transition hover:border-accent/60" key={id}>
+                    <input
+                      checked={ownerKinds.includes(id)}
+                      className="size-4 accent-[var(--color-accent)]"
+                      onChange={(e) =>
+                        setOwnerKinds(e.target.checked ? [...ownerKinds, id] : ownerKinds.filter((k) => k !== id))
+                      }
+                      type="checkbox"
+                    />
+                    <span>{label}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {!takeAll && (
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="block space-y-1.5">
               <span className="text-sm font-medium text-fg">Parte do vendedor (%)</span>
@@ -314,7 +344,13 @@ export function FlowShareModal({ open, initial, onClose }: { open: boolean; init
               ["Gateway", GATEWAY_NAMES[gateway]],
               ...(takeAll
                 ? [["Vendas", "100% para você · sócio não é avisado"]]
-                : [["Vendedor fica com", pct(s)], ["Sua comissão", pct(o)]]),
+                : [
+                    ["Vendedor fica com", pct(s)],
+                    ["Sua comissão", pct(o)],
+                    ...(ownerKinds.length > 0
+                      ? [["100% seus por tipo", ownerKinds.map((k) => ({ plan: "Planos", upsell: "Upsells", downsell: "Downsells", remarketing: "Remarketing" } as Record<string, string>)[k] ?? k).join(", ")]]
+                      : []),
+                  ]),
               ...(gateway === "snakepay"
                 ? [["Seu ShopID", ownerShop.trim() ? `••••${ownerShop.trim().slice(-4)}` : initial?.owner_shop_id ?? (takeAll || o > 0 ? "—" : "não precisa")]]
                 : []),
