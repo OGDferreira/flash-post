@@ -56,6 +56,8 @@ async def flash_funnel(
         return rows[row_id]["upsells"].setdefault(index, {"offered": 0, "pix": 0, "paid": 0, "revenue": Decimal("0.00")})
 
     lead_filters = [TgLead.workspace_id == workspace_id, *window(TgLead.created_at)]
+    if hide:
+        lead_filters.append(TgLead.seller_hidden.is_(False))
     order_filters = [TgOrder.workspace_id == workspace_id]
     paid_filters = [TgOrder.workspace_id == workspace_id, TgOrder.status == "paid", *window(TgOrder.paid_at)]
     if flow_id:

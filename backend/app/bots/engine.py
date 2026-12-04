@@ -2280,8 +2280,10 @@ async def notify_sale(db: AsyncSession, bot: TgBot, order: TgOrder) -> None:
         workspace = await db.get(Workspace, bot.workspace_id)
         if order.seller_hidden:  # the funnel's owner took 100%: only the owner hears about it
             if order.split_chief_user_id:
+                socio = await db.get(User, workspace.owner_id) if workspace else None
+                socio_name = socio.nickname if socio else "sócio"
                 await notify_user(
-                    db, order.split_chief_user_id, "sale", "⚡ Nova venda!", f"Venda de {brl(order.amount)} 🤑", "/carteira",
+                    db, order.split_chief_user_id, "sale", f"⚡️Nova venda - {socio_name}!", f"Venda de {brl(order.amount)} 🤑", "/carteira",
                 )
                 await db.commit()
             return
