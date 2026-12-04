@@ -170,6 +170,8 @@ class BillingRoute:
     owner_all: bool = False
     # Specific offer kinds that go 100% to the owner (TgFlowShare.owner_takes_all_kinds).
     owner_kinds: list[str] = field(default_factory=list)
+    # Per-offer selectors: "plan:{id}", "up:{index}", "down:{index}", "remarketing".
+    owner_offers: list[str] = field(default_factory=list)
     # A shared SnakePay funnel the seller can only sell after saving their own SnakePay key.
     needs_seller_snakepay: bool = False
 
@@ -332,8 +334,30 @@ async def default_transaction_fee(db: AsyncSession) -> Decimal:
     return money(get_settings().flashbot_transaction_fee)
 
 
-async def billing_route(db: AsyncSession, workspace_id: uuid.UUID, flow_id: uuid.UUID | None = None, kind: str | None = None) -> BillingRoute:
-    route = await _base_route(db, workspace_id, flow_id, kind=kind)
+def offer_matches_owner(offer_id: str, kind: str, owner_offers: list[str]) -> bool:
+    """True when this specific order should go 100% to the funnel owner."""
+    for sel in owner_offers:
+        if sel == "remarketing" and kind == "remarketing":
+            return True
+        if sel.startswith("plan:") and kind == "plan":
+            pid = sel[5:]
+            if offer_id == pid or offer_id.startswith(pid + "+"):
+                return True
+        if sel.startswith("up:") and kind == "upsell":
+            if offer_id == f"up{sel[3:]}":
+                return True
+        if sel.startswith("down:") and kind == "downsell":
+            idx = sel[5:]
+            if offer_id in (f"ds{idx}", f"dn{idx}") or offer_id.endswith(f"-d{idx}") or offer_id.endswith(f"-n{idx}"):
+                return True
+    return False
+
+
+async def billing_route(
+    db: AsyncSession, workspace_id: uuid.UUID, flow_id: uuid.UUID | None = None,
+    kind: str | None = None, offer_id: str | None = None,
+) -> BillingRoute:
+    route = await _base_route(db, workspace_id, flow_id, kind=kind, offer_id=offer_id)
     if route.allowed and route.shop_ref is not None:  # every operation but the Super Admin's
         if route.owner_all:  # the sale is the funnel owner's: their fee
             owner = await db.get(User, route.chief_user_id)
@@ -398,7 +422,10 @@ async def _count_affiliate_paid_sales(db: AsyncSession, workspace_id: uuid.UUID,
     )
 
 
-async def _base_route(db: AsyncSession, workspace_id: uuid.UUID, flow_id: uuid.UUID | None, kind: str | None = None) -> BillingRoute:
+async def _base_route(
+    db: AsyncSession, workspace_id: uuid.UUID, flow_id: uuid.UUID | None,
+    kind: str | None = None, offer_id: str | None = None,
+) -> BillingRoute:
     workspace = await db.get(Workspace, workspace_id)
     owner = await db.get(User, workspace.owner_id) if workspace else None
     flow = await db.get(TgFlow, flow_id) if flow_id else None
@@ -425,6 +452,9 @@ async def _base_route(db: AsyncSession, workspace_id: uuid.UUID, flow_id: uuid.U
             return await _owner_all_route(db, link, rule)
         if rule is not None and rule.owner_takes_all_kinds and kind in rule.owner_takes_all_kinds:
             return await _owner_all_route(db, link, rule)
+        if (rule is not None and rule.owner_takes_all_offers and kind is not None and offer_id is not None
+                and offer_matches_owner(offer_id, kind, rule.owner_takes_all_offers)):
+            return await _owner_all_route(db, link, rule)
         if await _needs_seller_snakepay(db, workspace, flow):
             # A shared SnakePay funnel is always charged in the seller's own account; it stays
             # locked (no sale) until the seller saves their own SnakePay credentials.
@@ -437,6 +467,8 @@ async def _base_route(db: AsyncSession, workspace_id: uuid.UUID, flow_id: uuid.U
             commission = rule.owner_percent
             if rule.owner_takes_all_kinds:
                 route.owner_kinds = list(rule.owner_takes_all_kinds)
+            if rule.owner_takes_all_offers:
+                route.owner_offers = list(rule.owner_takes_all_offers)
         if not commission:
             return route
         chief = await db.get(User, link.chief_user_id)

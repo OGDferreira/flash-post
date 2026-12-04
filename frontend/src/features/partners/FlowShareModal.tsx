@@ -59,7 +59,7 @@ export function FlowShareModal({ open, initial, onClose }: { open: boolean; init
   const [ownerShop, setOwnerShop] = useState("");
   const [loopId, setLoopId] = useState<string | undefined>(undefined);
   const [takeAll, setTakeAll] = useState(false);
-  const [ownerKinds, setOwnerKinds] = useState<string[]>([]);
+  const [ownerOffers, setOwnerOffers] = useState<string[]>([]);
 
   useEffect(() => {
     if (!open) return;
@@ -72,7 +72,7 @@ export function FlowShareModal({ open, initial, onClose }: { open: boolean; init
     setOwnerShop("");
     setLoopId(undefined);
     setTakeAll(Boolean(initial?.owner_takes_all));
-    setOwnerKinds(initial?.owner_takes_all_kinds ?? []);
+    setOwnerOffers(initial?.owner_takes_all_offers ?? []);
     save.reset();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, initial?.id, initial?.flow_id, initial?.partner_id]);
@@ -123,7 +123,8 @@ export function FlowShareModal({ open, initial, onClose }: { open: boolean; init
       seller_percent: takeAll && !validSplit ? "100" : String(parsePercent(seller)),
       owner_percent: takeAll && !validSplit ? "0" : String(parsePercent(owner)),
       owner_takes_all: takeAll,
-      owner_takes_all_kinds: takeAll ? null : (ownerKinds.length > 0 ? ownerKinds : null),
+      owner_takes_all_kinds: null,
+      owner_takes_all_offers: takeAll ? null : (ownerOffers.length > 0 ? ownerOffers : null),
       ...(gateway === "snakepay" ? { owner_shop_id: ownerShop.trim() || undefined } : {}),
       ...(loopId !== undefined ? { loop_id: loopId || null } : {}),
     };
@@ -237,6 +238,10 @@ export function FlowShareModal({ open, initial, onClose }: { open: boolean; init
             </span>
           </label>
 
+          {!takeAll && flow && (
+            <OfferSelector flow={flow} ownerOffers={ownerOffers} setOwnerOffers={setOwnerOffers} />
+          )}
+
           {!takeAll && (
             <div className="space-y-2">
               <p className="text-sm font-medium text-fg">Receber 100% por tipo de oferta (opcional)</p>
@@ -347,8 +352,8 @@ export function FlowShareModal({ open, initial, onClose }: { open: boolean; init
                 : [
                     ["Vendedor fica com", pct(s)],
                     ["Sua comissão", pct(o)],
-                    ...(ownerKinds.length > 0
-                      ? [["100% seus por tipo", ownerKinds.map((k) => ({ plan: "Planos", upsell: "Upsells", downsell: "Downsells", remarketing: "Remarketing" } as Record<string, string>)[k] ?? k).join(", ")]]
+                    ...(ownerOffers.length > 0
+                      ? [["100% seus (ofertas)", summarizeOffers(ownerOffers, flow)]]
                       : []),
                   ]),
               ...(gateway === "snakepay"
@@ -394,5 +399,83 @@ export function FlowShareModal({ open, initial, onClose }: { open: boolean; init
         </div>
       )}
     </Modal>
+  );
+}
+
+function summarizeOffers(offers: string[], flow: Flow | undefined): string {
+  if (!flow) return `${offers.length} oferta(s)`;
+  const def = flow.definition;
+  return offers
+    .map((sel) => {
+      if (sel === "remarketing") return "Todos os remarketings";
+      if (sel.startsWith("plan:")) {
+        const id = sel.slice(5);
+        return def.plans.find((p) => p.id === id)?.name ?? sel;
+      }
+      if (sel.startsWith("up:")) {
+        const idx = Number(sel.slice(3));
+        return def.upsells[idx]?.name ?? sel;
+      }
+      if (sel.startsWith("down:")) {
+        const idx = Number(sel.slice(5));
+        return def.downsells[idx]?.name ?? sel;
+      }
+      return sel;
+    })
+    .join(", ");
+}
+
+function OfferSelector({
+  flow,
+  ownerOffers,
+  setOwnerOffers,
+}: {
+  flow: Flow;
+  ownerOffers: string[];
+  setOwnerOffers: (v: string[]) => void;
+}) {
+  const def = flow.definition;
+  const toggle = (sel: string, checked: boolean) =>
+    setOwnerOffers(checked ? [...ownerOffers, sel] : ownerOffers.filter((s) => s !== sel));
+
+  const groups: { label: string; items: { sel: string; name: string }[] }[] = [];
+  if (def.plans.length > 0)
+    groups.push({ label: "Planos", items: def.plans.map((p) => ({ sel: `plan:${p.id}`, name: p.name })) });
+  if (def.upsells.length > 0)
+    groups.push({ label: "Upsells", items: def.upsells.map((u, i) => ({ sel: `up:${i}`, name: u.name || `Upsell ${i + 1}` })) });
+  if (def.downsells.length > 0)
+    groups.push({ label: "Downsells", items: def.downsells.map((d, i) => ({ sel: `down:${i}`, name: d.custom_offer?.name || `Downsell ${i + 1}` })) });
+  groups.push({ label: "Remarketing", items: [{ sel: "remarketing", name: "Todos os remarketings" }] });
+
+  if (groups.length === 0) return null;
+
+  return (
+    <div className="space-y-2">
+      <p className="text-sm font-medium text-fg">Receber 100% por oferta específica (opcional)</p>
+      <p className="text-xs text-muted">Marque as ofertas que vão 100% para você. O sócio não é avisado nem vê essas vendas.</p>
+      <div className="space-y-3">
+        {groups.map(({ label, items }) => (
+          <div key={label}>
+            <p className="mb-1 text-xs font-medium text-fg-2">{label}</p>
+            <div className="grid grid-cols-2 gap-1.5">
+              {items.map(({ sel, name }) => (
+                <label
+                  className="flex cursor-pointer items-center gap-2 rounded-xl border border-line-soft px-3 py-2 text-sm transition hover:border-accent/60"
+                  key={sel}
+                >
+                  <input
+                    checked={ownerOffers.includes(sel)}
+                    className="size-4 accent-[var(--color-accent)]"
+                    onChange={(e) => toggle(sel, e.target.checked)}
+                    type="checkbox"
+                  />
+                  <span className="truncate">{name}</span>
+                </label>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
