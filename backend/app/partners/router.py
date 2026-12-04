@@ -561,6 +561,9 @@ class FlowShareRequest(BaseModel):
     # Per-offer-kind variant: only these kinds go 100% to me without notifying the partner.
     # Valid values: "plan", "upsell", "downsell", "remarketing". Ignored when owner_takes_all=True.
     owner_takes_all_kinds: list[str] | None = None
+    # Per-offer variant: selectors like "plan:{id}", "up:{index}", "down:{index}", "remarketing".
+    # Ignored when owner_takes_all=True.
+    owner_takes_all_offers: list[str] | None = None
 
 
 def _share_rule_out(rule: TgFlowShare, flow: TgFlow, partner: User | None, stats: dict | None = None) -> dict:
@@ -571,6 +574,7 @@ def _share_rule_out(rule: TgFlowShare, flow: TgFlow, partner: User | None, stats
         "seller_shop_id": service.mask_shop_id(rule.seller_shop_id), "owner_shop_id": service.mask_shop_id(rule.owner_shop_id),
         "loop_id": str(flow.shared_loop_id) if flow.shared_loop_id else None, "owner_takes_all": bool(rule.owner_takes_all),
         "owner_takes_all_kinds": rule.owner_takes_all_kinds or [],
+        "owner_takes_all_offers": rule.owner_takes_all_offers or [],
         "status": rule.status, "rule": "share", "updated_at": rule.updated_at.isoformat() if rule.updated_at else None,
         "stats": stats or {"sales": 0, "gross": 0.0, "commission": 0.0},
     }
@@ -719,6 +723,7 @@ async def save_flow_share(payload: FlowShareRequest, access: OwnerAccess, user: 
             "seller_shop_id": service.mask_shop_id(rule.seller_shop_id), "owner_shop_id": service.mask_shop_id(rule.owner_shop_id),
             "status": rule.status, "owner_takes_all": bool(rule.owner_takes_all),
             "owner_takes_all_kinds": rule.owner_takes_all_kinds or [],
+            "owner_takes_all_offers": rule.owner_takes_all_offers or [],
         }
     rule.gateway = payload.gateway
     rule.seller_percent = payload.seller_percent
@@ -732,6 +737,9 @@ async def save_flow_share(payload: FlowShareRequest, access: OwnerAccess, user: 
         [k for k in payload.owner_takes_all_kinds if k in valid_kinds]
         if payload.owner_takes_all_kinds and not payload.owner_takes_all
         else None
+    )
+    rule.owner_takes_all_offers = (
+        payload.owner_takes_all_offers if payload.owner_takes_all_offers and not payload.owner_takes_all else None
     )
     rule.status = "ACTIVE"
     rule.updated_by_user_id = user.id
@@ -757,6 +765,7 @@ async def save_flow_share(payload: FlowShareRequest, access: OwnerAccess, user: 
         "seller_shop_id": service.mask_shop_id(seller_shop), "owner_shop_id": service.mask_shop_id(owner_shop),
         "owner_takes_all": rule.owner_takes_all,
         "owner_takes_all_kinds": rule.owner_takes_all_kinds or [],
+        "owner_takes_all_offers": rule.owner_takes_all_offers or [],
     }
     service.audit(
         db, actor=user, workspace_id=access.workspace.id, action="share.updated" if before else "share.created",
