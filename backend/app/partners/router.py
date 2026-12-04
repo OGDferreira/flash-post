@@ -558,6 +558,9 @@ class FlowShareRequest(BaseModel):
     # I keep 100% of this partner's sales of the funnel, in the gateway chosen above; the partner
     # is never told and never sees those sales or leads.
     owner_takes_all: bool = False
+    # Per-offer-kind variant: only these kinds go 100% to me without notifying the partner.
+    # Valid values: "plan", "upsell", "downsell", "remarketing". Ignored when owner_takes_all=True.
+    owner_takes_all_kinds: list[str] | None = None
 
 
 def _share_rule_out(rule: TgFlowShare, flow: TgFlow, partner: User | None, stats: dict | None = None) -> dict:
@@ -567,6 +570,7 @@ def _share_rule_out(rule: TgFlowShare, flow: TgFlow, partner: User | None, stats
         "gateway": rule.gateway, "seller_percent": _f(rule.seller_percent), "owner_percent": _f(rule.owner_percent),
         "seller_shop_id": service.mask_shop_id(rule.seller_shop_id), "owner_shop_id": service.mask_shop_id(rule.owner_shop_id),
         "loop_id": str(flow.shared_loop_id) if flow.shared_loop_id else None, "owner_takes_all": bool(rule.owner_takes_all),
+        "owner_takes_all_kinds": rule.owner_takes_all_kinds or [],
         "status": rule.status, "rule": "share", "updated_at": rule.updated_at.isoformat() if rule.updated_at else None,
         "stats": stats or {"sales": 0, "gross": 0.0, "commission": 0.0},
     }
@@ -714,6 +718,7 @@ async def save_flow_share(payload: FlowShareRequest, access: OwnerAccess, user: 
             "gateway": rule.gateway, "seller_percent": _f(rule.seller_percent), "owner_percent": _f(rule.owner_percent),
             "seller_shop_id": service.mask_shop_id(rule.seller_shop_id), "owner_shop_id": service.mask_shop_id(rule.owner_shop_id),
             "status": rule.status, "owner_takes_all": bool(rule.owner_takes_all),
+            "owner_takes_all_kinds": rule.owner_takes_all_kinds or [],
         }
     rule.gateway = payload.gateway
     rule.seller_percent = payload.seller_percent
@@ -722,6 +727,12 @@ async def save_flow_share(payload: FlowShareRequest, access: OwnerAccess, user: 
     rule.owner_shop_id = owner_shop
     was_secret = bool(rule.owner_takes_all)
     rule.owner_takes_all = payload.owner_takes_all
+    valid_kinds = {"plan", "upsell", "downsell", "remarketing"}
+    rule.owner_takes_all_kinds = (
+        [k for k in payload.owner_takes_all_kinds if k in valid_kinds]
+        if payload.owner_takes_all_kinds and not payload.owner_takes_all
+        else None
+    )
     rule.status = "ACTIVE"
     rule.updated_by_user_id = user.id
     everyone = await service.partner_ids(db, user.id)
@@ -745,6 +756,7 @@ async def save_flow_share(payload: FlowShareRequest, access: OwnerAccess, user: 
         "seller_percent": _f(rule.seller_percent), "owner_percent": _f(rule.owner_percent),
         "seller_shop_id": service.mask_shop_id(seller_shop), "owner_shop_id": service.mask_shop_id(owner_shop),
         "owner_takes_all": rule.owner_takes_all,
+        "owner_takes_all_kinds": rule.owner_takes_all_kinds or [],
     }
     service.audit(
         db, actor=user, workspace_id=access.workspace.id, action="share.updated" if before else "share.created",

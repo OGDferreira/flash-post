@@ -168,6 +168,8 @@ class BillingRoute:
     share_id: uuid.UUID | None = None
     # The funnel's owner keeps the whole sale (TgFlowShare.owner_takes_all).
     owner_all: bool = False
+    # Specific offer kinds that go 100% to the owner (TgFlowShare.owner_takes_all_kinds).
+    owner_kinds: list[str] = field(default_factory=list)
     # A shared SnakePay funnel the seller can only sell after saving their own SnakePay key.
     needs_seller_snakepay: bool = False
 
@@ -330,8 +332,8 @@ async def default_transaction_fee(db: AsyncSession) -> Decimal:
     return money(get_settings().flashbot_transaction_fee)
 
 
-async def billing_route(db: AsyncSession, workspace_id: uuid.UUID, flow_id: uuid.UUID | None = None) -> BillingRoute:
-    route = await _base_route(db, workspace_id, flow_id)
+async def billing_route(db: AsyncSession, workspace_id: uuid.UUID, flow_id: uuid.UUID | None = None, kind: str | None = None) -> BillingRoute:
+    route = await _base_route(db, workspace_id, flow_id, kind=kind)
     if route.allowed and route.shop_ref is not None:  # every operation but the Super Admin's
         if route.owner_all:  # the sale is the funnel owner's: their fee
             owner = await db.get(User, route.chief_user_id)
@@ -396,7 +398,7 @@ async def _count_affiliate_paid_sales(db: AsyncSession, workspace_id: uuid.UUID,
     )
 
 
-async def _base_route(db: AsyncSession, workspace_id: uuid.UUID, flow_id: uuid.UUID | None) -> BillingRoute:
+async def _base_route(db: AsyncSession, workspace_id: uuid.UUID, flow_id: uuid.UUID | None, kind: str | None = None) -> BillingRoute:
     workspace = await db.get(Workspace, workspace_id)
     owner = await db.get(User, workspace.owner_id) if workspace else None
     flow = await db.get(TgFlow, flow_id) if flow_id else None
@@ -421,6 +423,8 @@ async def _base_route(db: AsyncSession, workspace_id: uuid.UUID, flow_id: uuid.U
         rule = await active_share(db, flow, workspace_id)
         if rule is not None and rule.owner_takes_all:
             return await _owner_all_route(db, link, rule)
+        if rule is not None and rule.owner_takes_all_kinds and kind in rule.owner_takes_all_kinds:
+            return await _owner_all_route(db, link, rule)
         if await _needs_seller_snakepay(db, workspace, flow):
             # A shared SnakePay funnel is always charged in the seller's own account; it stays
             # locked (no sale) until the seller saves their own SnakePay credentials.
@@ -431,6 +435,8 @@ async def _base_route(db: AsyncSession, workspace_id: uuid.UUID, flow_id: uuid.U
         if rule is not None:  # the rules the owner set for this partner and funnel
             route.share_id = rule.id
             commission = rule.owner_percent
+            if rule.owner_takes_all_kinds:
+                route.owner_kinds = list(rule.owner_takes_all_kinds)
         if not commission:
             return route
         chief = await db.get(User, link.chief_user_id)

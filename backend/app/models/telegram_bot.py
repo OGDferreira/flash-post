@@ -523,6 +523,9 @@ class TgFlowShare(Base):
     # told and never sees them (nor the leads that came in through this funnel). The percents stay
     # saved for when the option is turned off.
     owner_takes_all: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    # Per-offer-kind variant: a list of kinds ("plan","upsell","downsell","remarketing") that go
+    # 100% to the owner without notifying the sócio. Only active when owner_takes_all is False.
+    owner_takes_all_kinds: Mapped[list | None] = mapped_column(JSON, nullable=True)
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="ACTIVE", server_default="ACTIVE")
     updated_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
