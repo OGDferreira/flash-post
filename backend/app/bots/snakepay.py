@@ -167,9 +167,11 @@ async def wallet_balance(api_key: str) -> Decimal:
     balance free to withdraw. One quick attempt: the wallet falls back to its estimate."""
     parts = urlsplit(get_settings().snakepay_base_url)
     url = f"{parts.scheme}://{parts.netloc}/api/wallet"
+    headers = {"Authorization": f"Bearer {api_key.strip()}", "Accept": "application/json"}
     try:
-        async with http.client(8.0) as session:
-            response = await session.get(url, headers={"Authorization": f"Bearer {api_key.strip()}", "Accept": "application/json"})
+        # Fresh client: avoids sharing a stale keepalive connection with other SnakePay requests.
+        async with httpx.AsyncClient(timeout=httpx.Timeout(8.0)) as fresh:
+            response = await fresh.get(url, headers=headers)
     except httpx.HTTPError as exc:
         raise SnakepayError(f"SnakePay unreachable ({type(exc).__name__}).") from exc
     try:
