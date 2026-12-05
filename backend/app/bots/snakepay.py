@@ -20,6 +20,7 @@ from dataclasses import dataclass
 from decimal import ROUND_DOWN, ROUND_UP, Decimal
 
 import httpx
+from urllib.parse import urlsplit
 
 from app.bots import http
 from app.core.config import get_settings
@@ -160,11 +161,28 @@ async def create_charge(
 
 
 async def wallet_balance(api_key: str) -> Decimal:
-    """The account's real available balance (``GET /wallet``, reais): what can be withdrawn.
+    """The account's real available balance (``GET /api/wallet``, reais): what can be withdrawn.
 
     Answer ``{balance, available, blocked, pending, month: {...}}``; ``available`` is the
-    balance free to withdraw. One quick attempt: the wallet falls back to its estimate."""
-    body = await _request("GET", "/wallet", api_key=api_key)
+    balance free to withdraw. One quick attempt: the wallet falls back to its estimate.
+
+    Uses a fresh client (not the shared pool) because this endpoint sits outside the
+    /api/public/v1 tree; a keepalive connection opened for /charges can't reach it."""
+    parts = urlsplit(get_settings().snakepay_base_url)
+    url = f"{parts.scheme}://{parts.netloc}/api/wallet"
+    headers = {"Authorization": f"Bearer {api_key.strip()}", "Accept": "application/json"}
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(10.0)) as fresh:
+            response = await fresh.get(url, headers=headers)
+    except httpx.HTTPError as exc:
+        raise SnakepayError(f"SnakePay wallet unreachable ({type(exc).__name__}): {exc}") from exc
+    try:
+        body = response.json()
+    except ValueError:
+        body = {}
+    if response.is_error or not isinstance(body, dict):
+        raw = body.get("error") or body.get("message") or "" if isinstance(body, dict) else ""
+        raise SnakepayError(f"SnakePay wallet HTTP {response.status_code}: {raw}", response.status_code)
     data = body.get("wallet") if isinstance(body.get("wallet"), dict) else body
     value = data.get("available", data.get("balance"))
     try:
