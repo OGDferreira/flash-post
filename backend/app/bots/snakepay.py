@@ -169,7 +169,7 @@ async def wallet_balance(api_key: str) -> Decimal:
     url = f"{parts.scheme}://{parts.netloc}/api/wallet"
     try:
         async with http.client(8.0) as session:
-            response = await session.get(url, headers={"x-api-key": api_key.strip(), "Accept": "application/json"})
+            response = await session.get(url, headers={"Authorization": f"Bearer {api_key.strip()}", "Accept": "application/json"})
     except httpx.HTTPError as exc:
         raise SnakepayError(f"SnakePay unreachable ({type(exc).__name__}).") from exc
     try:
