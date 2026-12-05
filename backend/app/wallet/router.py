@@ -525,7 +525,7 @@ async def _snake_balance(db, workspace: Workspace, received: Decimal) -> tuple[D
         try:
             value = await snakepay.wallet_balance(key)
         except snakepay.SnakepayError as exc:
-            logger.warning("SnakePay wallet lookup failed (HTTP %s).", exc.status)
+            logger.warning("SnakePay wallet lookup failed: %s", exc)
         else:
             _SNAKE_BALANCES[tag] = (time.monotonic(), value)
             return value, False
