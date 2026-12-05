@@ -168,6 +168,10 @@ class BillingRoute:
     share_id: uuid.UUID | None = None
     # The funnel's owner keeps the whole sale (TgFlowShare.owner_takes_all).
     owner_all: bool = False
+    # Specific offer kinds that go 100% to the owner (TgFlowShare.owner_takes_all_kinds).
+    owner_kinds: list[str] = field(default_factory=list)
+    # Per-offer selectors: "plan:{id}", "up:{index}", "down:{index}", "remarketing".
+    owner_offers: list[str] = field(default_factory=list)
     # A shared SnakePay funnel the seller can only sell after saving their own SnakePay key.
     needs_seller_snakepay: bool = False
 
@@ -330,8 +334,30 @@ async def default_transaction_fee(db: AsyncSession) -> Decimal:
     return money(get_settings().flashbot_transaction_fee)
 
 
-async def billing_route(db: AsyncSession, workspace_id: uuid.UUID, flow_id: uuid.UUID | None = None) -> BillingRoute:
-    route = await _base_route(db, workspace_id, flow_id)
+def offer_matches_owner(offer_id: str, kind: str, owner_offers: list[str]) -> bool:
+    """True when this specific order should go 100% to the funnel owner."""
+    for sel in owner_offers:
+        if sel == "remarketing" and kind == "remarketing":
+            return True
+        if sel.startswith("plan:") and kind == "plan":
+            pid = sel[5:]
+            if offer_id == pid or offer_id.startswith(pid + "+"):
+                return True
+        if sel.startswith("up:") and kind == "upsell":
+            if offer_id == f"up{sel[3:]}":
+                return True
+        if sel.startswith("down:") and kind == "downsell":
+            idx = sel[5:]
+            if offer_id in (f"ds{idx}", f"dn{idx}") or offer_id.endswith(f"-d{idx}") or offer_id.endswith(f"-n{idx}"):
+                return True
+    return False
+
+
+async def billing_route(
+    db: AsyncSession, workspace_id: uuid.UUID, flow_id: uuid.UUID | None = None,
+    kind: str | None = None, offer_id: str | None = None,
+) -> BillingRoute:
+    route = await _base_route(db, workspace_id, flow_id, kind=kind, offer_id=offer_id)
     if route.allowed and route.shop_ref is not None:  # every operation but the Super Admin's
         if route.owner_all:  # the sale is the funnel owner's: their fee
             owner = await db.get(User, route.chief_user_id)
@@ -366,7 +392,40 @@ def _add_transaction_fee(route: BillingRoute, fee: Decimal) -> None:
     route.splits.append({"parent": True, "amount": float(fee)})
 
 
-async def _base_route(db: AsyncSession, workspace_id: uuid.UUID, flow_id: uuid.UUID | None) -> BillingRoute:
+def _is_affiliation_cycle_owner_sale(link: Affiliation, prior_sales_count: int) -> bool:
+    """True when this sale falls in the chief's slice of the commission cycle.
+
+    With every=X and owner_takes=Y: the last Y positions in each cycle of X sales go to the chief.
+    Example: every=5, owner_takes=1 → sales #5, 10, 15, … go to the chief.
+    """
+    every = link.commission_cycle_every
+    takes = link.commission_cycle_owner_takes
+    if not every or not takes or takes <= 0 or every <= 0 or takes >= every:
+        return False
+    pos = prior_sales_count % every
+    return pos >= (every - takes)
+
+
+async def _count_affiliate_paid_sales(db: AsyncSession, workspace_id: uuid.UUID, chief_user_id: uuid.UUID) -> int:
+    """Count paid sales by this affiliate's workspace that carried a commission split to the chief."""
+    from app.models.telegram_bot import TgOrder
+    from sqlalchemy import func as sa_func
+
+    return int(
+        await db.scalar(
+            select(sa_func.count(TgOrder.id)).where(
+                TgOrder.workspace_id == workspace_id,
+                TgOrder.split_chief_user_id == chief_user_id,
+                TgOrder.status == "paid",
+            )
+        ) or 0
+    )
+
+
+async def _base_route(
+    db: AsyncSession, workspace_id: uuid.UUID, flow_id: uuid.UUID | None,
+    kind: str | None = None, offer_id: str | None = None,
+) -> BillingRoute:
     workspace = await db.get(Workspace, workspace_id)
     owner = await db.get(User, workspace.owner_id) if workspace else None
     flow = await db.get(TgFlow, flow_id) if flow_id else None
@@ -391,6 +450,11 @@ async def _base_route(db: AsyncSession, workspace_id: uuid.UUID, flow_id: uuid.U
         rule = await active_share(db, flow, workspace_id)
         if rule is not None and rule.owner_takes_all:
             return await _owner_all_route(db, link, rule)
+        if rule is not None and rule.owner_takes_all_kinds and kind in rule.owner_takes_all_kinds:
+            return await _owner_all_route(db, link, rule)
+        if (rule is not None and rule.owner_takes_all_offers and kind is not None and offer_id is not None
+                and offer_matches_owner(offer_id, kind, rule.owner_takes_all_offers)):
+            return await _owner_all_route(db, link, rule)
         if await _needs_seller_snakepay(db, workspace, flow):
             # A shared SnakePay funnel is always charged in the seller's own account; it stays
             # locked (no sale) until the seller saves their own SnakePay credentials.
@@ -401,11 +465,20 @@ async def _base_route(db: AsyncSession, workspace_id: uuid.UUID, flow_id: uuid.U
         if rule is not None:  # the rules the owner set for this partner and funnel
             route.share_id = rule.id
             commission = rule.owner_percent
+            if rule.owner_takes_all_kinds:
+                route.owner_kinds = list(rule.owner_takes_all_kinds)
+            if rule.owner_takes_all_offers:
+                route.owner_offers = list(rule.owner_takes_all_offers)
         if not commission:
             return route
         chief = await db.get(User, link.chief_user_id)
         if chief is None:
             return route
+        # Commission cycle rule: if this sale falls in the owner's slice, charge in chief's account.
+        if link.commission_cycle_every and link.commission_cycle_owner_takes:
+            prior = await _count_affiliate_paid_sales(db, workspace_id, link.chief_user_id)
+            if _is_affiliation_cycle_owner_sale(link, prior):
+                return await _owner_all_route(db, link)
         if chief.platform_role == "SUPER_ADMIN":
             rule: dict = {"parent": True}
         else:
@@ -442,10 +515,14 @@ async def _needs_seller_snakepay(db: AsyncSession, workspace: Workspace, flow: T
     return await gateways.gateway_choice(db, workspace, flow) == "snakepay"
 
 
-async def _owner_all_route(db: AsyncSession, link: Affiliation, rule: TgFlowShare) -> BillingRoute:
+async def _owner_all_route(db: AsyncSession, link: Affiliation, rule: TgFlowShare | None = None) -> BillingRoute:
     """The whole sale is charged in the funnel owner's account, with no split to the seller:
     the platform's main account for the Super Admin (no fee), else the owner's subaccount."""
-    route = BillingRoute(origin="owner_all", owner_all=True, share_id=rule.id, chief_user_id=link.chief_user_id)
+    route = BillingRoute(
+        origin="owner_all", owner_all=True,
+        share_id=rule.id if rule is not None else None,
+        chief_user_id=link.chief_user_id,
+    )
     chief = await db.get(User, link.chief_user_id)
     if chief is None:
         route.allowed = False
@@ -506,6 +583,29 @@ async def notify_user(
                 await push_to(db, subscriptions, {"title": title, "body": body, "url": url or "/", "tag": kind, **({"brand": "flashbot-dark"} if kind in SALE_KINDS else {})}, keys, session, kind[:32])
     except Exception:
         logger.exception("Partner push notification failed")
+
+
+async def notify_admins_partner_activity(
+    db: AsyncSession, actor_user_id: uuid.UUID, what: str, url: str | None = None
+) -> None:
+    """Tell the Super Admin(s) when a sócio (partner) sets up a bot or a flow.
+
+    Only a partner's actions are announced; the chief/admin's own are not. The
+    caller commits.
+    """
+    link = await partner_link(db, actor_user_id)
+    if link is None:
+        return
+    actor = await db.scalar(select(User).where(User.id == actor_user_id))
+    if actor is None:
+        return
+    admin_ids = list(await db.scalars(select(User.id).where(User.platform_role == "SUPER_ADMIN")))
+    for admin_id in admin_ids:
+        if admin_id == actor_user_id:
+            continue
+        await notify_user(
+            db, admin_id, "partner_activity", "Atividade de sócio", f"{actor.nickname} {what}.", url
+        )
 
 
 # ------------------------------------------------------------------ templates

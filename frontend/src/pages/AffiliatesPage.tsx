@@ -27,6 +27,8 @@ type Row = {
   full_name: string;
   nickname: string;
   participation_percent: string;
+  commission_cycle_every: number | null;
+  commission_cycle_owner_takes: number | null;
   since: string;
   accounts_total: number;
   accounts_connected: number;
@@ -207,6 +209,99 @@ function PercentEditor({ row, period }: { row: Row; period: MetricsPeriod }) {
         {save.isPending ? "…" : "Salvar"}
       </button>
       {save.error && <span className="sr-only" role="alert">{errorText(save.error)}</span>}
+    </div>
+  );
+}
+
+function CycleEditor({ row, period }: { row: Row; period: MetricsPeriod }) {
+  const queryClient = useQueryClient();
+  const hasRule = row.commission_cycle_every != null && row.commission_cycle_owner_takes != null;
+  const [open, setOpen] = useState(false);
+  const [every, setEvery] = useState(String(row.commission_cycle_every ?? ""));
+  const [takes, setTakes] = useState(String(row.commission_cycle_owner_takes ?? ""));
+
+  const everyVal = parseInt(every, 10);
+  const takesVal = parseInt(takes, 10);
+  const valid =
+    every.trim() !== "" && takes.trim() !== "" &&
+    Number.isFinite(everyVal) && Number.isFinite(takesVal) &&
+    everyVal >= 2 && takesVal >= 1 && takesVal < everyVal;
+
+  const save = useMutation({
+    mutationFn: () =>
+      apiRequest(`/api/affiliates/${row.id}?${new URLSearchParams(periodParams(period))}`, {
+        method: "PATCH",
+        body: {
+          participation_percent: row.participation_percent,
+          commission_cycle_every: everyVal,
+          commission_cycle_owner_takes: takesVal,
+        },
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["affiliates"] });
+      setOpen(false);
+    },
+  });
+  const clear = useMutation({
+    mutationFn: () =>
+      apiRequest(`/api/affiliates/${row.id}?${new URLSearchParams(periodParams(period))}`, {
+        method: "PATCH",
+        body: { participation_percent: row.participation_percent, commission_cycle_every: null, commission_cycle_owner_takes: null },
+      }),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["affiliates"] }),
+  });
+
+  if (!open) {
+    return (
+      <button
+        className="mt-1 text-right text-[10px] text-accent underline-offset-2 hover:underline"
+        onClick={() => setOpen(true)}
+        type="button"
+      >
+        {hasRule
+          ? `Ciclo: a cada ${row.commission_cycle_every} vendas, ${row.commission_cycle_owner_takes} vão ao dono`
+          : "Definir ciclo de comissão"}
+      </button>
+    );
+  }
+
+  return (
+    <div className="mt-2 rounded-xl border border-line bg-well p-2 text-xs">
+      <p className="mb-1.5 font-medium text-fg">A cada <span className="text-accent">X</span> vendas, <span className="text-accent">Y</span> vão 100% ao dono:</p>
+      <div className="flex items-center gap-1.5">
+        <span className="text-muted">a cada</span>
+        <input
+          aria-label="X vendas"
+          className="field !min-h-7 !w-14 !px-1.5 text-center !text-xs"
+          inputMode="numeric"
+          min={2}
+          onChange={(e) => setEvery(e.target.value)}
+          type="number"
+          value={every}
+        />
+        <span className="text-muted">vendas,</span>
+        <input
+          aria-label="Y vão ao dono"
+          className="field !min-h-7 !w-14 !px-1.5 text-center !text-xs"
+          inputMode="numeric"
+          min={1}
+          onChange={(e) => setTakes(e.target.value)}
+          type="number"
+          value={takes}
+        />
+        <span className="text-muted">ao dono</span>
+      </div>
+      <div className="mt-2 flex gap-1.5">
+        <button className="btn-primary !min-h-7 !px-2 text-xs" disabled={!valid || save.isPending} onClick={() => save.mutate()} type="button">
+          {save.isPending ? "…" : "Salvar"}
+        </button>
+        {hasRule && (
+          <button className="btn-secondary !min-h-7 !px-2 text-xs" disabled={clear.isPending} onClick={() => clear.mutate()} type="button">
+            {clear.isPending ? "…" : "Remover regra"}
+          </button>
+        )}
+        <button className="btn-ghost !min-h-7 !px-2 text-xs" onClick={() => setOpen(false)} type="button">Cancelar</button>
+      </div>
     </div>
   );
 }
@@ -580,6 +675,7 @@ export function AffiliatesPage() {
                         <p className="mt-1 text-right text-[10px] text-muted">
                           Vale automaticamente nas próximas vendas
                         </p>
+                        <CycleEditor key={`${row.id}-cycle`} period={period} row={row} />
                       </td>
                       <td className="px-4 py-3 text-right">
                         <button

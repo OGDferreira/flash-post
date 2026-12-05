@@ -167,15 +167,50 @@ async def snakepay_breakdown(db, user: User, workspace_id: uuid.UUID) -> dict[st
             TgOrder.workspace_id == workspace_id, *paid_snake
         )
     )
+    # SnakePay routes the affiliate (sócio) split directly to the chief's ShopId at the
+    # gateway level, so the workspace owner's account only receives net_amount minus that
+    # outgoing split — not the full net_amount.
+    commissions_out = await db.scalar(
+        select(func.coalesce(func.sum(TgOrder.split_amount), 0)).where(
+            TgOrder.workspace_id == workspace_id,
+            TgOrder.split_chief_user_id.is_not(None),
+            *paid_snake,
+        )
+    )
     commissions = await db.scalar(
         select(func.coalesce(func.sum(TgOrder.split_amount), 0)).where(TgOrder.split_chief_user_id == user.id, *paid_snake)
     )
     fees = Decimal("0.00")
     if user.platform_role == "SUPER_ADMIN":
+        # For Super Admin chief, gateways.py never adds an explicit SnakePay split instruction
+        # (the comment "stays in platform account" only holds when the sócio uses the platform
+        # key — payment goes to the platform ShopId so the commission is implicit). When a sócio
+        # has their own SnakePay key, the payment goes to their own account and the commission
+        # never reaches the platform account. Only count commissions/fees from platform-key
+        # workspaces (snakepay_api_key_encrypted IS NULL).
+        commissions = await db.scalar(
+            select(func.coalesce(func.sum(TgOrder.split_amount), 0))
+            .join(Workspace, Workspace.id == TgOrder.workspace_id)
+            .where(
+                TgOrder.split_chief_user_id == user.id,
+                Workspace.snakepay_api_key_encrypted.is_(None),
+                *paid_snake,
+            )
+        )
         fees = _money(await db.scalar(
-            select(func.coalesce(func.sum(TgOrder.platform_fee), 0)).where(TgOrder.workspace_id != workspace_id, *paid_snake)
+            select(func.coalesce(func.sum(TgOrder.platform_fee), 0))
+            .join(Workspace, Workspace.id == TgOrder.workspace_id)
+            .where(
+                TgOrder.workspace_id != workspace_id,
+                Workspace.snakepay_api_key_encrypted.is_(None),
+                *paid_snake,
+            )
         ))
-    return {"sales": _money(own), "commissions": _money(commissions), "fees": fees}
+    return {
+        "sales": max(Decimal("0.00"), _money(own) - _money(commissions_out)),
+        "commissions": _money(commissions),
+        "fees": fees,
+    }
 
 
 async def _falcon_fees(db) -> dict:

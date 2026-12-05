@@ -28,7 +28,7 @@ from app.bots.hidden import not_hidden_bot
 from app.analytics.periods import AnalyticsPeriod, period_bounds, period_label, user_time_zone
 from app.auth.dependencies import AuthenticatedUser, DbSession, OwnerAccess, require_csrf
 from app.core.config import get_settings
-from app.core.time import APP_TIME_ZONE_NAME, BRAZIL_TIME_ZONE, utc_now
+from app.core.time import APP_TIME_ZONE, APP_TIME_ZONE_NAME, BRAZIL_TIME_ZONE, utc_now
 from app.models import (
     Affiliation,
     InstagramAccount,
@@ -214,6 +214,9 @@ class MyChiefResponse(BaseModel):
 class PercentRequest(BaseModel):
     # Below 100: SmokePay refuses splits that take the whole net amount.
     participation_percent: Decimal = Field(ge=0, le=99, decimal_places=2)
+    # Commission cycle: every X sales by the sócio, Y go fully to the chief.
+    commission_cycle_every: int | None = Field(None, ge=2, le=1000)
+    commission_cycle_owner_takes: int | None = Field(None, ge=1, le=999)
 
 
 class AffiliateRow(BaseModel):
@@ -222,6 +225,8 @@ class AffiliateRow(BaseModel):
     full_name: str
     nickname: str
     participation_percent: Decimal
+    commission_cycle_every: int | None = None
+    commission_cycle_owner_takes: int | None = None
     since: str
     accounts_total: int
     accounts_connected: int
@@ -423,6 +428,8 @@ async def _row_for(db: AsyncSession, link: Affiliation, user: User, start, end) 
         full_name=user.full_name,
         nickname=user.nickname,
         participation_percent=percent,
+        commission_cycle_every=link.commission_cycle_every,
+        commission_cycle_owner_takes=link.commission_cycle_owner_takes,
         since=link.created_at.isoformat(),
         accounts_total=accounts_total,
         accounts_connected=accounts_connected,
@@ -479,19 +486,19 @@ async def _bot_numbers(db: AsyncSession, workspace_id, chief_user_id, start, end
                 ),
             ).where(
                 TgOrder.workspace_id == workspace_id, TgOrder.status == "paid",
-                TgOrder.paid_at >= start, TgOrder.paid_at < end, not_hidden_bot(TgOrder.bot_id),
+                *window(TgOrder.paid_at, start, end), not_hidden_bot(TgOrder.bot_id),
             )
         )
     ).one()
     leads = await db.scalar(
         select(func.count(TgLead.id)).where(
-            TgLead.workspace_id == workspace_id, TgLead.created_at >= start, TgLead.created_at < end,
+            TgLead.workspace_id == workspace_id, *window(TgLead.created_at, start, end),
             not_hidden_bot(TgLead.bot_id),
         )
     )
     pix = await db.scalar(
         select(func.count(TgOrder.id)).where(
-            TgOrder.workspace_id == workspace_id, TgOrder.created_at >= start, TgOrder.created_at < end,
+            TgOrder.workspace_id == workspace_id, *window(TgOrder.created_at, start, end),
             not_hidden_bot(TgOrder.bot_id),
         )
     )
@@ -525,9 +532,15 @@ async def list_affiliates(
         )
     ).all()
     rows = [await _row_for(db, link, affiliate, start, end) for link, affiliate in links]
+    label = period_label(start, end, zone)
+    if period == "all" and links:
+        # "Total" has no start bound, so show when the history actually begins: the
+        # oldest partnership. Without this the user only sees "Todo o histórico".
+        first = min(link.created_at for link, _ in links)
+        label = f"Desde {first.astimezone(zone or APP_TIME_ZONE).strftime('%d/%m/%Y')}"
     return AffiliatesResponse(
         period=period,
-        period_label=period_label(start, end, zone),
+        period_label=label,
         time_zone=zone.key if zone else APP_TIME_ZONE_NAME,
         basis=PARTICIPATION_BASIS,
         totals_revenue=sum((row.total_revenue for row in rows), Decimal("0.00")),
@@ -649,6 +662,15 @@ async def set_participation(
             f"{user.full_name} definiu sua comissão em {float(payload.participation_percent):g}%. "
             "O novo percentual vale para as próximas vendas.", "/",
         )
+    # Commission cycle rule.
+    every = payload.commission_cycle_every
+    takes = payload.commission_cycle_owner_takes
+    if every is not None and takes is not None and takes < every:
+        link.commission_cycle_every = every
+        link.commission_cycle_owner_takes = takes
+    elif every is None and takes is None:
+        link.commission_cycle_every = None
+        link.commission_cycle_owner_takes = None
     await db.commit()
     start, end = period_bounds(period, start_date, end_date, utc_now())
     return await _row_for(db, link, affiliate, start, end)

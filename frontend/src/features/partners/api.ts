@@ -92,6 +92,10 @@ export type FlowShare = {
   owner_shop_id: string | null;
   /** The owner keeps 100% of this partner's sales; the partner is never told. */
   owner_takes_all?: boolean;
+  /** Per-offer-kind variant: only these kinds go 100% to the owner. */
+  owner_takes_all_kinds?: string[];
+  /** Per-offer variant: only these specific offers go 100% to the owner. */
+  owner_takes_all_offers?: string[];
   loop_id: string | null;
   status: "ACTIVE" | "REVOKED";
   rule: "share" | "partnership";
@@ -111,6 +115,10 @@ export type FlowShareInput = {
   /** undefined keeps the paired loop; null removes it. */
   loop_id?: string | null;
   owner_takes_all?: boolean;
+  /** Per-offer-kind variant: only these kinds go 100% to the owner. Ignored when owner_takes_all=true. */
+  owner_takes_all_kinds?: string[] | null;
+  /** Per-offer variant: specific offer selectors (plan:{id}, up:{idx}, down:{idx}, remarketing). Ignored when owner_takes_all=true. */
+  owner_takes_all_offers?: string[] | null;
 };
 
 export type ShareHistoryItem = { action: string; details: Record<string, unknown>; created_at: string | null };
