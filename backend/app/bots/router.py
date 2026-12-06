@@ -8,7 +8,7 @@ import secrets
 import time
 import uuid
 from datetime import date, datetime, timedelta, timezone
-from decimal import Decimal
+from decimal import ROUND_DOWN, Decimal
 from pathlib import PurePosixPath
 from typing import Annotated, Any
 
@@ -1769,8 +1769,73 @@ async def list_leads(
             "blocked": True if is_cycle else lead.blocked_bot,
             "stage": lead.stage,
             "created_at": lead.created_at.isoformat() if lead.created_at else None,
+            "is_cycle_owner": is_cycle and not is_affiliate,
         })
     return {"leads": result}
+
+
+class SendCommissionRequest(BaseModel):
+    percent: Decimal = Field(..., ge=Decimal("1"), le=Decimal("100"))
+
+
+@router.post("/leads/{lead_id}/send-commission", dependencies=[Depends(require_csrf)])
+async def send_commission(lead_id: uuid.UUID, body: SendCommissionRequest, access: OwnerAccess, db: DbSession) -> dict:
+    """Owner manually sends a commission to the sócio for a cycle-owner lead."""
+    from app.partners.service import partner_link
+
+    # Must be the owner, not a sócio
+    link = await partner_link(db, access.membership.user_id)
+    if link is not None:
+        raise HTTPException(403, "Only the workspace owner can send commissions.")
+
+    lead = await db.scalar(
+        select(TgLead).where(TgLead.id == lead_id, TgLead.workspace_id == access.workspace.id)
+    )
+    if lead is None:
+        raise HTTPException(404, "Lead not found.")
+
+    # Find the sócio (affiliate) of this workspace
+    affil = await db.scalar(
+        select(Affiliation).where(
+            Affiliation.chief_user_id == access.workspace.owner_id,
+            Affiliation.status == "ACTIVE",
+        )
+    )
+    if affil is None:
+        raise HTTPException(400, "Nenhum sócio ativo neste workspace.")
+
+    # Fetch cycle-owner paid orders for this lead (commission not yet assigned)
+    orders = list(await db.scalars(
+        select(TgOrder).where(
+            TgOrder.lead_id == lead_id,
+            TgOrder.status == "paid",
+            TgOrder.split_percent.is_(None),
+            TgOrder.split_chief_user_id.is_not(None),
+        )
+    ))
+    if not orders:
+        raise HTTPException(400, "Nenhuma venda do ciclo disponível para este lead.")
+
+    total_commission = Decimal("0.00")
+    for order in orders:
+        base = (order.amount or Decimal("0.00"))
+        commission = (base * body.percent / Decimal("100")).quantize(Decimal("0.01"), ROUND_DOWN)
+        order.split_percent = body.percent
+        order.split_amount = commission
+        total_commission += commission
+
+    await db.commit()
+
+    # Notify the sócio
+    owner = await db.get(User, access.workspace.owner_id)
+    owner_first = (owner.full_name.split() or ["dono"])[0] if owner else "dono"
+    await notify_user(
+        db, affil.affiliate_user_id, "commission",
+        "💰 Comissão enviada!",
+        f"Você recebeu {engine.brl(total_commission)} 🤑 de {owner_first}", "/carteira",
+    )
+    await db.commit()
+    return {"sent": len(orders), "total_commission": str(total_commission)}
 
 
 @router.get("/summary")

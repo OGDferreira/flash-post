@@ -400,6 +400,7 @@ export type BotLead = {
   blocked: boolean;
   stage: string;
   created_at: string | null;
+  is_cycle_owner?: boolean;
 };
 
 export type BotsSummary = {

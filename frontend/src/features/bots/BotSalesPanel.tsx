@@ -1,11 +1,12 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { MessageCircle, Receipt, Users } from "lucide-react";
 
 import { EmptyState, ErrorState, LoadingState } from "@/components/PageState";
 import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
 import { CopyField } from "@/components/ui/CopyField";
+import { Modal } from "@/components/ui/Modal";
 import { apiRequest } from "@/services/api";
 import { ConversationModal } from "./ConversationModal";
 import { brl, type BotLead, type BotOrder, type BotsConfig, type BotsSummary, type LeadAudience } from "./types";
@@ -31,6 +32,68 @@ function ChatButton({ onClick }: { onClick: () => void }) {
   );
 }
 
+function SendCommissionModal({ leadId, onClose, onDone }: { leadId: string; onClose: () => void; onDone: () => void }) {
+  const [percent, setPercent] = useState("50");
+  const mutation = useMutation({
+    mutationFn: (p: number) =>
+      apiRequest<{ sent: number; total_commission: string }>(`/api/bots/leads/${leadId}/send-commission`, {
+        method: "POST",
+        body: { percent: p },
+      }),
+    onSuccess: () => { onDone(); },
+  });
+
+  return (
+    <Modal
+      open
+      title="Enviar comissão ao sócio"
+      description="O sócio será notificado e a comissão será registrada no sistema."
+      onClose={onClose}
+      busy={mutation.isPending}
+      footer={
+        <div className="flex justify-end gap-2">
+          <button type="button" className="btn-ghost" onClick={onClose} disabled={mutation.isPending}>
+            Cancelar
+          </button>
+          <button
+            type="button"
+            className="btn-primary"
+            disabled={mutation.isPending || !percent || Number(percent) < 1 || Number(percent) > 100}
+            onClick={() => mutation.mutate(Number(percent))}
+          >
+            {mutation.isPending ? "Enviando…" : "Enviar comissão"}
+          </button>
+        </div>
+      }
+    >
+      {mutation.isSuccess ? (
+        <p className="text-sm text-success">
+          Comissão de R$ {mutation.data.total_commission} enviada com sucesso!
+        </p>
+      ) : (
+        <div className="space-y-3">
+          <label className="block">
+            <span className="mb-1 block text-sm text-fg-2">Percentual (%)</span>
+            <input
+              type="number"
+              min={1}
+              max={100}
+              step={1}
+              value={percent}
+              onChange={(e) => setPercent(e.target.value)}
+              className="input w-full"
+              autoFocus
+            />
+          </label>
+          {mutation.isError && (
+            <p className="text-sm text-danger">{String((mutation.error as Error)?.message ?? "Erro ao enviar comissão.")}</p>
+          )}
+        </div>
+      )}
+    </Modal>
+  );
+}
+
 const periods = [
   { days: 1, label: "Hoje" },
   { days: 7, label: "7 dias" },
@@ -51,7 +114,9 @@ const dateTime = (value: string | null) =>
 export function BotSalesPanel() {
   const [days, setDays] = useState(1);
   const [chatLead, setChatLead] = useState<string | null>(null);
+  const [commissionLead, setCommissionLead] = useState<string | null>(null);
   const [audience, setAudience] = useState<LeadAudience>("all");
+  const queryClient = useQueryClient();
   const leads = useQuery({
     queryKey: ["bots", "leads", audience],
     queryFn: () => apiRequest<{ leads: BotLead[] }>(`/api/bots/leads?audience=${audience}`),
@@ -150,6 +215,16 @@ export function BotSalesPanel() {
                 <Badge tone={lead.paid ? "success" : lead.has_pix ? "warning" : "neutral"}>
                   {lead.paid ? "Pagou" : lead.has_pix ? "Gerou Pix" : "Sem Pix"}
                 </Badge>
+                {lead.is_cycle_owner && (
+                  <button
+                    type="button"
+                    onClick={() => setCommissionLead(lead.id)}
+                    className="btn-ghost !min-h-8 !gap-1 !px-2 !text-xs text-warning"
+                    title="Enviar comissão ao sócio"
+                  >
+                    💰 Comissão
+                  </button>
+                )}
                 <ChatButton onClick={() => setChatLead(lead.id)} />
               </li>
             ))}
@@ -217,6 +292,16 @@ export function BotSalesPanel() {
         </Card>
       )}
       <ConversationModal leadId={chatLead} onClose={() => setChatLead(null)} />
+      {commissionLead && (
+        <SendCommissionModal
+          leadId={commissionLead}
+          onClose={() => setCommissionLead(null)}
+          onDone={() => {
+            setCommissionLead(null);
+            void queryClient.invalidateQueries({ queryKey: ["bots", "leads"] });
+          }}
+        />
+      )}
     </div>
   );
 }
