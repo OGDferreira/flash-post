@@ -355,9 +355,9 @@ def offer_matches_owner(offer_id: str, kind: str, owner_offers: list[str]) -> bo
 
 async def billing_route(
     db: AsyncSession, workspace_id: uuid.UUID, flow_id: uuid.UUID | None = None,
-    kind: str | None = None, offer_id: str | None = None,
+    kind: str | None = None, offer_id: str | None = None, lead_id: uuid.UUID | None = None,
 ) -> BillingRoute:
-    route = await _base_route(db, workspace_id, flow_id, kind=kind, offer_id=offer_id)
+    route = await _base_route(db, workspace_id, flow_id, kind=kind, offer_id=offer_id, lead_id=lead_id)
     if route.allowed and route.shop_ref is not None:  # every operation but the Super Admin's
         if route.owner_all:  # the sale is the funnel owner's: their fee
             owner = await db.get(User, route.chief_user_id)
@@ -425,6 +425,7 @@ async def _count_affiliate_paid_sales(db: AsyncSession, workspace_id: uuid.UUID,
 async def _base_route(
     db: AsyncSession, workspace_id: uuid.UUID, flow_id: uuid.UUID | None,
     kind: str | None = None, offer_id: str | None = None,
+    lead_id: uuid.UUID | None = None,
 ) -> BillingRoute:
     workspace = await db.get(Workspace, workspace_id)
     owner = await db.get(User, workspace.owner_id) if workspace else None
@@ -475,7 +476,20 @@ async def _base_route(
         if chief is None:
             return route
         # Commission cycle rule: if this sale falls in the owner's slice, charge in chief's account.
+        # Stickiness: once a lead has a cycle-owner paid order, ALL their future orders go to the owner.
         if link.commission_cycle_every and link.commission_cycle_owner_takes:
+            if lead_id is not None:
+                from app.models.telegram_bot import TgOrder as _TgOrd
+                lead_already_cycle = await db.scalar(
+                    select(_TgOrd.id).where(
+                        _TgOrd.lead_id == lead_id,
+                        _TgOrd.split_percent.is_(None),
+                        _TgOrd.split_chief_user_id == link.chief_user_id,
+                        _TgOrd.status == "paid",
+                    )
+                )
+                if lead_already_cycle:
+                    return await _owner_all_route(db, link)
             prior = await _count_affiliate_paid_sales(db, workspace_id, link.chief_user_id)
             if _is_affiliation_cycle_owner_sale(link, prior):
                 return await _owner_all_route(db, link)

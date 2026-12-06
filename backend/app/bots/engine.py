@@ -1621,7 +1621,7 @@ async def create_order(
     mark = time.perf_counter()
     if order is None:
         await tg.send_chat_action(lead.chat_id, "upload_photo")  # the lead sees activity while the gateway answers
-        route = await billing_route(db, bot.workspace_id, flow_id, kind=kind, offer_id=offer_id)
+        route = await billing_route(db, bot.workspace_id, flow_id, kind=kind, offer_id=offer_id, lead_id=lead.id)
         if not route.allowed:  # a shared funnel that is no longer available to this bot
             await tg.send_message(lead.chat_id, "Esta oferta não está disponível no momento.")
             if route.needs_seller_snakepay:
