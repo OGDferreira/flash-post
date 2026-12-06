@@ -1677,6 +1677,7 @@ async def list_leads(
     ws = access.workspace.id
     is_affiliate = not admin_view() and await partner_link(db, access.membership.user_id) is not None
     seller = () if admin_view() else (TgLead.seller_hidden.is_(False),)
+    affiliate_lead = (_cycle_owner_lead_filter(),) if is_affiliate else ()
     agg = (
         select(
             TgOrder.lead_id.label("lead_id"),
@@ -1692,7 +1693,7 @@ async def list_leads(
         select(TgLead, TgBot.username, agg.c.orders, agg.c.paid)
         .join(TgBot, TgBot.id == TgLead.bot_id)
         .outerjoin(agg, agg.c.lead_id == TgLead.id)
-        .where(TgLead.workspace_id == ws, *seller)
+        .where(TgLead.workspace_id == ws, *seller, *affiliate_lead)
     )
     if not admin_view():
         query = query.where(TgBot.hidden_by_admin.is_(False))
