@@ -1360,7 +1360,7 @@ async def list_conversations(
 
 @router.get("/conversations/{lead_id}")
 async def get_conversation(
-    lead_id: uuid.UUID, access: OwnerAccess, db: DbSession, limit: int = Query(200, ge=1, le=500),
+    lead_id: uuid.UUID, access: OwnerAccess, user: AuthenticatedUser, db: DbSession, limit: int = Query(200, ge=1, le=500),
 ) -> dict:
     lead = await _owned_lead(db, lead_id, access)
     bot = await db.get(TgBot, lead.bot_id)
@@ -1368,8 +1368,12 @@ async def get_conversation(
         select(TgMessage).where(TgMessage.lead_id == lead.id).order_by(TgMessage.created_at.desc(), TgMessage.id.desc()).limit(limit)
     ))
     rows.reverse()  # oldest first for display
+    is_affiliate = await partner_link(db, user.id) is not None
+    # Sócio (affiliate) only sees orders they earned commission on — cycle-owner sales
+    # (split_percent IS NULL) went 100% to the owner and shouldn't appear in their view.
+    affiliate_filter = (TgOrder.split_percent.is_not(None),) if is_affiliate else ()
     orders = list(await db.scalars(
-        select(TgOrder).where(TgOrder.lead_id == lead.id).order_by(TgOrder.created_at.desc()).limit(20)
+        select(TgOrder).where(TgOrder.lead_id == lead.id, *affiliate_filter).order_by(TgOrder.created_at.desc()).limit(20)
     ))
     pix_count = sum(1 for o in orders if o.pix_copy_paste or o.status != "pending" or o.gateway_transaction_id)
     paid_count = sum(1 for o in orders if o.status == "paid")
