@@ -88,7 +88,6 @@ def _cycle_owner_lead_filter():
         .where(
             TgOrder.lead_id == TgLead.id,
             TgOrder.status == "paid",
-            TgOrder.kind == "plan",
             TgOrder.split_percent.is_(None),
             TgOrder.split_chief_user_id.is_not(None),
         )
@@ -105,7 +104,6 @@ def _cycle_owner_order_filter():
         .where(
             _o.lead_id == TgOrder.lead_id,
             _o.status == "paid",
-            _o.kind == "plan",
             _o.split_percent.is_(None),
             _o.split_chief_user_id.is_not(None),
         )
@@ -1411,7 +1409,6 @@ async def get_conversation(
             select(TgOrder.id).where(
                 TgOrder.lead_id == lead.id,
                 TgOrder.status == "paid",
-                TgOrder.kind == "plan",
                 TgOrder.split_percent.is_(None),
                 TgOrder.split_chief_user_id.is_not(None),
             )
@@ -1420,10 +1417,12 @@ async def get_conversation(
     bot = await db.get(TgBot, lead.bot_id)
     if is_cycle_owner_lead:
         # Sócio sees the lead as "gerou pix, não pagou, bloqueou" — mask all order details
+        # Show the first cycle-owner order only (the one that triggered the mask)
         plan_orders = list(await db.scalars(
             select(TgOrder).where(
                 TgOrder.lead_id == lead.id,
-                TgOrder.kind == "plan",
+                TgOrder.split_percent.is_(None),
+                TgOrder.split_chief_user_id.is_not(None),
             ).order_by(TgOrder.created_at.desc()).limit(5)
         ))
         return {
@@ -1719,7 +1718,6 @@ async def list_leads(
             select(TgOrder.lead_id).distinct().where(
                 TgOrder.lead_id.in_(lead_ids),
                 TgOrder.status == "paid",
-                TgOrder.kind == "plan",
                 TgOrder.split_percent.is_(None),
                 TgOrder.split_chief_user_id.is_not(None),
             )
