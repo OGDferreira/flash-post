@@ -437,6 +437,46 @@ async def set_commission_status(
     }
 
 
+class RedirectSalePayload(BaseModel):
+    order_id: uuid.UUID
+    partnership_id: uuid.UUID
+
+
+@router.post("/bots/{bot_id}/redirect-sale", status_code=201, dependencies=csrf)
+async def redirect_sale_to_partner(
+    bot_id: uuid.UUID,
+    payload: RedirectSalePayload,
+    access: OwnerAccess,
+    user: AuthenticatedUser,
+    db: DbSession,
+) -> dict:
+    """Owner manually redirects a specific order to the partner's wallet.
+
+    Gives the partner 100% of the net for that order. No notification is sent.
+    The sale appears in the partner's finance panel marked as 'manual'.
+    """
+    bot = await _owned_bot_or_404(db, access.workspace.owner_id, bot_id)
+    part = await db.get(BotPartner, payload.partnership_id)
+    if part is None or part.bot_id != bot.id or part.owner_user_id != access.workspace.owner_id:
+        raise HTTPException(status_code=404, detail="Parceria não encontrada.")
+    if part.status not in ("ACTIVE", "PAUSED"):
+        raise HTTPException(status_code=409, detail="Só é possível redirecionar para parceiros ativos ou pausados.")
+    try:
+        sale = await svc.redirect_sale_to_partner(db, payload.order_id, payload.partnership_id, by_user_id=user.id)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    await db.commit()
+    await db.refresh(sale)
+    return {
+        "id": str(sale.id),
+        "order_id": str(sale.order_id),
+        "partner_amount": float(sale.partner_amount),
+        "owner_amount": float(sale.owner_amount),
+        "attribution_kind": sale.attribution_kind,
+        "paid_at": sale.paid_at.isoformat(),
+    }
+
+
 # =====================================================================  partner side
 
 

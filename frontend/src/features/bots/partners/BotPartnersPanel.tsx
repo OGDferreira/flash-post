@@ -358,6 +358,7 @@ export function BotPartnersPanel() {
               )}
               <PartnerFinanceCard
                 partnershipId={part.id}
+                botId={botId}
                 canLogPayout
                 queryKey={["bot-partners", "finance", botId, part.id]}
                 fetchPanel={(period) => ownerFinance(botId, period, part.id)}

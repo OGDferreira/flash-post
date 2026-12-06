@@ -144,6 +144,13 @@ class BotPartnerSale(Base):
     is_cycle_owner_sale: Mapped[bool] = mapped_column(
         default=False, server_default="false", nullable=False
     )
+    # Lead attribution: how this sale was assigned.
+    # 'partner_first': lead's first purchase was partner's (first 3 go to partner).
+    # 'owner_first': lead's first purchase was owner's (all subsequent go to owner, partner_amount=0).
+    # 'owner_lead_limit': lead had 3+ partner sales already (owner takes all from here, partner_amount=0).
+    # 'manual': owner manually redirected this sale to partner (partner gets 100% of net).
+    # None: legacy record or cycle rule (see is_cycle_owner_sale).
+    attribution_kind: Mapped[str | None] = mapped_column(String(20))
     paid_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     # Commission settlement status the owner controls: 'pending' | 'paid' | 'denied'.
     payout_status: Mapped[str] = mapped_column(

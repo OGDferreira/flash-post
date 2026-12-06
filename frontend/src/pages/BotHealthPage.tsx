@@ -89,6 +89,48 @@ function categoryLabel(category: string | null): string {
 type AlertBot = { id: string; name: string; username: string };
 type TelegramAlert = { chat_id: number | null; bot_id: string | null; bots: AlertBot[] };
 
+function MuteDisconnectCard() {
+  const queryClient = useQueryClient();
+  const config = useQuery({
+    queryKey: ["diagnostics", "mute-disconnect"],
+    queryFn: () => apiRequest<{ muted: boolean }>("/api/diagnostics/alerts/mute-disconnect"),
+    retry: false,
+  });
+  const toggle = useMutation({
+    mutationFn: (muted: boolean) =>
+      apiRequest<{ muted: boolean }>("/api/diagnostics/alerts/mute-disconnect", {
+        method: "PUT",
+        body: { muted },
+      }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["diagnostics", "mute-disconnect"] }),
+  });
+  const muted = config.data?.muted ?? false;
+  return (
+    <section className="flex items-center justify-between gap-4 rounded-xl border border-line bg-surface px-4 py-3">
+      <div>
+        <p className="text-sm font-medium text-fg">Notificações de conta desconectada</p>
+        <p className="text-xs text-muted">Avisos enviados quando uma conta do Instagram/Meta perde a conexão.</p>
+      </div>
+      <button
+        type="button"
+        disabled={config.isLoading || toggle.isPending}
+        className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none disabled:opacity-50 ${
+          muted ? "bg-surface-inset" : "bg-accent"
+        }`}
+        role="switch"
+        aria-checked={!muted}
+        onClick={() => toggle.mutate(!muted)}
+      >
+        <span
+          className={`pointer-events-none inline-block size-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
+            muted ? "translate-x-0" : "translate-x-5"
+          }`}
+        />
+      </button>
+    </section>
+  );
+}
+
 function TelegramAlertCard() {
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
@@ -302,6 +344,7 @@ export function BotHealthPage() {
         </div>
       </header>
 
+      <MuteDisconnectCard />
       <TelegramAlertCard />
 
       {data.loops.length > 0 && (
