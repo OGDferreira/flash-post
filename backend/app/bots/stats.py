@@ -244,9 +244,10 @@ async def partners_ranking_of(db: AsyncSession, user_id: uuid.UUID, start: datet
     }
 
 
-async def recent_activity(db: AsyncSession, workspace_id: uuid.UUID, limit: int = 30, *, hide: bool = False) -> list[dict]:
+async def recent_activity(db: AsyncSession, workspace_id: uuid.UUID, limit: int = 30, *, hide: bool = False, is_affiliate: bool = False) -> list[dict]:
     """Latest leads, Pix generated and approved sales of one operation, newest first.
-    ``hide``: leave out bots the Super Admin hid from this operation."""
+    ``hide``: leave out bots the Super Admin hid from this operation.
+    ``is_affiliate``: sócio view — exclude cycle-owner paid orders (split_percent IS NULL AND split_chief_user_id IS NOT NULL)."""
     lead_shown = (not_hidden_bot(TgLead.bot_id),) if hide else ()
     shown = (not_hidden_bot(TgOrder.bot_id),) if hide else ()
     leads = (
@@ -268,11 +269,16 @@ async def recent_activity(db: AsyncSession, workspace_id: uuid.UUID, limit: int 
             .limit(limit)
         )
     ).all()
+    # Affiliates must not see cycle-owner orders as approved sales
+    not_cycle = (
+        (TgOrder.split_percent.is_not(None) | TgOrder.split_chief_user_id.is_(None),)
+        if is_affiliate else ()
+    )
     paid = (
         await db.execute(
             select(*order_cols, TgOrder.paid_at)
             .join(TgLead, TgLead.id == TgOrder.lead_id).join(TgBot, TgBot.id == TgOrder.bot_id)
-            .where(TgOrder.workspace_id == workspace_id, TgOrder.status == "paid", TgOrder.paid_at.is_not(None), *shown)
+            .where(TgOrder.workspace_id == workspace_id, TgOrder.status == "paid", TgOrder.paid_at.is_not(None), *shown, *not_cycle)
             .order_by(TgOrder.paid_at.desc())
             .limit(limit)
         )

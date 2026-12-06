@@ -1076,9 +1076,10 @@ async def bot_analytics_ltv(
 
 
 @router.get("/activity")
-async def bot_activity(access: OwnerAccess, db: DbSession, limit: int = Query(30, ge=1, le=100)) -> dict:
+async def bot_activity(access: OwnerAccess, user: AuthenticatedUser, db: DbSession, limit: int = Query(30, ge=1, le=100)) -> dict:
     """Live log of the operation: new leads, Pix generated and approved sales."""
-    return {"items": await recent_activity(db, access.workspace.id, limit, hide=not admin_view())}
+    is_affiliate = await partner_link(db, user.id) is not None
+    return {"items": await recent_activity(db, access.workspace.id, limit, hide=not admin_view(), is_affiliate=is_affiliate)}
 
 
 @router.get("/partners-ranking")
@@ -1416,15 +1417,26 @@ async def get_conversation(
         is_cycle_owner_lead = cycle_sale is not None
     bot = await db.get(TgBot, lead.bot_id)
     if is_cycle_owner_lead:
-        # Sócio sees the lead as "gerou pix, não pagou, bloqueou" — mask all order details
-        # Show the first cycle-owner order only (the one that triggered the mask)
+        # Sócio sees the lead masked: Pix gerado, não pagou, bloqueado.
+        # Messages up to the first cycle-owner Pix creation are shown; after that it's "blocked".
         plan_orders = list(await db.scalars(
             select(TgOrder).where(
                 TgOrder.lead_id == lead.id,
                 TgOrder.split_percent.is_(None),
                 TgOrder.split_chief_user_id.is_not(None),
-            ).order_by(TgOrder.created_at.desc()).limit(5)
+            ).order_by(TgOrder.created_at.asc())
         ))
+        # Show messages up to (and including) the first cycle-owner Pix generation
+        first_pix_at = plan_orders[0].created_at if plan_orders else None
+        if first_pix_at is not None:
+            msg_rows = list(await db.scalars(
+                select(TgMessage).where(
+                    TgMessage.lead_id == lead.id,
+                    TgMessage.created_at <= first_pix_at,
+                ).order_by(TgMessage.created_at.asc(), TgMessage.id.asc()).limit(limit)
+            ))
+        else:
+            msg_rows = []
         return {
             "lead": {
                 "id": str(lead.id),
@@ -1449,7 +1461,7 @@ async def get_conversation(
             ],
             "pix_generated": len(plan_orders),
             "pix_paid": 0,
-            "messages": [],
+            "messages": [_message_out(m) for m in msg_rows],
         }
     rows = list(await db.scalars(
         select(TgMessage).where(TgMessage.lead_id == lead.id).order_by(TgMessage.created_at.desc(), TgMessage.id.desc()).limit(limit)

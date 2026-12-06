@@ -2,6 +2,7 @@ import { AlertTriangle, Bell } from "lucide-react";
 import { Link } from "react-router-dom";
 
 import { EmptyState } from "@/components/PageState";
+import { useAuth } from "@/features/auth/AuthProvider";
 import { useSendSaleToPartner } from "@/features/partners/api";
 import { useShellContext } from "@/layouts/shellContext";
 
@@ -13,6 +14,8 @@ const when = (iso: string) =>
 /** Avisos: the notices that used to sit behind the bell in the top bar. */
 export function NoticesPage() {
   const { notificationItems: items } = useShellContext();
+  const { user } = useAuth();
+  const isSuperAdmin = user?.role === "SUPER_ADMIN";
   const sendToPartner = useSendSaleToPartner();
   // Newest first; notices without a date (current alerts) stay on top.
   const notificationItems = [...items].sort((a, b) => (b.at ? Date.parse(b.at) : Infinity) - (a.at ? Date.parse(a.at) : Infinity));
@@ -40,7 +43,7 @@ export function NoticesPage() {
                       Ver detalhes →
                     </Link>
                   )}
-                  {item.kind === "sale" && item.order_id && (
+                  {item.kind === "sale" && item.order_id && isSuperAdmin && (
                     <button
                       className="text-sm font-medium text-warning hover:underline disabled:opacity-50"
                       disabled={sendToPartner.isPending}
