@@ -281,6 +281,44 @@ export function useSendSaleToPartner() {
   });
 }
 
+export type AffiliateSaleItem = {
+  id: string;
+  offer_name: string;
+  gross: number;
+  fee: number;
+  split_percent: number | null;
+  chief_amount: number;
+  paid_at: string | null;
+  lead_name: string;
+  is_cycle_owner: boolean;
+};
+
+export type AffiliateSalesTotals = {
+  commission_sales: number;
+  commission_total: number;
+  cycle_sales: number;
+  cycle_total: number;
+};
+
+export function useAffiliateSales(id: string, params: Record<string, string> = {}) {
+  return useQuery({
+    queryKey: ["affiliates", "sales", id, params],
+    queryFn: () => apiRequest<{ items: AffiliateSaleItem[]; totals: AffiliateSalesTotals }>(`/api/affiliates/${id}/sales?${new URLSearchParams(params)}`),
+    staleTime: 30_000,
+  });
+}
+
+export function useSendCommissionToAffiliate(affiliationId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ orderId, percent }: { orderId: string; percent: string }) =>
+      apiRequest(`/api/affiliates/${affiliationId}/sales/${orderId}/send-commission`, { method: "POST", body: { percent } }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["affiliates", "sales", affiliationId] });
+    },
+  });
+}
+
 /** How a partner sees the operation owner: "Guilherme Sócio" (falls back to "seu sócio"). */
 export function useChiefLabel() {
   const me = usePartnerMe();

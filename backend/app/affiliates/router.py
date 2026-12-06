@@ -676,6 +676,137 @@ async def set_participation(
     return await _row_for(db, link, affiliate, start, end)
 
 
+@router.get("/{affiliation_id}/sales")
+async def affiliate_sales(
+    affiliation_id: UUID,
+    access: OwnerAccess,
+    user: AuthenticatedUser,
+    db: DbSession,
+    period: AnalyticsPeriod = "30d",
+    start_date: date | None = None,
+    end_date: date | None = None,
+) -> dict:
+    """All paid orders from this affiliate's workspace that credited the current chief user.
+    Returns both normal split (split_percent IS NOT NULL) and cycle-owner (split_percent IS NULL)
+    orders so the chief can see every commission and optionally send a cut back."""
+    link, _affiliate = await _own_link(db, user, affiliation_id)
+    workspace = await _affiliate_workspace(db, _affiliate.id)
+    if workspace is None:
+        return {"items": [], "totals": {"commission_sales": 0, "commission_total": Decimal("0.00"), "cycle_sales": 0, "cycle_total": Decimal("0.00")}}
+    start, end = period_bounds(period, start_date, end_date, utc_now())
+    rows = (
+        await db.execute(
+            select(
+                TgOrder.id,
+                TgOrder.offer_name,
+                TgOrder.amount,
+                TgOrder.gateway_fee,
+                TgOrder.split_percent,
+                TgOrder.split_amount,
+                TgOrder.paid_at,
+                TgLead.first_name,
+                TgLead.username,
+            )
+            .join(TgLead, TgLead.id == TgOrder.lead_id)
+            .where(
+                TgOrder.workspace_id == workspace.id,
+                TgOrder.split_chief_user_id == user.id,
+                TgOrder.status == "paid",
+                TgOrder.paid_at.is_not(None),
+                *window(TgOrder.paid_at, start, end),
+            )
+            .order_by(TgOrder.paid_at.desc())
+            .limit(500)
+        )
+    ).all()
+    items = []
+    commission_sales = 0
+    commission_total = Decimal("0.00")
+    cycle_sales = 0
+    cycle_total = Decimal("0.00")
+    for r in rows:
+        gross = Decimal(r.amount or 0)
+        fee = Decimal(r.gateway_fee or 0)
+        is_cycle = r.split_percent is None
+        chief_amount = Decimal(r.split_amount or 0) if not is_cycle else (gross - fee)
+        lead_name = r.first_name or (f"@{r.username}" if r.username else "Lead")
+        items.append({
+            "id": str(r.id),
+            "offer_name": r.offer_name,
+            "gross": float(gross),
+            "fee": float(fee),
+            "split_percent": float(r.split_percent) if r.split_percent is not None else None,
+            "chief_amount": float(chief_amount),
+            "paid_at": r.paid_at.isoformat() if r.paid_at else None,
+            "lead_name": lead_name,
+            "is_cycle_owner": is_cycle,
+        })
+        if is_cycle:
+            cycle_sales += 1
+            cycle_total += chief_amount
+        else:
+            commission_sales += 1
+            commission_total += chief_amount
+    return {
+        "items": items,
+        "totals": {
+            "commission_sales": commission_sales,
+            "commission_total": float(commission_total),
+            "cycle_sales": cycle_sales,
+            "cycle_total": float(cycle_total),
+        },
+    }
+
+
+class SendCommissionRequest(BaseModel):
+    percent: Decimal = Field(ge=0, le=100, decimal_places=2)
+
+
+@router.post("/{affiliation_id}/sales/{order_id}/send-commission", dependencies=[Depends(require_csrf)])
+async def send_commission_to_affiliate(
+    affiliation_id: UUID,
+    order_id: UUID,
+    payload: SendCommissionRequest,
+    access: OwnerAccess,
+    user: AuthenticatedUser,
+    db: DbSession,
+) -> dict:
+    """Apply a custom commission percent to a cycle-owner order, crediting the sócio."""
+    from decimal import ROUND_DOWN
+    from app.partners import service as _svc
+
+    link, affiliate = await _own_link(db, user, affiliation_id)
+    workspace = await _affiliate_workspace(db, affiliate.id)
+    if workspace is None:
+        raise HTTPException(status_code=404, detail="Workspace do filiado não encontrado.")
+    order = await db.scalar(
+        select(TgOrder).where(
+            TgOrder.id == order_id,
+            TgOrder.workspace_id == workspace.id,
+            TgOrder.status == "paid",
+            TgOrder.split_chief_user_id == user.id,
+        )
+    )
+    if order is None:
+        raise HTTPException(status_code=404, detail="Venda não encontrada.")
+    if order.split_percent is not None:
+        raise HTTPException(status_code=409, detail="Comissão já aplicada nessa venda.")
+    pct = payload.percent
+    net = order.net_amount or order.amount
+    commission = (net * pct / 100).quantize(Decimal("0.01"), rounding=ROUND_DOWN)
+    order.split_percent = pct
+    order.split_amount = commission
+    # split_chief_user_id already points to the chief; record affiliate as well
+    await _svc.notify_user(
+        db, affiliate.id, "partner-commission",
+        "Comissão enviada pelo sócio",
+        f"Você recebeu {float(pct):g}% (R$ {float(commission):,.2f}) de uma venda de {order.offer_name}.",
+        "/",
+    )
+    await db.commit()
+    return {"order_id": str(order.id), "percent": float(pct), "commission": float(commission)}
+
+
 @router.delete("/{affiliation_id}", status_code=204, dependencies=[Depends(require_csrf)])
 async def remove_affiliate(
     affiliation_id: UUID, access: OwnerAccess, user: AuthenticatedUser, db: DbSession

@@ -16,7 +16,7 @@ import {
   type MetricsPeriod,
 } from "@/features/analytics/period";
 import { ApiError, apiRequest } from "@/services/api";
-import { brl, type Operations } from "@/features/partners/api";
+import { brl, useAffiliateSales, useSendCommissionToAffiliate, type AffiliateSaleItem, type Operations } from "@/features/partners/api";
 import { NoticesCard, SalesTable, TotalsGrid } from "@/features/partners/PartnerPanel";
 import { PartnerSharesCell } from "@/features/partners/PartnerShares";
 import { confirmAction } from "@/lib/confirm";
@@ -394,6 +394,7 @@ function DetailModal({ id, period, onClose, initialAccounts = "all" }: {
           )}
           <AccountsList accounts={data.accounts} filter={accountFilter} onFilter={setAccountFilter} />
           {id && <PartnerOperations id={id} period={localPeriod} />}
+          {id && <PartnerSalesSection id={id} period={localPeriod} />}
           <p className="rounded-xl border border-line-soft bg-surface-inset p-3 text-[11px] leading-5 text-muted">{data.criteria.participation}</p>
         </div>
       )}
@@ -455,6 +456,136 @@ function AccountsList({ accounts, filter, onFilter }: {
           ))}
         </ul>
       )}
+    </div>
+  );
+}
+
+function SendCommissionModal({ item, affiliationId, onClose }: { item: AffiliateSaleItem; affiliationId: string; onClose: () => void }) {
+  const [percentText, setPercentText] = useState("30");
+  const send = useSendCommissionToAffiliate(affiliationId);
+  const numeric = Number(percentText.replace(",", "."));
+  const valid = Number.isFinite(numeric) && numeric > 0 && numeric <= 100;
+  const commission = valid ? ((item.gross - item.fee) * numeric / 100) : 0;
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60" onClick={onClose}>
+      <div className="w-full max-w-sm rounded-2xl border border-line bg-surface p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
+        <h3 className="mb-1 text-sm font-semibold text-fg">Enviar comissão ao sócio</h3>
+        <p className="mb-4 text-xs text-muted">
+          Venda: <span className="text-fg">{item.offer_name}</span> · <span className="text-fg">{item.lead_name}</span>
+          <br />Líquido disponível: <span className="text-fg font-medium">{brl(item.gross - item.fee)}</span>
+        </p>
+        <label className="mb-1 block text-xs text-muted" htmlFor="commission-percent">Percentual a enviar</label>
+        <div className="mb-3 flex items-center gap-2">
+          <div className="flex flex-1 items-center gap-1 rounded-xl border border-line bg-surface-inset px-3">
+            <input
+              autoFocus
+              className="min-h-10 w-full bg-transparent text-lg font-semibold text-fg outline-none"
+              id="commission-percent"
+              inputMode="decimal"
+              onChange={(e) => setPercentText(e.target.value)}
+              value={percentText}
+            />
+            <span className="text-muted">%</span>
+          </div>
+          <span className="text-sm font-semibold text-success min-w-[80px] text-right">{brl(commission)}</span>
+        </div>
+        {!valid && percentText.trim() !== "" && <p className="mb-2 text-xs text-danger">Use um valor entre 0 e 100%.</p>}
+        {send.isError && <p className="mb-2 text-xs text-danger">{(send.error as Error)?.message ?? "Erro ao enviar."}</p>}
+        <div className="flex gap-2">
+          <button
+            className="btn-primary flex-1"
+            disabled={!valid || send.isPending}
+            onClick={() => send.mutate({ orderId: item.id, percent: numeric.toFixed(2) }, { onSuccess: onClose })}
+            type="button"
+          >
+            {send.isPending ? "Enviando…" : "Confirmar envio"}
+          </button>
+          <button className="btn-ghost flex-1" disabled={send.isPending} onClick={onClose} type="button">Cancelar</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function PartnerSalesSection({ id, period }: { id: string; period: MetricsPeriod }) {
+  const [sending, setSending] = useState<AffiliateSaleItem | null>(null);
+  const sales = useAffiliateSales(id, periodParams(period));
+  if (sales.isLoading) return <div aria-busy="true" className="skeleton h-20" />;
+  if (!sales.data) return null;
+  const { items, totals } = sales.data;
+  const commissionItems = items.filter((i) => !i.is_cycle_owner);
+  const cycleItems = items.filter((i) => i.is_cycle_owner);
+  const SaleRow = ({ item }: { item: AffiliateSaleItem }) => (
+    <tr className="border-b border-line-soft last:border-0">
+      <td className="px-3 py-2 text-fg">
+        {item.offer_name}
+        <span className="block text-[10px] text-muted">
+          {item.lead_name}
+          {item.paid_at ? ` · ${new Date(item.paid_at).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}` : ""}
+        </span>
+      </td>
+      <td className="px-2 py-2 text-right text-fg">{brl(item.gross)}</td>
+      <td className="px-2 py-2 text-right text-muted">{brl(item.fee)}</td>
+      <td className="px-2 py-2 text-right font-semibold text-success">{brl(item.chief_amount)}</td>
+      {item.is_cycle_owner && (
+        <td className="px-3 py-2 text-right">
+          <button
+            className="text-warning hover:underline"
+            onClick={() => setSending(item)}
+            type="button"
+          >
+            Enviar comissão
+          </button>
+        </td>
+      )}
+      {!item.is_cycle_owner && <td />}
+    </tr>
+  );
+  const SaleSubTable = ({ rows, emptyMsg }: { rows: AffiliateSaleItem[]; emptyMsg: string }) => (
+    rows.length === 0
+      ? <p className="text-xs text-muted">{emptyMsg}</p>
+      : (
+        <div className="overflow-x-auto rounded-xl border border-line-soft">
+          <table className="w-full min-w-[500px] text-left text-xs">
+            <thead className="text-muted">
+              <tr className="border-b border-line-soft">
+                <th className="px-3 py-2 font-medium">Venda · Lead</th>
+                <th className="px-2 py-2 text-right font-medium">Bruto</th>
+                <th className="px-2 py-2 text-right font-medium">Taxa</th>
+                <th className="px-2 py-2 text-right font-medium">Recebido</th>
+                <th className="px-3 py-2 text-right font-medium">Ações</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((item) => <SaleRow item={item} key={item.id} />)}
+            </tbody>
+          </table>
+        </div>
+      )
+  );
+  return (
+    <div className="space-y-4">
+      {sending && <SendCommissionModal affiliationId={id} item={sending} onClose={() => setSending(null)} />}
+      <h4 className="text-sm font-semibold text-fg">Vendas e comissões deste sócio</h4>
+      <div className="grid grid-cols-2 gap-2 @lg:grid-cols-4">
+        {[
+          ["Comissões normais", String(totals.commission_sales), brl(totals.commission_total)],
+          ["Vendas 100% do dono", String(totals.cycle_sales), brl(totals.cycle_total)],
+        ].map(([label, count, value]) => (
+          <div className="rounded-xl border border-line-soft bg-surface-inset px-3 py-2.5" key={label}>
+            <dt className="text-[11px] leading-tight text-muted">{label}</dt>
+            <dd className="mt-1 text-sm font-semibold text-fg">{count} vendas · {value}</dd>
+          </div>
+        ))}
+      </div>
+      <div className="space-y-2">
+        <h5 className="text-xs font-medium text-muted uppercase tracking-wider">Comissões recebidas ({commissionItems.length})</h5>
+        <SaleSubTable emptyMsg="Nenhuma comissão no período." rows={commissionItems} />
+      </div>
+      <div className="space-y-2">
+        <h5 className="text-xs font-medium text-muted uppercase tracking-wider">Vendas 100% do dono ({cycleItems.length})</h5>
+        <SaleSubTable emptyMsg="Nenhuma venda do ciclo no período." rows={cycleItems} />
+      </div>
     </div>
   );
 }
