@@ -390,6 +390,8 @@ export type BotOrder = {
 
 export type LeadAudience = "all" | "paid" | "pix_unpaid" | "no_pix";
 
+export type LeadSort = "start" | "last_message";
+
 export type BotLead = {
   id: string;
   name: string;
@@ -400,6 +402,7 @@ export type BotLead = {
   blocked: boolean;
   stage: string;
   created_at: string | null;
+  last_message_at: string | null;
   is_cycle_owner?: boolean;
 };
 

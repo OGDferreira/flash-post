@@ -1681,10 +1681,12 @@ async def list_leads(
     audience: str = Query("all"),
     q: str = Query("", max_length=64),
     limit: int = Query(100, ge=1, le=300),
+    sort: str = Query("start"),
 ) -> dict:
     """Leads with their PIX status, filterable by audience, each openable in the chat.
 
-    audience: all | paid (pagantes) | pix_unpaid (gerou e não pagou) | no_pix (não gerou)."""
+    audience: all | paid (pagantes) | pix_unpaid (gerou e não pagou) | no_pix (não gerou).
+    sort: start (by /start date, default) | last_message (by last inbound message)."""
     from app.partners.service import partner_link
     ws = access.workspace.id
     is_affiliate = not admin_view() and await partner_link(db, access.membership.user_id) is not None
@@ -1701,10 +1703,18 @@ async def list_leads(
         .group_by(TgOrder.lead_id)
         .subquery()
     )
+    # Last inbound message per lead (sort=last_message)
+    last_msg = (
+        select(TgMessage.lead_id, func.max(TgMessage.created_at).label("ts"))
+        .where(TgMessage.workspace_id == ws, TgMessage.direction == "in")
+        .group_by(TgMessage.lead_id)
+        .subquery()
+    )
     query = (
-        select(TgLead, TgBot.username, agg.c.orders, agg.c.paid)
+        select(TgLead, TgBot.username, agg.c.orders, agg.c.paid, last_msg.c.ts.label("last_msg_at"))
         .join(TgBot, TgBot.id == TgLead.bot_id)
         .outerjoin(agg, agg.c.lead_id == TgLead.id)
+        .outerjoin(last_msg, last_msg.c.lead_id == TgLead.id)
         .where(TgLead.workspace_id == ws, *seller, *affiliate_lead)
     )
     if not admin_view():
@@ -1721,11 +1731,12 @@ async def list_leads(
     if q.strip():
         like = f"%{q.strip()}%"
         query = query.where(or_(TgLead.first_name.ilike(like), TgLead.username.ilike(like)))
-    rows = (await db.execute(query.order_by(TgLead.created_at.desc()).limit(limit))).all()
+    order_col = last_msg.c.ts.desc().nulls_last() if sort == "last_message" else TgLead.created_at.desc()
+    rows = (await db.execute(query.order_by(order_col).limit(limit))).all()
 
     # Determine cycle-owner lead IDs (leads whose plan sale went 100% to the owner)
     cycle_ids: set = set()
-    lead_ids = [lead.id for lead, _, _, _ in rows]
+    lead_ids = [lead.id for lead, _, _, _, _ in rows]
     if lead_ids:
         cycle_ids = set(await db.scalars(
             select(TgOrder.lead_id).distinct().where(
@@ -1750,7 +1761,7 @@ async def list_leads(
                 affiliate_nick = aff_user.nickname
 
     result = []
-    for lead, username, orders, paid in rows:
+    for lead, username, orders, paid, last_msg_at in rows:
         is_cycle = lead.id in cycle_ids
 
         # Affiliate (sócio): apply audience filter in Python, respecting masked state
@@ -1782,6 +1793,7 @@ async def list_leads(
             "blocked": True if is_cycle else lead.blocked_bot,
             "stage": lead.stage,
             "created_at": lead.created_at.isoformat() if lead.created_at else None,
+            "last_message_at": last_msg_at.isoformat() if last_msg_at else None,
             "is_cycle_owner": is_cycle and not is_affiliate,
         })
     return {"leads": result}
