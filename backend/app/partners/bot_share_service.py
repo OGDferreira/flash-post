@@ -481,8 +481,8 @@ async def finance_summary(
     """Totals and the per-sale ledger for one partnership, optionally within a period."""
     conds = [
         BotPartnerSale.partnership_id == part.id,
-        # Only main-plan sales are visible to the partner; upsell/downsell/mimo are hidden.
-        BotPartnerSale.order_id.in_(select(TgOrder.id).where(TgOrder.kind == "plan")),
+        # Only sales attributed to the partner are shown; owner-attributed rows are hidden.
+        BotPartnerSale.is_cycle_owner_sale == False,  # noqa: E712
     ]
     if start is not None:
         conds.append(BotPartnerSale.paid_at >= start)
