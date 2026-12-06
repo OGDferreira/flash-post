@@ -479,7 +479,11 @@ async def finance_summary(
     db: AsyncSession, part: BotPartner, start: datetime | None, end: datetime | None, limit: int = 200
 ) -> dict:
     """Totals and the per-sale ledger for one partnership, optionally within a period."""
-    conds = [BotPartnerSale.partnership_id == part.id]
+    conds = [
+        BotPartnerSale.partnership_id == part.id,
+        # Only main-plan sales are visible to the partner; upsell/downsell/mimo are hidden.
+        BotPartnerSale.order_id.in_(select(TgOrder.id).where(TgOrder.kind == "plan")),
+    ]
     if start is not None:
         conds.append(BotPartnerSale.paid_at >= start)
     if end is not None:
