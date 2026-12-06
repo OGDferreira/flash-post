@@ -16,6 +16,7 @@ import httpx
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import case, delete, func, or_, select, update
+from sqlalchemy.orm import aliased
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from app.auth.dependencies import AuthenticatedUser, DbSession, OwnerAccess, SuperAdminUser, require_csrf
@@ -76,6 +77,39 @@ class FlowCreate(BaseModel):
 class FlowUpdate(BaseModel):
     name: Annotated[str, Field(min_length=1, max_length=120)]
     definition: dict[str, Any]
+
+
+def _cycle_owner_lead_filter():
+    """NOT EXISTS subquery: exclude leads whose plan sale went 100% to the owner (cycle rule).
+    Only apply when the requesting user is an affiliate (sócio) — split_percent IS NULL on a
+    paid plan order means the cycle took the whole sale; the sócio never earned anything from it."""
+    return ~(
+        select(TgOrder.id)
+        .where(
+            TgOrder.lead_id == TgLead.id,
+            TgOrder.status == "paid",
+            TgOrder.kind == "plan",
+            TgOrder.split_percent.is_(None),
+        )
+        .correlate(TgLead)
+        .exists()
+    )
+
+
+def _cycle_owner_order_filter():
+    """Exclude orders that belong to a cycle-owner lead (correlated by lead_id)."""
+    _o = aliased(TgOrder)
+    return ~(
+        select(_o.id)
+        .where(
+            _o.lead_id == TgOrder.lead_id,
+            _o.status == "paid",
+            _o.kind == "plan",
+            _o.split_percent.is_(None),
+        )
+        .correlate(TgOrder)
+        .exists()
+    )
 
 
 def _bot_out(bot: TgBot, stats: dict | None = None) -> dict:
@@ -295,14 +329,18 @@ async def set_send_rate(payload: SendRatePayload, admin: SuperAdminUser, db: DbS
 
 @router.get("")
 async def list_bots(access: OwnerAccess, db: DbSession) -> dict:
+    from app.partners.service import partner_link
     query = select(TgBot).where(TgBot.workspace_id == access.workspace.id)
     if not admin_view():
         query = query.where(TgBot.hidden_by_admin.is_(False))
     bots = list(await db.scalars(query.order_by(TgBot.created_at)))
+    is_affiliate = not admin_view() and await partner_link(db, access.membership.user_id) is not None
     seller = () if admin_view() else (TgLead.seller_hidden.is_(False),)
+    affiliate_lead = (_cycle_owner_lead_filter(),) if is_affiliate else ()
+    affiliate_order = (_cycle_owner_order_filter(),) if is_affiliate else ()
     leads = dict(
         (await db.execute(
-            select(TgLead.bot_id, func.count()).where(TgLead.workspace_id == access.workspace.id, *seller).group_by(TgLead.bot_id)
+            select(TgLead.bot_id, func.count()).where(TgLead.workspace_id == access.workspace.id, *seller, *affiliate_lead).group_by(TgLead.bot_id)
         )).all()
     )
     sales = {
@@ -310,7 +348,7 @@ async def list_bots(access: OwnerAccess, db: DbSession) -> dict:
         for row in (await db.execute(
             select(TgOrder.bot_id, func.count(), func.coalesce(func.sum(TgOrder.amount), 0))
             .where(TgOrder.workspace_id == access.workspace.id, TgOrder.status == "paid",
-                   *(() if admin_view() else (TgOrder.seller_hidden.is_(False),)))
+                   *(() if admin_view() else (TgOrder.seller_hidden.is_(False),)), *affiliate_order)
             .group_by(TgOrder.bot_id)
         )).all()
     }
@@ -1363,17 +1401,27 @@ async def get_conversation(
     lead_id: uuid.UUID, access: OwnerAccess, user: AuthenticatedUser, db: DbSession, limit: int = Query(200, ge=1, le=500),
 ) -> dict:
     lead = await _owned_lead(db, lead_id, access)
+    is_affiliate = await partner_link(db, user.id) is not None
+    if is_affiliate:
+        # If this lead's plan sale went 100% to the owner via cycle rule, the lead is invisible
+        # to the sócio — treat it as not found rather than showing a confusing paid/no-commission view.
+        cycle_sale = await db.scalar(
+            select(TgOrder.id).where(
+                TgOrder.lead_id == lead.id,
+                TgOrder.status == "paid",
+                TgOrder.kind == "plan",
+                TgOrder.split_percent.is_(None),
+            )
+        )
+        if cycle_sale is not None:
+            raise HTTPException(status_code=404, detail="Lead não encontrado.")
     bot = await db.get(TgBot, lead.bot_id)
     rows = list(await db.scalars(
         select(TgMessage).where(TgMessage.lead_id == lead.id).order_by(TgMessage.created_at.desc(), TgMessage.id.desc()).limit(limit)
     ))
     rows.reverse()  # oldest first for display
-    is_affiliate = await partner_link(db, user.id) is not None
-    # Sócio (affiliate) only sees orders they earned commission on — cycle-owner sales
-    # (split_percent IS NULL) went 100% to the owner and shouldn't appear in their view.
-    affiliate_filter = (TgOrder.split_percent.is_not(None),) if is_affiliate else ()
     orders = list(await db.scalars(
-        select(TgOrder).where(TgOrder.lead_id == lead.id, *affiliate_filter).order_by(TgOrder.created_at.desc()).limit(20)
+        select(TgOrder).where(TgOrder.lead_id == lead.id).order_by(TgOrder.created_at.desc()).limit(20)
     ))
     pix_count = sum(1 for o in orders if o.pix_copy_paste or o.status != "pending" or o.gateway_transaction_id)
     paid_count = sum(1 for o in orders if o.status == "paid")
@@ -1589,8 +1637,11 @@ async def list_leads(
     """Leads with their PIX status, filterable by audience, each openable in the chat.
 
     audience: all | paid (pagantes) | pix_unpaid (gerou e não pagou) | no_pix (não gerou)."""
+    from app.partners.service import partner_link
     ws = access.workspace.id
+    is_affiliate = not admin_view() and await partner_link(db, access.membership.user_id) is not None
     seller = () if admin_view() else (TgLead.seller_hidden.is_(False),)
+    affiliate_lead = (_cycle_owner_lead_filter(),) if is_affiliate else ()
     agg = (
         select(
             TgOrder.lead_id.label("lead_id"),
@@ -1606,7 +1657,7 @@ async def list_leads(
         select(TgLead, TgBot.username, agg.c.orders, agg.c.paid)
         .join(TgBot, TgBot.id == TgLead.bot_id)
         .outerjoin(agg, agg.c.lead_id == TgLead.id)
-        .where(TgLead.workspace_id == ws, *seller)
+        .where(TgLead.workspace_id == ws, *seller, *affiliate_lead)
     )
     if not admin_view():
         query = query.where(TgBot.hidden_by_admin.is_(False))
@@ -1640,12 +1691,17 @@ async def list_leads(
 
 @router.get("/summary")
 async def summary(access: OwnerAccess, db: DbSession, days: int = Query(1, ge=1, le=90)) -> dict:
+    from app.partners.service import partner_link
     since = datetime.now(timezone.utc) - timedelta(days=days)
     ws = access.workspace.id
+    is_affiliate = not admin_view() and await partner_link(db, access.membership.user_id) is not None
     shown = () if admin_view() else (not_hidden_bot(TgOrder.bot_id),)
+    affiliate_lead = (_cycle_owner_lead_filter(),) if is_affiliate else ()
+    affiliate_order = (_cycle_owner_order_filter(),) if is_affiliate else ()
     leads = await db.scalar(
         select(func.count()).select_from(TgLead).where(
-            TgLead.workspace_id == ws, TgLead.created_at >= since, *(() if admin_view() else (not_hidden_bot(TgLead.bot_id),))
+            TgLead.workspace_id == ws, TgLead.created_at >= since,
+            *(() if admin_view() else (not_hidden_bot(TgLead.bot_id),)), *affiliate_lead,
         )
     )
     generated, paid, revenue = (await db.execute(
@@ -1653,7 +1709,7 @@ async def summary(access: OwnerAccess, db: DbSession, days: int = Query(1, ge=1,
             func.count(),
             func.coalesce(func.sum(case((TgOrder.status == "paid", 1), else_=0)), 0),
             func.coalesce(func.sum(case((TgOrder.status == "paid", TgOrder.amount), else_=0)), 0),
-        ).where(TgOrder.workspace_id == ws, TgOrder.created_at >= since, TgOrder.status != "failed", *shown)
+        ).where(TgOrder.workspace_id == ws, TgOrder.created_at >= since, TgOrder.status != "failed", *shown, *affiliate_order)
     )).one()
     return {
         "days": days, "leads": int(leads or 0), "pix_generated": int(generated or 0), "pix_paid": int(paid or 0),
