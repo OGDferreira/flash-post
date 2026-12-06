@@ -15,7 +15,7 @@ from typing import Annotated, Any
 import httpx
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel, Field, ValidationError
-from sqlalchemy import case, delete, func, or_, select, update
+from sqlalchemy import and_, case, delete, func, or_, select, update
 from sqlalchemy.orm import aliased
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
@@ -26,7 +26,7 @@ from app.bots.telegram import TelegramClient, TelegramError
 from app.core.config import get_settings
 from app.core.crypto import decrypt_value, encrypt_value
 from app.core.database import get_session_factory
-from app.models import SystemSetting, TgAbTest, TgBot, TgCampaign, TgFlow, TgFlowFolder, TgFlowFolderItem, TgGroup, TgJob, TgLead, TgMedia, TgMessage, TgOrder, TgSubscription, TgUpdateSeen, User, Workspace
+from app.models import Affiliation, SystemSetting, TgAbTest, TgBot, TgCampaign, TgFlow, TgFlowFolder, TgFlowFolderItem, TgGroup, TgJob, TgLead, TgMedia, TgMessage, TgOrder, TgSubscription, TgUpdateSeen, User, Workspace
 from app.partners.service import accepted, billing_route, flow_offered_to, notify_user, owner_workspace, partner_link, shared_funnel_access
 from app.analytics.periods import AnalyticsPeriod, period_bounds, period_label, user_time_zone
 from app.bots.stats import conversion_stats, partners_ranking_of, recent_activity
@@ -80,9 +80,9 @@ class FlowUpdate(BaseModel):
 
 
 def _cycle_owner_lead_filter():
-    """NOT EXISTS subquery: exclude leads whose plan sale went 100% to the owner (cycle rule).
-    Only apply when the requesting user is an affiliate (sócio) — split_percent IS NULL on a
-    paid plan order means the cycle took the whole sale; the sócio never earned anything from it."""
+    """NOT EXISTS subquery: exclude leads whose plan sale went 100% to the owner via cycle rule.
+    split_percent IS NULL + split_chief_user_id IS NOT NULL = cycle took the whole sale.
+    (split_percent IS NULL alone can mean no affiliation — not a cycle-owner order.)"""
     return ~(
         select(TgOrder.id)
         .where(
@@ -90,6 +90,7 @@ def _cycle_owner_lead_filter():
             TgOrder.status == "paid",
             TgOrder.kind == "plan",
             TgOrder.split_percent.is_(None),
+            TgOrder.split_chief_user_id.is_not(None),
         )
         .correlate(TgLead)
         .exists()
@@ -106,6 +107,7 @@ def _cycle_owner_order_filter():
             _o.status == "paid",
             _o.kind == "plan",
             _o.split_percent.is_(None),
+            _o.split_chief_user_id.is_not(None),
         )
         .correlate(TgOrder)
         .exists()
@@ -336,11 +338,11 @@ async def list_bots(access: OwnerAccess, db: DbSession) -> dict:
     bots = list(await db.scalars(query.order_by(TgBot.created_at)))
     is_affiliate = not admin_view() and await partner_link(db, access.membership.user_id) is not None
     seller = () if admin_view() else (TgLead.seller_hidden.is_(False),)
-    affiliate_lead = (_cycle_owner_lead_filter(),) if is_affiliate else ()
+    # Cycle-owner leads count in the total (sócio sees them, just masked); only sales stats exclude them
     affiliate_order = (_cycle_owner_order_filter(),) if is_affiliate else ()
     leads = dict(
         (await db.execute(
-            select(TgLead.bot_id, func.count()).where(TgLead.workspace_id == access.workspace.id, *seller, *affiliate_lead).group_by(TgLead.bot_id)
+            select(TgLead.bot_id, func.count()).where(TgLead.workspace_id == access.workspace.id, *seller).group_by(TgLead.bot_id)
         )).all()
     )
     sales = {
@@ -1402,20 +1404,54 @@ async def get_conversation(
 ) -> dict:
     lead = await _owned_lead(db, lead_id, access)
     is_affiliate = await partner_link(db, user.id) is not None
+    # Check if this lead's plan sale went 100% to the owner via cycle rule
+    is_cycle_owner_lead = False
     if is_affiliate:
-        # If this lead's plan sale went 100% to the owner via cycle rule, the lead is invisible
-        # to the sócio — treat it as not found rather than showing a confusing paid/no-commission view.
         cycle_sale = await db.scalar(
             select(TgOrder.id).where(
                 TgOrder.lead_id == lead.id,
                 TgOrder.status == "paid",
                 TgOrder.kind == "plan",
                 TgOrder.split_percent.is_(None),
+                TgOrder.split_chief_user_id.is_not(None),
             )
         )
-        if cycle_sale is not None:
-            raise HTTPException(status_code=404, detail="Lead não encontrado.")
+        is_cycle_owner_lead = cycle_sale is not None
     bot = await db.get(TgBot, lead.bot_id)
+    if is_cycle_owner_lead:
+        # Sócio sees the lead as "gerou pix, não pagou, bloqueou" — mask all order details
+        plan_orders = list(await db.scalars(
+            select(TgOrder).where(
+                TgOrder.lead_id == lead.id,
+                TgOrder.kind == "plan",
+            ).order_by(TgOrder.created_at.desc()).limit(5)
+        ))
+        return {
+            "lead": {
+                "id": str(lead.id),
+                "name": lead.first_name or "Lead",
+                "username": lead.username,
+                "bot": bot.username if bot else None,
+                "blocked": True,
+                "stage": lead.stage,
+            },
+            "orders": [
+                {
+                    "id": str(o.id),
+                    "kind": o.kind,
+                    "name": o.offer_name,
+                    "amount": str(o.amount),
+                    "status": "pending",
+                    "pix": None,
+                    "created_at": o.created_at.isoformat() if o.created_at else None,
+                    "paid_at": None,
+                }
+                for o in plan_orders
+            ],
+            "pix_generated": len(plan_orders),
+            "pix_paid": 0,
+            "messages": [],
+        }
     rows = list(await db.scalars(
         select(TgMessage).where(TgMessage.lead_id == lead.id).order_by(TgMessage.created_at.desc(), TgMessage.id.desc()).limit(limit)
     ))
@@ -1661,32 +1697,82 @@ async def list_leads(
     )
     if not admin_view():
         query = query.where(TgBot.hidden_by_admin.is_(False))
-    if audience == "paid":
-        query = query.where(agg.c.paid > 0)
-    elif audience == "pix_unpaid":
-        query = query.where(agg.c.orders > 0, func.coalesce(agg.c.paid, 0) == 0)
-    elif audience == "no_pix":
-        query = query.where(agg.c.orders.is_(None))
+    # Audience filter: apply in SQL for owner, in Python for affiliate (cycle-owner leads have
+    # real paid=1 in DB but must appear as pix_unpaid from sócio's perspective)
+    if not is_affiliate:
+        if audience == "paid":
+            query = query.where(agg.c.paid > 0)
+        elif audience == "pix_unpaid":
+            query = query.where(agg.c.orders > 0, func.coalesce(agg.c.paid, 0) == 0)
+        elif audience == "no_pix":
+            query = query.where(agg.c.orders.is_(None))
     if q.strip():
         like = f"%{q.strip()}%"
         query = query.where(or_(TgLead.first_name.ilike(like), TgLead.username.ilike(like)))
     rows = (await db.execute(query.order_by(TgLead.created_at.desc()).limit(limit))).all()
-    return {
-        "leads": [
-            {
-                "id": str(lead.id),
-                "name": lead.first_name or "Lead",
-                "username": lead.username,
-                "bot": username,
-                "has_pix": bool(orders),
-                "paid": bool(paid),
-                "blocked": lead.blocked_bot,
-                "stage": lead.stage,
-                "created_at": lead.created_at.isoformat() if lead.created_at else None,
-            }
-            for lead, username, orders, paid in rows
-        ]
-    }
+
+    # Determine cycle-owner lead IDs (leads whose plan sale went 100% to the owner)
+    cycle_ids: set = set()
+    lead_ids = [lead.id for lead, _, _, _ in rows]
+    if lead_ids:
+        cycle_ids = set(await db.scalars(
+            select(TgOrder.lead_id).distinct().where(
+                TgOrder.lead_id.in_(lead_ids),
+                TgOrder.status == "paid",
+                TgOrder.kind == "plan",
+                TgOrder.split_percent.is_(None),
+                TgOrder.split_chief_user_id.is_not(None),
+            )
+        ))
+
+    # For owner view: get the affiliate's nickname to label cycle-owner leads
+    affiliate_nick: str | None = None
+    if not is_affiliate and cycle_ids:
+        aff_links = list(await db.scalars(
+            select(Affiliation)
+            .where(Affiliation.chief_user_id == access.workspace.owner_id, Affiliation.status == "ACTIVE")
+            .limit(2)
+        ))
+        if len(aff_links) == 1:
+            aff_user = await db.get(User, aff_links[0].affiliate_user_id)
+            if aff_user:
+                affiliate_nick = aff_user.nickname
+
+    result = []
+    for lead, username, orders, paid in rows:
+        is_cycle = lead.id in cycle_ids
+
+        # Affiliate (sócio): apply audience filter in Python, respecting masked state
+        if is_affiliate and audience != "all":
+            if audience == "paid":
+                # Cycle-owner leads appear as "not paid" — exclude from paid view
+                if is_cycle or not bool(paid):
+                    continue
+            elif audience == "pix_unpaid":
+                # Cycle-owner leads appear as pix_unpaid; normal pix_unpaid = has orders, no paid
+                if not is_cycle and not (bool(orders) and not bool(paid)):
+                    continue
+            elif audience == "no_pix":
+                # Cycle-owner leads have pix (from owner's real data)
+                if is_cycle or bool(orders):
+                    continue
+
+        name = lead.first_name or "Lead"
+        if not is_affiliate and is_cycle and affiliate_nick:
+            name = f"{name} - ({affiliate_nick})"
+
+        result.append({
+            "id": str(lead.id),
+            "name": name,
+            "username": lead.username,
+            "bot": username,
+            "has_pix": True if is_cycle else bool(orders),
+            "paid": False if is_cycle else bool(paid),
+            "blocked": True if is_cycle else lead.blocked_bot,
+            "stage": lead.stage,
+            "created_at": lead.created_at.isoformat() if lead.created_at else None,
+        })
+    return {"leads": result}
 
 
 @router.get("/summary")
@@ -1696,21 +1782,32 @@ async def summary(access: OwnerAccess, db: DbSession, days: int = Query(1, ge=1,
     ws = access.workspace.id
     is_affiliate = not admin_view() and await partner_link(db, access.membership.user_id) is not None
     shown = () if admin_view() else (not_hidden_bot(TgOrder.bot_id),)
-    affiliate_lead = (_cycle_owner_lead_filter(),) if is_affiliate else ()
-    affiliate_order = (_cycle_owner_order_filter(),) if is_affiliate else ()
+    # Leads count includes cycle-owner leads (they are visible but masked for sócio)
     leads = await db.scalar(
         select(func.count()).select_from(TgLead).where(
             TgLead.workspace_id == ws, TgLead.created_at >= since,
-            *(() if admin_view() else (not_hidden_bot(TgLead.bot_id),)), *affiliate_lead,
+            *(() if admin_view() else (not_hidden_bot(TgLead.bot_id),)),
         )
     )
-    generated, paid, revenue = (await db.execute(
-        select(
-            func.count(),
-            func.coalesce(func.sum(case((TgOrder.status == "paid", 1), else_=0)), 0),
-            func.coalesce(func.sum(case((TgOrder.status == "paid", TgOrder.amount), else_=0)), 0),
-        ).where(TgOrder.workspace_id == ws, TgOrder.created_at >= since, TgOrder.status != "failed", *shown, *affiliate_order)
-    )).one()
+    if is_affiliate:
+        # pix_generated includes all orders (cycle-owner ones appear as "pix gerado" from sócio's view)
+        # pix_paid and revenue exclude cycle-owner lead orders
+        not_cycle = _cycle_owner_order_filter()
+        generated, paid, revenue = (await db.execute(
+            select(
+                func.count(),
+                func.coalesce(func.sum(case((and_(TgOrder.status == "paid", not_cycle), 1), else_=0)), 0),
+                func.coalesce(func.sum(case((and_(TgOrder.status == "paid", not_cycle), TgOrder.amount), else_=0)), 0),
+            ).where(TgOrder.workspace_id == ws, TgOrder.created_at >= since, TgOrder.status != "failed", *shown)
+        )).one()
+    else:
+        generated, paid, revenue = (await db.execute(
+            select(
+                func.count(),
+                func.coalesce(func.sum(case((TgOrder.status == "paid", 1), else_=0)), 0),
+                func.coalesce(func.sum(case((TgOrder.status == "paid", TgOrder.amount), else_=0)), 0),
+            ).where(TgOrder.workspace_id == ws, TgOrder.created_at >= since, TgOrder.status != "failed", *shown)
+        )).one()
     return {
         "days": days, "leads": int(leads or 0), "pix_generated": int(generated or 0), "pix_paid": int(paid or 0),
         "revenue": f"{Decimal(revenue or 0):.2f}",
