@@ -502,7 +502,7 @@ function PartnerOperations({ id, period }: { id: string; period: MetricsPeriod }
       })))}
       <div>
         <h4 className="mb-2 text-sm font-medium text-fg">Últimas vendas</h4>
-        <SalesTable sales={data.sales} />
+        <SalesTable sales={data.sales} showSendToPartner />
       </div>
     </div>
   );

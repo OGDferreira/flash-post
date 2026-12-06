@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Bell } from "lucide-react";
 
 import { useAuth } from "@/features/auth/AuthProvider";
-import { brl, useMarkNoticesRead, useNotices, type Sale, type SaleTotals } from "./api";
+import { brl, useMarkNoticesRead, useNotices, useSendSaleToPartner, type Sale, type SaleTotals } from "./api";
 import { SaleReceiptModal } from "./SaleReceipt";
 
 const percent = (value: number | null | undefined) =>
@@ -36,11 +36,12 @@ export function TotalsGrid({ totals, commissionLabel = "Comissão do sócio", ne
   );
 }
 
-export function SalesTable({ sales, showCommission = true }: { sales: Sale[]; showCommission?: boolean }) {
+export function SalesTable({ sales, showCommission = true, showSendToPartner = false }: { sales: Sale[]; showCommission?: boolean; showSendToPartner?: boolean }) {
   const { user } = useAuth();
   // The "contracheque" of each sale is for the Super Admin only.
   const canOpenReceipt = user?.role === "SUPER_ADMIN";
   const [receiptFor, setReceiptFor] = useState<string | null>(null);
+  const sendToPartner = useSendSaleToPartner();
   if (sales.length === 0) return <p className="text-xs text-muted">Nenhuma venda paga no período.</p>;
   return (
     <div className="overflow-x-auto rounded-xl border border-line-soft">
@@ -53,7 +54,7 @@ export function SalesTable({ sales, showCommission = true }: { sales: Sale[]; sh
             <th className="px-2 py-2 text-right font-medium">Taxa</th>
             {showCommission && <th className="px-2 py-2 text-right font-medium">Comissão</th>}
             <th className="px-3 py-2 text-right font-medium">Líquido</th>
-            {canOpenReceipt && <th className="px-3 py-2 text-right font-medium">Dados</th>}
+            {(canOpenReceipt || showSendToPartner) && <th className="px-3 py-2 text-right font-medium">Ações</th>}
           </tr>
         </thead>
         <tbody>
@@ -70,11 +71,25 @@ export function SalesTable({ sales, showCommission = true }: { sales: Sale[]; sh
               <td className="px-2 py-2 text-right text-muted">{brl(sale.fee)}</td>
               {showCommission && <td className="px-2 py-2 text-right text-fg">{brl(sale.commission)}</td>}
               <td className="px-3 py-2 text-right font-semibold text-success">{brl(sale.net)}</td>
-              {canOpenReceipt && (
+              {(canOpenReceipt || showSendToPartner) && (
                 <td className="px-3 py-2 text-right">
-                  <button className="text-accent hover:underline" onClick={() => setReceiptFor(sale.id)} type="button">
-                    Dados da venda
-                  </button>
+                  <div className="flex items-center justify-end gap-2">
+                    {canOpenReceipt && (
+                      <button className="text-accent hover:underline" onClick={() => setReceiptFor(sale.id)} type="button">
+                        Dados
+                      </button>
+                    )}
+                    {showSendToPartner && sale.percent === null && (
+                      <button
+                        className="text-warning hover:underline disabled:opacity-50"
+                        disabled={sendToPartner.isPending}
+                        onClick={() => sendToPartner.mutate(sale.id)}
+                        type="button"
+                      >
+                        Enviar pro sócio
+                      </button>
+                    )}
+                  </div>
                 </td>
               )}
             </tr>

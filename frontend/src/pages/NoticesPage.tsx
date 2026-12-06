@@ -2,6 +2,7 @@ import { AlertTriangle, Bell } from "lucide-react";
 import { Link } from "react-router-dom";
 
 import { EmptyState } from "@/components/PageState";
+import { useSendSaleToPartner } from "@/features/partners/api";
 import { useShellContext } from "@/layouts/shellContext";
 
 const isInternal = (url?: string | null): url is string => typeof url === "string" && url.startsWith("/");
@@ -12,6 +13,7 @@ const when = (iso: string) =>
 /** Avisos: the notices that used to sit behind the bell in the top bar. */
 export function NoticesPage() {
   const { notificationItems: items } = useShellContext();
+  const sendToPartner = useSendSaleToPartner();
   // Newest first; notices without a date (current alerts) stay on top.
   const notificationItems = [...items].sort((a, b) => (b.at ? Date.parse(b.at) : Infinity) - (a.at ? Date.parse(a.at) : Infinity));
   return (
@@ -32,11 +34,23 @@ export function NoticesPage() {
                   {item.at && <time className="shrink-0 text-[11px] text-muted" dateTime={item.at}>{when(item.at)}</time>}
                 </div>
                 <p className="mt-1 text-sm leading-5 text-fg-2">{item.message}</p>
-                {isInternal(item.url) && (
-                  <Link className="mt-1.5 inline-block text-sm font-medium text-accent hover:underline" to={item.url}>
-                    Ver detalhes →
-                  </Link>
-                )}
+                <div className="mt-1.5 flex flex-wrap items-center gap-3">
+                  {isInternal(item.url) && (
+                    <Link className="text-sm font-medium text-accent hover:underline" to={item.url}>
+                      Ver detalhes →
+                    </Link>
+                  )}
+                  {item.kind === "sale" && item.order_id && (
+                    <button
+                      className="text-sm font-medium text-warning hover:underline disabled:opacity-50"
+                      disabled={sendToPartner.isPending}
+                      onClick={() => sendToPartner.mutate(item.order_id!)}
+                      type="button"
+                    >
+                      Enviar pro sócio
+                    </button>
+                  )}
+                </div>
               </div>
             </li>
           ))}

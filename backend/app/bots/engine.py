@@ -2293,6 +2293,7 @@ async def notify_sale(db: AsyncSession, bot: TgBot, order: TgOrder) -> None:
             await notify_user(
                 db, workspace.owner_id, "sale", "⚡ Nova venda!",
                 f"Venda de {brl(order.amount)} 🤑", "/bot",
+                order_id=order.id,
             )
         if order.split_chief_user_id and order.split_amount:
             seller = await db.get(User, workspace.owner_id) if workspace else None
