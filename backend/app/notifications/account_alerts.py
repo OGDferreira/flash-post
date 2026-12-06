@@ -26,9 +26,12 @@ def _reconnect_path(account_id: UUID) -> str:
 async def notify_account_disconnected(
     db: AsyncSession, account: InstagramAccount, reason: str
 ) -> None:
-    """In-app + web push to the owner, plus a Telegram DM if configured. Caller commits."""
+    """In-app + web push to the owner, plus a Telegram DM if configured. Caller commits.
+    Does nothing when the workspace has mute_disconnect_notifications enabled."""
     workspace = await db.get(Workspace, account.workspace_id)
     if workspace is None:
+        return
+    if getattr(workspace, "mute_disconnect_notifications", False):
         return
 
     title = "Conta desconectada"

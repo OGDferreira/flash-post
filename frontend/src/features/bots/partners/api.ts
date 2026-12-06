@@ -59,6 +59,7 @@ export type FinanceSale = {
   status_note: string | null;
   status_changed_at: string | null;
   is_cycle_owner_sale?: boolean;
+  attribution_kind?: string | null;
 };
 
 export type FinancePayout = {
@@ -190,6 +191,10 @@ export function setCommissionStatus(saleId: string, body: { status: CommissionSt
     `/api/bot-partners/sales/${saleId}/status`,
     { method: "PATCH", body },
   );
+}
+
+export function redirectSaleToPartner(botId: string, body: { order_id: string; partnership_id: string }) {
+  return apiRequest<{ id: string; attribution_kind: string }>(`/api/bot-partners/bots/${botId}/redirect-sale`, { method: "POST", body });
 }
 
 // ---------------- partner side

@@ -257,6 +257,75 @@ def _is_cycle_owner_sale(part: BotPartner, prior_sales_count: int) -> bool:
     return pos >= (every - takes)
 
 
+async def _lead_attribution_for(
+    db: AsyncSession, part: BotPartner, order: TgOrder
+) -> tuple[str, Decimal, Decimal]:
+    """Determine attribution_kind and (partner_amount, owner_amount) for lead-based rules.
+
+    Returns (attribution_kind, partner_amount, owner_amount) BEFORE applying cycle rules.
+    ``order`` is the current paid order. All amounts are already net of gateway + bot fees.
+    """
+    if order.lead_id is None:
+        return "partner_first", Decimal("0.00"), Decimal("0.00")  # caller fills amounts normally
+
+    # Find the first paid order from this lead for this bot (chronologically).
+    first_order_id: uuid.UUID | None = await db.scalar(
+        select(TgOrder.id)
+        .where(
+            TgOrder.bot_id == order.bot_id,
+            TgOrder.lead_id == order.lead_id,
+            TgOrder.status == "paid",
+        )
+        .order_by(TgOrder.paid_at)
+        .limit(1)
+    )
+
+    is_first_purchase = first_order_id is None or first_order_id == order.id
+
+    if is_first_purchase:
+        # This is the lead's very first purchase; partnership is active → belongs to partner.
+        return "partner_first", Decimal("0.00"), Decimal("0.00")  # caller fills amounts normally
+
+    # Not first purchase — look up how the first purchase was attributed for this partnership.
+    first_had_partner_sale: uuid.UUID | None = await db.scalar(
+        select(BotPartnerSale.id).where(
+            BotPartnerSale.order_id == first_order_id,
+            BotPartnerSale.partnership_id == part.id,
+            BotPartnerSale.partner_amount > 0,
+        )
+    )
+
+    if first_had_partner_sale is None:
+        # First purchase went to owner (no active partnership then, or was owner-attributed).
+        return "owner_first", Decimal("0.00"), Decimal("0.00")  # caller sets amounts to 0/net
+
+    # First purchase was partner's — count how many times this lead has been credited already.
+    prior_partner_credits: int = int(
+        await db.scalar(
+            select(func.count(BotPartnerSale.id)).where(
+                BotPartnerSale.partnership_id == part.id,
+                BotPartnerSale.order_id.in_(
+                    select(TgOrder.id).where(
+                        TgOrder.bot_id == order.bot_id,
+                        TgOrder.lead_id == order.lead_id,
+                        TgOrder.status == "paid",
+                        TgOrder.id != order.id,
+                    )
+                ),
+                BotPartnerSale.partner_amount > 0,
+                BotPartnerSale.attribution_kind.in_(("partner_first", None)),
+            )
+        )
+        or 0
+    )
+
+    # Partner earns on the first 3 purchases (prior_partner_credits is the count BEFORE this one).
+    if prior_partner_credits >= 3:
+        return "owner_lead_limit", Decimal("0.00"), Decimal("0.00")
+
+    return "partner_first", Decimal("0.00"), Decimal("0.00")  # caller fills amounts normally
+
+
 async def record_sale_split(db: AsyncSession, order: TgOrder) -> list[BotPartnerSale]:
     """On a paid order, record the split for every active partner of the bot, once each.
 
@@ -264,9 +333,12 @@ async def record_sale_split(db: AsyncSession, order: TgOrder) -> list[BotPartner
     minus that partnership's bot fee; the partner's percent of that net is theirs and the
     owner keeps the rest (per row, relative to that partner).
 
-    When the commission cycle rule is active (commission_cycle_every / commission_cycle_owner_takes)
-    and this sale falls in the owner's slice of the cycle, the owner receives 100% of the net
-    (partner_amount = 0, is_cycle_owner_sale = True). The two rules can be active simultaneously.
+    Lead attribution rules:
+    - First purchase of a lead while partnership is active: partner gets normal split (partner_first).
+    - Subsequent purchases of same lead: partner gets next 2 (up to 3 total), then owner takes all.
+    - If the lead's very first purchase pre-dates any active partnership: owner gets all subsequent.
+
+    Commission cycle rule (is_cycle_owner_sale) is applied on top of attribution when active.
 
     Idempotent: a partner already recorded for this order is skipped. Returns the rows created
     (empty when the bot has no active partner or everything was already recorded). Caller commits.
@@ -290,7 +362,12 @@ async def record_sale_split(db: AsyncSession, order: TgOrder) -> list[BotPartner
         net = net_after_gateway - bot_fee
         if net < 0:
             net = Decimal("0.00")
-        # Count prior sales for this partnership to determine cycle position.
+
+        # --- Lead attribution ---
+        attribution, _, _ = await _lead_attribution_for(db, part, order)
+        owner_all_due_to_attribution = attribution in ("owner_first", "owner_lead_limit")
+
+        # --- Commission cycle rule (only applied when attribution doesn't already block partner) ---
         prior_count = int(
             await db.scalar(
                 select(func.count(BotPartnerSale.id)).where(
@@ -298,15 +375,21 @@ async def record_sale_split(db: AsyncSession, order: TgOrder) -> list[BotPartner
                 )
             ) or 0
         )
-        cycle_owner = _is_cycle_owner_sale(part, prior_count)
-        if cycle_owner:
+        cycle_owner = _is_cycle_owner_sale(part, prior_count) if not owner_all_due_to_attribution else False
+
+        if owner_all_due_to_attribution:
+            pct = Decimal("0.00")
+            partner_amount = Decimal("0.00")
+            owner_amount = net
+        elif cycle_owner:
             pct = Decimal("0.00")
             partner_amount = Decimal("0.00")
             owner_amount = net
         else:
-            pct = effective_percent(part, order.kind)  # per-kind override, else general percent
+            pct = effective_percent(part, order.kind)
             partner_amount = _floor(net * pct / Decimal(100))
             owner_amount = net - partner_amount
+
         sale = BotPartnerSale(
             partnership_id=part.id,
             order_id=order.id,
@@ -321,11 +404,75 @@ async def record_sale_split(db: AsyncSession, order: TgOrder) -> list[BotPartner
             partner_amount=partner_amount,
             owner_amount=owner_amount,
             is_cycle_owner_sale=cycle_owner,
+            attribution_kind=attribution if not cycle_owner else None,
             paid_at=order.paid_at or utc_now(),
         )
         db.add(sale)
         created.append(sale)
     return created
+
+
+async def redirect_sale_to_partner(
+    db: AsyncSession,
+    order_id: uuid.UUID,
+    partnership_id: uuid.UUID,
+    *,
+    by_user_id: uuid.UUID,
+) -> BotPartnerSale:
+    """Owner manually redirects a sale to the partner's wallet.
+
+    Creates (or updates) a BotPartnerSale record giving the partner 100% of the net.
+    No notification is sent. The record is marked attribution_kind='manual' so the
+    partner's panel can display it distinctly. Caller commits.
+    """
+    part = await db.get(BotPartner, partnership_id)
+    if part is None:
+        raise ValueError("Partnership not found")
+
+    order = await db.get(TgOrder, order_id)
+    if order is None or order.bot_id != part.bot_id:
+        raise ValueError("Order not found or does not belong to this bot")
+
+    gross = money(order.amount)
+    gateway_fee = money(order.gateway_fee) if order.gateway_fee is not None else Decimal("0.00")
+    net_after_gateway = money(order.net_amount) if order.net_amount is not None else gross - gateway_fee
+    bot_fee = money(part.bot_fee)
+    net = max(net_after_gateway - bot_fee, Decimal("0.00"))
+
+    # Upsert: if a sale record already exists for this order+partnership, update it.
+    existing = await db.scalar(
+        select(BotPartnerSale).where(
+            BotPartnerSale.order_id == order_id, BotPartnerSale.partnership_id == partnership_id
+        )
+    )
+    if existing is not None:
+        existing.partner_amount = net
+        existing.owner_amount = Decimal("0.00")
+        existing.partner_percent = Decimal("100.00")
+        existing.attribution_kind = "manual"
+        existing.is_cycle_owner_sale = False
+        existing.payout_status = "pending"
+        return existing
+
+    sale = BotPartnerSale(
+        partnership_id=partnership_id,
+        order_id=order_id,
+        bot_id=part.bot_id,
+        owner_user_id=part.owner_user_id,
+        partner_user_id=part.partner_user_id,
+        gross=gross,
+        gateway_fee=gateway_fee,
+        bot_fee=bot_fee,
+        net=net,
+        partner_percent=Decimal("100.00"),
+        partner_amount=net,
+        owner_amount=Decimal("0.00"),
+        is_cycle_owner_sale=False,
+        attribution_kind="manual",
+        paid_at=order.paid_at or utc_now(),
+    )
+    db.add(sale)
+    return sale
 
 
 async def finance_summary(
@@ -370,6 +517,7 @@ async def finance_summary(
             "status_note": s.status_note,
             "status_changed_at": s.status_changed_at.isoformat() if s.status_changed_at else None,
             "is_cycle_owner_sale": s.is_cycle_owner_sale,
+            "attribution_kind": s.attribution_kind,
         }
         for s in rows
     ]

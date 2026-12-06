@@ -57,6 +57,10 @@ class Workspace(Base):
     alerts_telegram_bot_id: Mapped[uuid.UUID | None] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("tg_bots.id", ondelete="SET NULL")
     )
+    # When True, suppress all "conta desconectada" in-app + push + Telegram notifications.
+    mute_disconnect_notifications: Mapped[bool] = mapped_column(
+        default=False, server_default="false", nullable=False
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

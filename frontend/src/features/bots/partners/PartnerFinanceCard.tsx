@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarDays, Coins, HandCoins, Plus } from "lucide-react";
+import { CalendarDays, Coins, HandCoins, Plus, SendHorizonal } from "lucide-react";
 
 import { PeriodFilter, todayInput, type MetricsPeriod } from "@/features/analytics/period";
 import { ApiError } from "@/services/api";
-import { addPayout, brl, setCommissionStatus, type CommissionStatus, type FinancePanel } from "./api";
+import { addPayout, brl, redirectSaleToPartner, setCommissionStatus, type CommissionStatus, type FinancePanel } from "./api";
 
 function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
@@ -34,11 +34,13 @@ const STATUS_LABEL: Record<CommissionStatus, string> = {
  */
 export function PartnerFinanceCard({
   partnershipId,
+  botId,
   fetchPanel,
   queryKey,
   canLogPayout = false,
 }: {
   partnershipId?: string;
+  botId?: string;
   fetchPanel: (period: MetricsPeriod) => Promise<FinancePanel>;
   queryKey: (string | undefined)[];
   canLogPayout?: boolean;
@@ -64,6 +66,12 @@ export function PartnerFinanceCard({
 
   const setStatus = useMutation({
     mutationFn: ({ saleId, status }: { saleId: string; status: CommissionStatus }) => setCommissionStatus(saleId, { status }),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey }),
+  });
+
+  const redirectSale = useMutation({
+    mutationFn: ({ orderId }: { orderId: string }) =>
+      redirectSaleToPartner(botId!, { order_id: orderId, partnership_id: partnershipId! }),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey }),
   });
 
@@ -133,6 +141,7 @@ export function PartnerFinanceCard({
                     <th className="px-3 py-2 text-right">Parceiro</th>
                     <th className="px-3 py-2 text-right">Dono</th>
                     <th className="px-3 py-2 text-right">Comissão</th>
+                    {canLogPayout && botId && partnershipId && <th className="px-3 py-2" />}
                   </tr>
                 </thead>
                 <tbody>
@@ -164,6 +173,23 @@ export function PartnerFinanceCard({
                           </span>
                         )}
                       </td>
+                      {canLogPayout && botId && partnershipId && (
+                        <td className="px-3 py-2">
+                          {s.attribution_kind !== "manual" ? (
+                            <button
+                              className="flex items-center gap-1 rounded-lg border border-line px-2 py-1 text-[11px] text-muted hover:border-accent hover:text-accent disabled:opacity-40"
+                              disabled={redirectSale.isPending}
+                              title="Enviar esta venda pro sócio"
+                              type="button"
+                              onClick={() => redirectSale.mutate({ orderId: s.order_id })}
+                            >
+                              <SendHorizonal size={11} /> Enviar pro sócio
+                            </button>
+                          ) : (
+                            <span className="text-[11px] text-muted">Enviado ✓</span>
+                          )}
+                        </td>
+                      )}
                     </tr>
                   ))}
                   {(data.sales ?? []).length === 0 && (

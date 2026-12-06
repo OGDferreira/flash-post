@@ -554,3 +554,28 @@ async def test_telegram_alert(access: OwnerAccess, db: DbSession) -> dict:
     finally:
         translate_target.reset(token_reset)
     return {"sent": True}
+
+
+# =====================================================================  mute disconnect notifications
+
+
+class MuteDisconnectPayload(BaseModel):
+    muted: bool
+
+
+@router.get("/alerts/mute-disconnect")
+async def get_mute_disconnect(access: OwnerAccess, db: DbSession) -> dict:
+    """Whether disconnected-account notifications are silenced for this workspace."""
+    workspace = await db.get(Workspace, access.workspace.id)
+    return {"muted": bool(getattr(workspace, "mute_disconnect_notifications", False))}
+
+
+@router.put("/alerts/mute-disconnect", dependencies=[Depends(require_csrf)])
+async def set_mute_disconnect(
+    payload: MuteDisconnectPayload, access: OwnerAccess, db: DbSession
+) -> dict:
+    """Toggle whether disconnected-account notifications are silenced."""
+    workspace = await db.get(Workspace, access.workspace.id)
+    workspace.mute_disconnect_notifications = payload.muted
+    await db.commit()
+    return {"muted": workspace.mute_disconnect_notifications}
