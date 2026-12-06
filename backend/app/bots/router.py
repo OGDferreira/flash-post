@@ -1779,25 +1779,20 @@ class SendCommissionRequest(BaseModel):
 
 
 @router.post("/leads/{lead_id}/send-commission", dependencies=[Depends(require_csrf)])
-async def send_commission(lead_id: uuid.UUID, body: SendCommissionRequest, access: OwnerAccess, db: DbSession) -> dict:
-    """Owner manually sends a commission to the sócio for a cycle-owner lead."""
-    from app.partners.service import partner_link
-
-    # Must be the owner, not a sócio
-    link = await partner_link(db, access.membership.user_id)
-    if link is not None:
-        raise HTTPException(403, "Only the workspace owner can send commissions.")
-
-    lead = await db.scalar(
-        select(TgLead).where(TgLead.id == lead_id, TgLead.workspace_id == access.workspace.id)
-    )
+async def send_commission(lead_id: uuid.UUID, body: SendCommissionRequest, _admin: SuperAdminUser, db: DbSession) -> dict:
+    """Super admin manually sends a commission to the sócio for a cycle-owner lead."""
+    lead = await db.scalar(select(TgLead).where(TgLead.id == lead_id))
     if lead is None:
         raise HTTPException(404, "Lead not found.")
+
+    workspace = await db.get(Workspace, lead.workspace_id)
+    if workspace is None:
+        raise HTTPException(404, "Workspace not found.")
 
     # Find the sócio (affiliate) of this workspace
     affil = await db.scalar(
         select(Affiliation).where(
-            Affiliation.chief_user_id == access.workspace.owner_id,
+            Affiliation.chief_user_id == workspace.owner_id,
             Affiliation.status == "ACTIVE",
         )
     )
@@ -1827,7 +1822,7 @@ async def send_commission(lead_id: uuid.UUID, body: SendCommissionRequest, acces
     await db.commit()
 
     # Notify the sócio
-    owner = await db.get(User, access.workspace.owner_id)
+    owner = await db.get(User, workspace.owner_id)
     owner_first = (owner.full_name.split() or ["dono"])[0] if owner else "dono"
     await notify_user(
         db, affil.affiliate_user_id, "commission",

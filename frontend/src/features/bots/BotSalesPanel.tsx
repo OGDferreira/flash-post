@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { MessageCircle, Receipt, Users } from "lucide-react";
+import { useAuth } from "@/features/auth/AuthProvider";
 
 import { EmptyState, ErrorState, LoadingState } from "@/components/PageState";
 import { Badge } from "@/components/ui/Badge";
@@ -112,6 +113,8 @@ const dateTime = (value: string | null) =>
   value ? new Date(value).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "—";
 
 export function BotSalesPanel() {
+  const { user } = useAuth();
+  const isSuperAdmin = user?.role === "SUPER_ADMIN";
   const [days, setDays] = useState(1);
   const [chatLead, setChatLead] = useState<string | null>(null);
   const [commissionLead, setCommissionLead] = useState<string | null>(null);
@@ -215,7 +218,7 @@ export function BotSalesPanel() {
                 <Badge tone={lead.paid ? "success" : lead.has_pix ? "warning" : "neutral"}>
                   {lead.paid ? "Pagou" : lead.has_pix ? "Gerou Pix" : "Sem Pix"}
                 </Badge>
-                {lead.is_cycle_owner && (
+                {lead.is_cycle_owner && isSuperAdmin && (
                   <button
                     type="button"
                     onClick={() => setCommissionLead(lead.id)}
