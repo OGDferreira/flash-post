@@ -2285,6 +2285,7 @@ async def notify_sale(db: AsyncSession, bot: TgBot, order: TgOrder) -> None:
                 socio_name = socio.nickname if socio else "sócio"
                 await notify_user(
                     db, order.split_chief_user_id, "sale", f"⚡️Nova venda - {socio_name}!", f"Venda de {brl(order.amount)} 🤑", "/carteira",
+                    order_id=order.id,
                 )
                 await db.commit()
             return

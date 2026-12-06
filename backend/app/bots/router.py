@@ -1079,7 +1079,8 @@ async def bot_analytics_ltv(
 async def bot_activity(access: OwnerAccess, user: AuthenticatedUser, db: DbSession, limit: int = Query(30, ge=1, le=100)) -> dict:
     """Live log of the operation: new leads, Pix generated and approved sales."""
     is_affiliate = await partner_link(db, user.id) is not None
-    return {"items": await recent_activity(db, access.workspace.id, limit, hide=not admin_view(), is_affiliate=is_affiliate)}
+    chief_id = None if is_affiliate else access.workspace.owner_id
+    return {"items": await recent_activity(db, access.workspace.id, limit, hide=not admin_view(), is_affiliate=is_affiliate, chief_user_id=chief_id)}
 
 
 @router.get("/partners-ranking")

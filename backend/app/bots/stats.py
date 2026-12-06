@@ -244,10 +244,21 @@ async def partners_ranking_of(db: AsyncSession, user_id: uuid.UUID, start: datet
     }
 
 
-async def recent_activity(db: AsyncSession, workspace_id: uuid.UUID, limit: int = 30, *, hide: bool = False, is_affiliate: bool = False) -> list[dict]:
+async def recent_activity(
+    db: AsyncSession,
+    workspace_id: uuid.UUID,
+    limit: int = 30,
+    *,
+    hide: bool = False,
+    is_affiliate: bool = False,
+    chief_user_id: uuid.UUID | None = None,
+) -> list[dict]:
     """Latest leads, Pix generated and approved sales of one operation, newest first.
     ``hide``: leave out bots the Super Admin hid from this operation.
-    ``is_affiliate``: sócio view — exclude cycle-owner paid orders (split_percent IS NULL AND split_chief_user_id IS NOT NULL)."""
+    ``is_affiliate``: sócio view — exclude cycle-owner paid orders.
+    ``chief_user_id``: when set (owner view), also include cycle-owner orders from affiliated
+    workspaces (orders where split_chief_user_id=chief_user_id and split_percent IS NULL),
+    labelled with the sócio's name in quotes."""
     lead_shown = (not_hidden_bot(TgLead.bot_id),) if hide else ()
     shown = (not_hidden_bot(TgOrder.bot_id),) if hide else ()
     leads = (
@@ -287,7 +298,7 @@ async def recent_activity(db: AsyncSession, workspace_id: uuid.UUID, limit: int 
     def who(first_name: str | None, username: str | None) -> str:
         return (first_name or "").strip() or (f"@{username}" if username else "Lead")
 
-    events = [
+    events: list[dict] = [
         {"kind": "lead", "lead": who(first, user), "lead_id": str(lead_id), "bot": bot, "amount": None, "at": at}
         for lead_id, first, user, at, bot in leads
     ]
@@ -296,5 +307,40 @@ async def recent_activity(db: AsyncSession, workspace_id: uuid.UUID, limit: int 
         for kind, rows in (("pix", pix), ("sale", paid))
         for lead_id, first, user, amount, bot, at in rows
     ]
+
+    # Cross-workspace cycle-owner orders: sales from affiliated workspaces that went 100% to this owner.
+    if chief_user_id is not None:
+        cycle_cols = (TgLead.id, TgLead.first_name, TgLead.username, TgOrder.amount, TgBot.username, TgOrder.id, User.nickname, User.full_name)
+        cycle_paid = (
+            await db.execute(
+                select(*cycle_cols, TgOrder.paid_at)
+                .join(TgLead, TgLead.id == TgOrder.lead_id)
+                .join(TgBot, TgBot.id == TgOrder.bot_id)
+                .join(Workspace, Workspace.id == TgOrder.workspace_id)
+                .join(User, User.id == Workspace.owner_id)
+                .where(
+                    TgOrder.split_chief_user_id == chief_user_id,
+                    TgOrder.split_percent.is_(None),
+                    TgOrder.status == "paid",
+                    TgOrder.paid_at.is_not(None),
+                    TgOrder.workspace_id != workspace_id,
+                )
+                .order_by(TgOrder.paid_at.desc())
+                .limit(limit)
+            )
+        ).all()
+        for lead_id, first, user_tg, amount, bot, order_id, socio_nick, socio_full, at in cycle_paid:
+            socio_label = socio_nick or (socio_full.split()[0] if socio_full else "sócio")
+            events.append({
+                "kind": "sale",
+                "lead": who(first, user_tg),
+                "lead_id": str(lead_id),
+                "bot": bot,
+                "amount": _f(amount),
+                "at": at,
+                "socio_name": socio_label,
+                "order_id": str(order_id),
+            })
+
     events.sort(key=lambda event: event["at"], reverse=True)
     return [{**event, "at": event["at"].isoformat()} for event in events[:limit]]

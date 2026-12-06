@@ -14,7 +14,7 @@ from decimal import Decimal, ROUND_DOWN
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select, update
+from sqlalchemy import func, or_, select, update
 
 from app.analytics.periods import AnalyticsPeriod, period_bounds, period_label
 from app.shark.metrics import window
@@ -947,7 +947,11 @@ async def notifications(user: AuthenticatedUser, db: DbSession) -> dict:
 async def send_sale_to_partner(order_id: uuid.UUID, access: OwnerAccess, db: DbSession) -> dict:
     """Manually attribute a cycle-owner sale to the sócio, applying their commission percent."""
     order = await db.scalar(
-        select(TgOrder).where(TgOrder.id == order_id, TgOrder.workspace_id == access.workspace.id, TgOrder.status == "paid")
+        select(TgOrder).where(
+            TgOrder.id == order_id,
+            TgOrder.status == "paid",
+            or_(TgOrder.workspace_id == access.workspace.id, TgOrder.split_chief_user_id == access.workspace.owner_id),
+        )
     )
     if order is None:
         raise HTTPException(status_code=404, detail="Venda não encontrada.")

@@ -20,7 +20,7 @@ type RankingMember = {
   revenue?: number;
 };
 
-type ActivityItem = { kind: "lead" | "pix" | "sale"; lead: string; lead_id: string; bot: string; amount: number | null; at: string };
+type ActivityItem = { kind: "lead" | "pix" | "sale"; lead: string; lead_id: string; bot: string; amount: number | null; at: string; socio_name?: string; order_id?: string };
 
 function PanelHeader({ icon, title, subtitle, children }: { icon: ReactNode; title: string; subtitle: string; children?: ReactNode }) {
   return (
@@ -95,7 +95,7 @@ export function ActivityLog() {
                 <span className={`grid size-8 shrink-0 place-items-center rounded-lg ${look.tone}`}><look.Icon size={15} /></span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-xs font-semibold text-fg">{look.title}</span>
-                  <span className="block truncate text-[11px] text-muted">{item.lead} · {detail}</span>
+                  <span className="block truncate text-[11px] text-muted">{item.lead}{item.socio_name ? ` · "${item.socio_name}"` : ""} · {detail}</span>
                 </span>
                 <span className="shrink-0 text-right">
                   <span className="block text-[11px] font-semibold text-fg">{ago(item.at, now)}</span>
