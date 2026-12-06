@@ -260,20 +260,20 @@ async def recent_activity(db: AsyncSession, workspace_id: uuid.UUID, limit: int 
         )
     ).all()
     order_cols = (TgLead.id, TgLead.first_name, TgLead.username, TgOrder.amount, TgBot.username)
-    pix = (
-        await db.execute(
-            select(*order_cols, TgOrder.created_at)
-            .join(TgLead, TgLead.id == TgOrder.lead_id).join(TgBot, TgBot.id == TgOrder.bot_id)
-            .where(TgOrder.workspace_id == workspace_id, *shown)
-            .order_by(TgOrder.created_at.desc())
-            .limit(limit)
-        )
-    ).all()
-    # Affiliates must not see cycle-owner orders as approved sales
+    # Affiliates must not see cycle-owner orders (split_percent IS NULL AND split_chief_user_id IS NOT NULL)
     not_cycle = (
         (TgOrder.split_percent.is_not(None) | TgOrder.split_chief_user_id.is_(None),)
         if is_affiliate else ()
     )
+    pix = (
+        await db.execute(
+            select(*order_cols, TgOrder.created_at)
+            .join(TgLead, TgLead.id == TgOrder.lead_id).join(TgBot, TgBot.id == TgOrder.bot_id)
+            .where(TgOrder.workspace_id == workspace_id, *shown, *not_cycle)
+            .order_by(TgOrder.created_at.desc())
+            .limit(limit)
+        )
+    ).all()
     paid = (
         await db.execute(
             select(*order_cols, TgOrder.paid_at)

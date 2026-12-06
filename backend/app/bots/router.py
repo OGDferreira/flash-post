@@ -1417,26 +1417,26 @@ async def get_conversation(
         is_cycle_owner_lead = cycle_sale is not None
     bot = await db.get(TgBot, lead.bot_id)
     if is_cycle_owner_lead:
-        # Sócio sees the lead masked: Pix gerado, não pagou, bloqueado.
-        # Messages up to the first cycle-owner Pix creation are shown; after that it's "blocked".
-        plan_orders = list(await db.scalars(
-            select(TgOrder).where(
-                TgOrder.lead_id == lead.id,
-                TgOrder.split_percent.is_(None),
-                TgOrder.split_chief_user_id.is_not(None),
-            ).order_by(TgOrder.created_at.asc())
+        # Sócio view: show the affiliate's own normal orders (split_percent IS NOT NULL) with real
+        # data, hide all cycle-owner orders (split_percent IS NULL AND split_chief_user_id IS NOT NULL).
+        # Messages are shown only up to the first cycle-owner Pix creation; after that it's "blocked".
+        all_orders = list(await db.scalars(
+            select(TgOrder).where(TgOrder.lead_id == lead.id).order_by(TgOrder.created_at.asc())
         ))
-        # Show messages up to (and including) the first cycle-owner Pix generation
-        first_pix_at = plan_orders[0].created_at if plan_orders else None
-        if first_pix_at is not None:
+        normal_orders = [o for o in all_orders if o.split_percent is not None]
+        cycle_orders = [o for o in all_orders if o.split_percent is None and o.split_chief_user_id is not None]
+        first_cycle_at = cycle_orders[0].created_at if cycle_orders else None
+        if first_cycle_at is not None:
             msg_rows = list(await db.scalars(
                 select(TgMessage).where(
                     TgMessage.lead_id == lead.id,
-                    TgMessage.created_at <= first_pix_at,
+                    TgMessage.created_at <= first_cycle_at,
                 ).order_by(TgMessage.created_at.asc(), TgMessage.id.asc()).limit(limit)
             ))
         else:
             msg_rows = []
+        pix_count = sum(1 for o in normal_orders if o.pix_copy_paste or o.status != "pending" or o.gateway_transaction_id)
+        paid_count = sum(1 for o in normal_orders if o.status == "paid")
         return {
             "lead": {
                 "id": str(lead.id),
@@ -1452,15 +1452,15 @@ async def get_conversation(
                     "kind": o.kind,
                     "name": o.offer_name,
                     "amount": str(o.amount),
-                    "status": "pending",
-                    "pix": None,
+                    "status": o.status,
+                    "pix": o.pix_copy_paste if o.status == "pending" else None,
                     "created_at": o.created_at.isoformat() if o.created_at else None,
-                    "paid_at": None,
+                    "paid_at": o.paid_at.isoformat() if o.paid_at else None,
                 }
-                for o in plan_orders
+                for o in normal_orders
             ],
-            "pix_generated": len(plan_orders),
-            "pix_paid": 0,
+            "pix_generated": pix_count,
+            "pix_paid": paid_count,
             "messages": [_message_out(m) for m in msg_rows],
         }
     rows = list(await db.scalars(
