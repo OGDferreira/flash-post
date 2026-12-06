@@ -1701,9 +1701,10 @@ async def create_order(
     pay = flow.payment
     caption = render(pay.pix_text, lead, order.offer_name, order.amount, bot)
     code = order.pix_copy_paste or ""
-    # Record the payment message (text + the PIX code) in the live-chat inbox.
-    log_message(db, bot, lead, "out", "text",
-                text=((caption + "\n\n") if caption else "") + (f"PIX: {code}" if code else ""))
+    # Record the payment message in the live-chat inbox (plan orders only; upsell/downsell are hidden).
+    if order.kind == "plan":
+        log_message(db, bot, lead, "out", "text",
+                    text=((caption + "\n\n") if caption else "") + (f"PIX: {code}" if code else ""))
 
     # Optional warm-up message (media + text) sent right before the Pix itself.
     if pay.intro_enabled and (pay.intro_text or pay.intro_media_ids):
