@@ -567,10 +567,11 @@ SALE_KINDS = ("sale", "commission")
 
 
 async def notify_user(
-    db: AsyncSession, user_id: uuid.UUID, kind: str, title: str, body: str, url: str | None = None
+    db: AsyncSession, user_id: uuid.UUID, kind: str, title: str, body: str, url: str | None = None,
+    order_id: uuid.UUID | None = None,
 ) -> None:
     """In-app notice plus a best-effort web push. The caller commits."""
-    db.add(AppNotification(user_id=user_id, kind=kind, title=title[:120], body=body[:500], url=url))
+    db.add(AppNotification(user_id=user_id, kind=kind, title=title[:120], body=body[:500], url=url, order_id=order_id))
     try:
         from app.bots import http
         from app.notifications.milestones import push_to

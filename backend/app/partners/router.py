@@ -10,7 +10,7 @@ Permissions are enforced here, never only in the UI:
 import uuid
 from datetime import date
 from typing import Literal
-from decimal import Decimal
+from decimal import Decimal, ROUND_DOWN
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
@@ -935,11 +935,41 @@ async def notifications(user: AuthenticatedUser, db: DbSession) -> dict:
     items = [
         {
             "id": str(n.id), "kind": n.kind, "title": n.title, "body": n.body, "url": n.url,
+            "order_id": str(n.order_id) if n.order_id else None,
             "read": n.read_at is not None, "created_at": n.created_at.isoformat(),
         }
         for n in rows
     ]
     return {"items": items, "unread": sum(1 for i in items if not i["read"])}
+
+
+@router.post("/sales/{order_id}/send-to-partner", dependencies=[Depends(require_csrf)])
+async def send_sale_to_partner(order_id: uuid.UUID, access: OwnerAccess, db: DbSession) -> dict:
+    """Manually attribute a cycle-owner sale to the sócio, applying their commission percent."""
+    order = await db.scalar(
+        select(TgOrder).where(TgOrder.id == order_id, TgOrder.workspace_id == access.workspace.id, TgOrder.status == "paid")
+    )
+    if order is None:
+        raise HTTPException(status_code=404, detail="Venda não encontrada.")
+    if order.split_percent is not None:
+        raise HTTPException(status_code=409, detail="Comissão já aplicada nessa venda.")
+    # Find the active affiliation where this workspace's owner is the chief.
+    link = await db.scalar(
+        select(Affiliation).where(
+            Affiliation.chief_user_id == access.workspace.owner_id, Affiliation.status == "ACTIVE"
+        )
+    )
+    if link is None:
+        raise HTTPException(status_code=404, detail="Nenhuma sociedade ativa nessa operação.")
+    pct = link.participation_percent
+    net = order.net_amount or order.amount
+    commission = (net * pct / 100).quantize(service.CENT, rounding=ROUND_DOWN)
+    order.split_percent = pct
+    order.split_amount = commission
+    if order.split_chief_user_id is None:
+        order.split_chief_user_id = link.affiliate_user_id
+    await db.commit()
+    return {"order_id": str(order.id), "percent": _f(pct), "commission": _f(commission)}
 
 
 @router.post("/notifications/read", status_code=204, dependencies=[Depends(require_csrf)])
