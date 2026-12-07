@@ -990,7 +990,8 @@ async def bot_stats(
     start, end = period_bounds(period, start_date, end_date, utc_now(), zone)
     if start is None or end is None:
         raise HTTPException(status_code=422, detail="Escolha um período limitado para o painel.")
-    data = await conversion_stats(db, access.workspace.id, start, end, zone, hide=not admin_view())
+    _is_affiliate = await partner_link(db, access.membership.user_id) is not None
+    data = await conversion_stats(db, access.workspace.id, start, end, zone, hide=not admin_view(), is_affiliate=_is_affiliate)
     data["period_label"] = period_label(start, end, zone)
     data["time_zone"] = zone.key
     # Partner commissions use the same local calendar as the daily revenue series.
@@ -1025,9 +1026,10 @@ async def bot_analytics(
     if start is None or end is None:
         raise HTTPException(status_code=422, detail="Escolha um período limitado.")
     hide = not admin_view()
+    is_aff = await partner_link(db, access.membership.user_id) is not None
     return {
         "period_label": period_label(start, end, zone),
-        "funis": await flows_ranking(db, access.workspace.id, start, end, zone, hide=hide),
+        "funis": await flows_ranking(db, access.workspace.id, start, end, zone, hide=hide, is_affiliate=is_aff),
         "planos": await plans_ranking(db, access.workspace.id, start, end, hide=hide),
     }
 

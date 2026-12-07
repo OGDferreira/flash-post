@@ -32,11 +32,18 @@ def _rate(buyers: int, leads: int) -> float:
 
 
 async def conversion_stats(
-    db: AsyncSession, workspace_id: uuid.UUID, start: datetime, end: datetime, zone: ZoneInfo = BRAZIL_TIME_ZONE, *, hide: bool = False
+    db: AsyncSession, workspace_id: uuid.UUID, start: datetime, end: datetime, zone: ZoneInfo = BRAZIL_TIME_ZONE, *, hide: bool = False, is_affiliate: bool = False
 ) -> dict:
-    """``hide``: leave out bots the Super Admin hid from this operation."""
+    """``hide``: leave out bots the Super Admin hid from this operation.
+    ``is_affiliate``: exclude cycle-owner orders (100% went to chief) from all counters."""
     lead_shown = (not_hidden_bot(TgLead.bot_id),) if hide else ()
     order_shown = (not_hidden_bot(TgOrder.bot_id),) if hide else ()
+    # Cycle-owner orders belong to the sócio's workspace but revenue went 100% to chief.
+    # Exclude them so they don't inflate pix_generated or distort conversion.
+    not_cycle: tuple = (
+        (TgOrder.split_percent.is_not(None) | TgOrder.split_chief_user_id.is_(None),)
+        if is_affiliate else ()
+    )
     lead_rows = (
         await db.execute(
             select(TgLead.id, TgLead.bot_id, TgLead.flow_id, TgLead.created_at).where(
@@ -48,7 +55,7 @@ async def conversion_stats(
         await db.execute(
             select(TgOrder.lead_id, TgOrder.bot_id, TgOrder.flow_id, TgOrder.amount, TgOrder.paid_at).where(
                 TgOrder.workspace_id == workspace_id, TgOrder.status == "paid",
-                TgOrder.paid_at >= start, TgOrder.paid_at < end, *order_shown,
+                TgOrder.paid_at >= start, TgOrder.paid_at < end, *order_shown, *not_cycle,
             )
         )
     ).all()
@@ -56,7 +63,7 @@ async def conversion_stats(
     pix_generated = await db.scalar(
         select(func.count(TgOrder.id)).where(
             TgOrder.workspace_id == workspace_id, TgOrder.created_at >= start, TgOrder.created_at < end,
-            TgOrder.gateway_transaction_id.is_not(None), TgOrder.gateway_transaction_id != "", *order_shown,
+            TgOrder.gateway_transaction_id.is_not(None), TgOrder.gateway_transaction_id != "", *order_shown, *not_cycle,
         )
     )
 
@@ -66,7 +73,7 @@ async def conversion_stats(
     pix_paid = await db.scalar(select(func.count(TgOrder.id)).where(
         TgOrder.workspace_id == workspace_id, TgOrder.status == "paid",
         TgOrder.paid_at >= start, TgOrder.paid_at < end,
-        TgOrder.gateway_transaction_id.is_not(None), TgOrder.gateway_transaction_id != "", *order_shown,
+        TgOrder.gateway_transaction_id.is_not(None), TgOrder.gateway_transaction_id != "", *order_shown, *not_cycle,
     )) or 0
 
     def bucket():
@@ -140,10 +147,10 @@ async def plans_ranking(
 
 
 async def flows_ranking(
-    db: AsyncSession, workspace_id: uuid.UUID, start: datetime, end: datetime, zone: ZoneInfo, *, hide: bool = False
+    db: AsyncSession, workspace_id: uuid.UUID, start: datetime, end: datetime, zone: ZoneInfo, *, hide: bool = False, is_affiliate: bool = False
 ) -> list[dict]:
     """Which funnels sold most: the per-flow conversion numbers with the funnel's name."""
-    data = await conversion_stats(db, workspace_id, start, end, zone, hide=hide)
+    data = await conversion_stats(db, workspace_id, start, end, zone, hide=hide, is_affiliate=is_affiliate)
     names = dict(
         (str(fid), name)
         for fid, name in (
