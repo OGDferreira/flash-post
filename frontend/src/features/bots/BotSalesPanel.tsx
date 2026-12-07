@@ -10,13 +10,18 @@ import { CopyField } from "@/components/ui/CopyField";
 import { Modal } from "@/components/ui/Modal";
 import { apiRequest } from "@/services/api";
 import { ConversationModal } from "./ConversationModal";
-import { brl, type BotLead, type BotOrder, type BotsConfig, type BotsSummary, type LeadAudience } from "./types";
+import { brl, type BotLead, type BotOrder, type BotsConfig, type BotsSummary, type LeadAudience, type LeadSort } from "./types";
 
 const AUDIENCES: { id: LeadAudience; label: string }[] = [
   { id: "all", label: "Todos" },
   { id: "paid", label: "Pagantes" },
   { id: "pix_unpaid", label: "Gerou e não pagou" },
   { id: "no_pix", label: "Não gerou Pix" },
+];
+
+const SORTS: { id: LeadSort; label: string }[] = [
+  { id: "start", label: "Por start" },
+  { id: "last_message", label: "Por última msg" },
 ];
 
 function ChatButton({ onClick }: { onClick: () => void }) {
@@ -119,10 +124,11 @@ export function BotSalesPanel() {
   const [chatLead, setChatLead] = useState<string | null>(null);
   const [commissionLead, setCommissionLead] = useState<string | null>(null);
   const [audience, setAudience] = useState<LeadAudience>("all");
+  const [sort, setSort] = useState<LeadSort>("start");
   const queryClient = useQueryClient();
   const leads = useQuery({
-    queryKey: ["bots", "leads", audience],
-    queryFn: () => apiRequest<{ leads: BotLead[] }>(`/api/bots/leads?audience=${audience}`),
+    queryKey: ["bots", "leads", audience, sort],
+    queryFn: () => apiRequest<{ leads: BotLead[] }>(`/api/bots/leads?audience=${audience}&sort=${sort}`),
     retry: false,
     refetchInterval: 30_000,
   });
@@ -183,19 +189,35 @@ export function BotSalesPanel() {
       <Card className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="font-medium text-fg">Leads</h3>
-          <div className="inline-flex flex-wrap gap-1 rounded-full bg-well p-1" role="tablist" aria-label="Filtrar leads">
-            {AUDIENCES.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                role="tab"
-                aria-selected={audience === item.id}
-                onClick={() => setAudience(item.id)}
-                className={`min-h-8 rounded-full px-3 text-xs font-medium ${audience === item.id ? "bg-brand text-white" : "text-muted"}`}
-              >
-                {item.label}
-              </button>
-            ))}
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex flex-wrap gap-1 rounded-full bg-well p-1" role="tablist" aria-label="Filtrar leads">
+              {AUDIENCES.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={audience === item.id}
+                  onClick={() => setAudience(item.id)}
+                  className={`min-h-8 rounded-full px-3 text-xs font-medium ${audience === item.id ? "bg-brand text-white" : "text-muted"}`}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+            <div className="inline-flex gap-1 rounded-full bg-well p-1" role="tablist" aria-label="Ordem dos leads">
+              {SORTS.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={sort === item.id}
+                  onClick={() => setSort(item.id)}
+                  className={`min-h-8 rounded-full px-3 text-xs font-medium ${sort === item.id ? "bg-brand text-white" : "text-muted"}`}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
         {leads.isLoading ? (
@@ -213,7 +235,15 @@ export function BotSalesPanel() {
                     {lead.name}
                     {lead.username && <span className="text-xs text-muted"> · @{lead.username}</span>}
                   </span>
-                  <span className="block text-xs text-muted">@{lead.bot}</span>
+                  <span className="block text-xs text-muted">
+                    @{lead.bot}
+                    {sort === "start" && lead.created_at && (
+                      <span className="ml-2">{dateTime(lead.created_at)}</span>
+                    )}
+                    {sort === "last_message" && (
+                      <span className="ml-2">{lead.last_message_at ? dateTime(lead.last_message_at) : "sem msg"}</span>
+                    )}
+                  </span>
                 </span>
                 <Badge tone={lead.paid ? "success" : lead.has_pix ? "warning" : "neutral"}>
                   {lead.paid ? "Pagou" : lead.has_pix ? "Gerou Pix" : "Sem Pix"}
