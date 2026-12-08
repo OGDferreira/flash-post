@@ -68,9 +68,7 @@ def _user_role(user: User, membership: WorkspaceMember | None) -> str:
 
 
 def _profile_complete(user: User) -> bool:
-    """A profile is complete once every required field is present. Today the only
-    field added after the fact is the CPF; the rest are enforced at sign-up."""
-    return bool(user.cpf)
+    return True
 
 
 def _user_response(user: User, membership: WorkspaceMember | None) -> UserResponse:
@@ -192,8 +190,6 @@ async def register(
         raise HTTPException(status_code=409, detail="An account with this email already exists.")
     if await _nickname_in_use(db, payload.nickname):
         raise HTTPException(status_code=409, detail="This nickname is already in use.")
-    if await db.scalar(select(User.id).where(User.cpf == payload.cpf)):
-        raise HTTPException(status_code=409, detail="Já existe uma conta com este CPF.")
     # A code that was typed must be valid: never silently sign up without the link.
     chief = await find_chief(db, payload.invite_code) if payload.invite_code else None
 
@@ -201,8 +197,8 @@ async def register(
         email=str(payload.email),
         nickname=payload.nickname,
         nickname_normalized=nickname_key(payload.nickname),
-        full_name=payload.full_name,
-        cpf=payload.cpf,
+        full_name=payload.full_name or payload.nickname,
+        cpf=payload.cpf or None,
         password_hash=hash_password(payload.password),
         platform_role=PlatformRole.USER.value,
         is_active=True,
