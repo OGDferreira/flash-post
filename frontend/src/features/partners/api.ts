@@ -143,7 +143,7 @@ export type Operations = {
   sales: Sale[];
 };
 
-export type Notice = { id: string; kind: string; title: string; body: string; url: string | null; order_id: string | null; read: boolean; created_at: string };
+export type Notice = { id: string; kind: string; title: string; body: string; url: string | null; order_id: string | null; is_cycle_sale?: boolean; read: boolean; created_at: string };
 
 export const brl = (value: number | null | undefined) =>
   (value ?? 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });

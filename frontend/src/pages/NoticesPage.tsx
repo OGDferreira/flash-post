@@ -43,7 +43,7 @@ export function NoticesPage() {
                       Ver detalhes →
                     </Link>
                   )}
-                  {item.kind === "sale" && item.order_id && isSuperAdmin && (
+                  {item.kind === "sale" && item.order_id && (item.is_cycle_sale || isSuperAdmin) && (
                     <button
                       className="text-sm font-medium text-warning hover:underline disabled:opacity-50"
                       disabled={sendToPartner.isPending}

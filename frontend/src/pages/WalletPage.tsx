@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { ArrowDownToLine, CheckCircle2, Clock, Star, Trophy, Wallet as WalletIcon, X, XCircle } from "lucide-react";
+import { ArrowDownToLine, CheckCircle2, Clock, Plus, Star, Trophy, Wallet as WalletIcon, X, XCircle } from "lucide-react";
 
 import { EmptyState, ErrorState, LoadingState } from "@/components/PageState";
 import { Modal } from "@/components/ui/Modal";
@@ -18,6 +18,48 @@ type PeriodNumbers = {
   fees?: number;
   fees_count?: number;
 };
+
+type PeriodSaleItem = { id: string; amount: number; kind: string; paid_at: string | null; lead: string; bot: string };
+
+function useWalletPeriodSales(period: MetricsPeriod, enabled: boolean) {
+  return useQuery({
+    queryKey: ["wallet", "period-sales", periodParams(period)],
+    queryFn: () => apiRequest<{ items: PeriodSaleItem[]; total: number; count: number }>(`/api/wallet/period-sales?${new URLSearchParams(periodParams(period))}`),
+    enabled: enabled && isPeriodReady(period),
+    placeholderData: (previous) => previous,
+  });
+}
+
+function PeriodSalesModal({ period, onClose }: { period: MetricsPeriod; onClose: () => void }) {
+  const sales = useWalletPeriodSales(period, true);
+  const items = sales.data?.items ?? [];
+  const fmt = (iso: string | null) =>
+    iso ? new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
+  return (
+    <Modal onClose={onClose} open title="Vendas do período">
+      {sales.isLoading ? (
+        <p className="py-4 text-center text-sm text-muted">Carregando…</p>
+      ) : items.length === 0 ? (
+        <p className="py-4 text-center text-sm text-muted">Nenhuma venda no período.</p>
+      ) : (
+        <div className="space-y-1">
+          <p className="text-xs text-muted">{sales.data?.count ?? 0} venda(s) · {brl(sales.data?.total ?? 0)}</p>
+          <ul className="divide-y divide-line-soft">
+            {items.map((item) => (
+              <li className="flex items-center justify-between gap-3 py-2.5" key={item.id}>
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium text-fg">{item.lead}</p>
+                  <p className="text-[11px] text-muted">{item.bot} · {item.kind} · {fmt(item.paid_at)}</p>
+                </div>
+                <span className="shrink-0 text-sm font-semibold text-success">{brl(item.amount)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </Modal>
+  );
+}
 
 /** The cards that follow the wallet's period filter (revenue, commissions, Flash fees). */
 function useWalletPeriod(period: MetricsPeriod) {
@@ -621,6 +663,7 @@ export function WithdrawalHistory({ items }: { items: Withdrawal[] }) {
 export function WalletPage() {
   const wallet = useWallet();
   const [open, setOpen] = useState(false);
+  const [salesOpen, setSalesOpen] = useState(false);
   const [period, setPeriod] = useState<MetricsPeriod>({ period: "today", start: todayInput(), end: todayInput() });
   const numbers = useWalletPeriod(period);
   if (wallet.isLoading) return <LoadingState label="Carregando carteira" />;
@@ -649,13 +692,9 @@ export function WalletPage() {
     [partner ? "Disponível para saque" : "Disponível para sacar", brl(available), "text-success", perGateway || `Taxa por saque ${brl(fee)}`],
     ["Já sacado", brl(data.withdrawn)],
   ];
-  const periodCards: [string, string, string?, string?][] = [
-    [
-      partner ? "Faturamento" : "Faturamento Flash",
-      money(n?.flash_revenue),
-      "text-fg",
-      n && n.commissions > 0 ? `Vendas ${brl(n.flash_sales)} + comissões ${brl(n.commissions)}` : `Vendas no Flash · ${label}`,
-    ],
+  const faturamentoTitle = partner ? "Faturamento" : "Faturamento Flash";
+  const faturamentoHint = n && n.commissions > 0 ? `Vendas ${brl(n.flash_sales)} + comissões ${brl(n.commissions)}` : `Vendas no Flash · ${label}`;
+  const otherPeriodCards: [string, string, string?, string?][] = [
     ...(!partner || (n?.shark_revenue ?? 0) > 0
       ? [["Faturamento Shark", money(n?.shark_revenue), "text-fg", `Vendas na SharkBot · ${label}`] as [string, string, string, string]]
       : []),
@@ -696,7 +735,30 @@ export function WalletPage() {
       {renderCards(balanceCards)}
       <section className="space-y-2">
         <PeriodFilter onChange={setPeriod} value={period} />
-        {numbers.error ? <p className="text-sm text-danger">Não foi possível carregar os números do período.</p> : renderCards(periodCards)}
+        {numbers.error ? (
+          <p className="text-sm text-danger">Não foi possível carregar os números do período.</p>
+        ) : (
+          <dl className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+            <div className="glass-panel min-w-0 px-4 py-3">
+              <dt className="flex items-center justify-between truncate text-[11px] text-muted">
+                {faturamentoTitle}
+                <button className="ml-1 rounded p-0.5 hover:bg-well" onClick={() => setSalesOpen(true)} title="Ver vendas do período" type="button">
+                  <Plus size={12} />
+                </button>
+              </dt>
+              <dd className="mt-1 truncate text-xl font-semibold text-fg">{money(n?.flash_revenue)}</dd>
+              {faturamentoHint && <dd className="mt-0.5 text-[10px] leading-tight text-muted">{faturamentoHint}</dd>}
+            </div>
+            {otherPeriodCards.map(([title, value, tone, hint]) => (
+              <div className="glass-panel min-w-0 px-4 py-3" key={title}>
+                <dt className="truncate text-[11px] text-muted">{title}</dt>
+                <dd className={`mt-1 truncate text-xl font-semibold ${tone ?? "text-fg"}`}>{value}</dd>
+                {hint && <dd className="mt-0.5 text-[10px] leading-tight text-muted">{hint}</dd>}
+              </div>
+            ))}
+          </dl>
+        )}
+        {salesOpen && <PeriodSalesModal onClose={() => setSalesOpen(false)} period={period} />}
       </section>
       {!partner && <p className="text-[11px] text-muted">
         {data.balance_source === "smokepay" ? "Saldo lido agora da SmokePay" : "Saldo estimado (SmokePay indisponível)"}

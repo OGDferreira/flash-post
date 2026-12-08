@@ -22,7 +22,7 @@ from app.auth.dependencies import AuthenticatedUser, DbSession, SuperAdminUser, 
 from app.core.time import BRAZIL_TIME_ZONE, utc_now
 from app.bots import atenaspay, smokepay, snakepay
 from app.core.config import get_settings
-from app.models import FinancialWithdrawal, TgOrder, User, Workspace
+from app.models import FinancialWithdrawal, TgBot, TgLead, TgOrder, User, Workspace
 from app.models import Affiliation
 from app.partners.service import owner_workspace, partner_link, shop_ref
 from app.wallet import atenas_withdrawals, snake_withdrawals
@@ -604,6 +604,50 @@ async def wallet_period(
         )).one()
         out["fees"], out["fees_count"] = float(_money(total)), int(count)
     return out
+
+
+@router.get("/period-sales")
+async def wallet_period_sales(
+    user: AuthenticatedUser, db: DbSession, period: AnalyticsPeriod = "today",
+    start_date: date | None = None, end_date: date | None = None,
+) -> dict:
+    """Individual Flash Bot sales for the wallet's period filter."""
+    workspace = await _workspace_for(db, user)
+    start, end = period_bounds(period, start_date, end_date, utc_now())
+    since = start or datetime(2000, 1, 1, tzinfo=timezone.utc)
+    until = min(end, utc_now()) if end else utc_now()
+    rows = (
+        await db.execute(
+            select(
+                TgOrder.id, TgOrder.amount, TgOrder.kind, TgOrder.paid_at,
+                TgLead.first_name, TgLead.username,
+                TgBot.username.label("bot_username"),
+            )
+            .join(TgLead, TgLead.id == TgOrder.lead_id)
+            .join(TgBot, TgBot.id == TgOrder.bot_id)
+            .where(
+                TgOrder.workspace_id == workspace.id,
+                TgOrder.status == "paid",
+                TgOrder.paid_at >= since,
+                TgOrder.paid_at < until,
+            )
+            .order_by(TgOrder.paid_at.desc())
+            .limit(200)
+        )
+    ).all()
+    kind_label = {"plan": "Plano", "upsell": "Upsell", "downsell": "Downsell", "remarketing": "Remarketing", "mimo": "Mimo"}
+    items = [
+        {
+            "id": str(r.id),
+            "amount": float(_money(r.amount)),
+            "kind": kind_label.get(r.kind, r.kind or ""),
+            "paid_at": r.paid_at.isoformat() if r.paid_at else None,
+            "lead": f"@{r.username}" if r.username else (r.first_name or "Lead"),
+            "bot": r.bot_username or "",
+        }
+        for r in rows
+    ]
+    return {"items": items, "total": sum(i["amount"] for i in items), "count": len(items)}
 
 
 @router.get("/falcon-fees")

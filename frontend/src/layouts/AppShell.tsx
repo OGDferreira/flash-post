@@ -201,6 +201,7 @@ export function AppShell() {
       url: item.url,
       kind: item.kind,
       order_id: item.order_id,
+      is_cycle_sale: item.is_cycle_sale,
     })),
     ...(analyticsNotifications.data?.disconnected_today_accounts ?? []).slice(0, 10).map((item) => ({
       at: item.at,

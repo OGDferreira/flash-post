@@ -936,6 +936,9 @@ async def notifications(user: AuthenticatedUser, db: DbSession) -> dict:
         {
             "id": str(n.id), "kind": n.kind, "title": n.title, "body": n.body, "url": n.url,
             "order_id": str(n.order_id) if n.order_id else None,
+            # True when this is a cycle-owner sale (100% went to this user via cycle rule).
+            # Only these have " - <socio_name>" in the title; normal sale notifications don't.
+            "is_cycle_sale": n.kind == "sale" and " - " in n.title and n.order_id is not None,
             "read": n.read_at is not None, "created_at": n.created_at.isoformat(),
         }
         for n in rows
