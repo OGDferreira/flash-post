@@ -289,7 +289,7 @@ function ScheduleForm({ defaultDay, onClose, onSaved }: { defaultDay: string | n
 
   const accounts = accountsQuery.data?.accounts ?? [];
   const folders = foldersQuery.data?.folders ?? [];
-  const images = media.data?.media.filter((m) => m.media_type === "image") ?? [];
+  const images = (media.data?.media ?? []).filter((m) => m.media_type === "image" && sessionMediaIds.includes(m.id));
   const automations = (automationsQuery.data?.automations ?? []).filter((a) => a.trigger_type === "comment");
 
   const [kind, setKind] = useState<"post" | "story">("post");
@@ -301,6 +301,7 @@ function ScheduleForm({ defaultDay, onClose, onSaved }: { defaultDay: string | n
   const [folderIds, setFolderIds] = useState<string[]>([]);
   const [automationId, setAutomationId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [sessionMediaIds, setSessionMediaIds] = useState<string[]>([]);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const selectedMedia = media.data?.media.find((m) => m.id === mediaId) ?? null;
@@ -313,7 +314,7 @@ function ScheduleForm({ defaultDay, onClose, onSaved }: { defaultDay: string | n
         method: "POST", headers: { "Content-Type": type }, body: file,
       });
     },
-    onSuccess: (m) => { cache.invalidateQueries({ queryKey: ["instagram", "media"] }); setMediaId(m.id); setError(null); },
+    onSuccess: (m) => { cache.invalidateQueries({ queryKey: ["instagram", "media"] }); setSessionMediaIds((prev) => [...prev, m.id]); setMediaId(m.id); setError(null); },
     onError: (e: unknown) => setError(e instanceof Error ? e.message : "Falha ao enviar a mídia."),
   });
 
@@ -377,19 +378,21 @@ function ScheduleForm({ defaultDay, onClose, onSaved }: { defaultDay: string | n
             <input ref={fileRef} type="file" accept="image/jpeg,video/mp4" className="hidden"
               onChange={(e) => { const f = e.target.files?.[0]; if (f) upload.mutate(f); e.target.value = ""; }} />
           </div>
-          <div className="grid grid-cols-4 gap-2 sm:grid-cols-6">
-            {media.data?.media.map((m) => (
-              <button key={m.id} type="button" onClick={() => setMediaId(m.id)}
-                className={`relative aspect-square overflow-hidden rounded-lg border ${mediaId === m.id ? "border-brand ring-2 ring-brand" : "border-line"}`}>
-                {m.media_type === "image" ? (
-                  <img src={`/api/media/${m.id}/preview`} alt={m.filename} className="h-full w-full object-cover" loading="lazy" />
-                ) : (
-                  <span className="grid h-full w-full place-items-center bg-surface-inset text-muted"><Film size={20} /></span>
-                )}
-              </button>
-            ))}
-            {media.data && media.data.media.length === 0 && <p className="col-span-full text-sm text-muted">Nenhuma mídia ainda. Envie uma acima.</p>}
-          </div>
+          {sessionMediaIds.length > 0 && (
+            <div className="grid grid-cols-4 gap-2 sm:grid-cols-6">
+              {(media.data?.media ?? []).filter((m) => sessionMediaIds.includes(m.id)).map((m) => (
+                <button key={m.id} type="button" onClick={() => setMediaId(m.id)}
+                  className={`relative aspect-square overflow-hidden rounded-lg border ${mediaId === m.id ? "border-brand ring-2 ring-brand" : "border-line"}`}>
+                  {m.media_type === "image" ? (
+                    <img src={`/api/media/${m.id}/preview`} alt={m.filename} className="h-full w-full object-cover" loading="lazy" />
+                  ) : (
+                    <span className="grid h-full w-full place-items-center bg-surface-inset text-muted"><Film size={20} /></span>
+                  )}
+                </button>
+              ))}
+            </div>
+          )}
+          {sessionMediaIds.length === 0 && <p className="text-sm text-muted">Nenhuma mídia selecionada. Envie uma acima.</p>}
           {selectedMedia && <p className="mt-1 text-[11px] text-muted">Selecionada: {selectedMedia.filename}</p>}
         </div>
 
