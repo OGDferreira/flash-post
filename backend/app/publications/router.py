@@ -40,6 +40,7 @@ class CreatePost(BaseModel):
     kind: Literal["post", "story"] = "post"
     caption: Annotated[str | None, Field(max_length=2200)] = None
     scheduled_for: datetime
+    post_now: bool = False
     account_ids: Annotated[list[uuid.UUID], Field(max_length=500)] = []
     folder_ids: Annotated[list[uuid.UUID], Field(max_length=100)] = []
 
@@ -177,8 +178,11 @@ async def create_post(body: CreatePost, access: OwnerAccess, db: DbSession) -> d
         automation_id = rule_id
 
     when = _aware(body.scheduled_for)
-    if when < datetime.now(timezone.utc):
+    if not body.post_now and when < datetime.now(timezone.utc):
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="A data precisa ser no futuro.")
+    if body.post_now:
+        from datetime import timedelta
+        when = datetime.now(timezone.utc) + timedelta(seconds=5)
     account_ids = await _resolve_accounts(db, access.workspace.id, body)
     if not account_ids:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Escolha pelo menos uma conta ou pasta com contas.")
@@ -187,7 +191,7 @@ async def create_post(body: CreatePost, access: OwnerAccess, db: DbSession) -> d
         workspace_id=access.workspace.id,
         created_by_user_id=access.membership.user_id,
         media_id=media.id,
-        thumbnail_media_id=thumbnail_id if body.kind == "post" else None,
+        thumbnail_media_id=thumbnail_id,
         automation_id=automation_id if body.kind == "post" else None,
         kind=KIND_STORY if body.kind == "story" else KIND_POST,
         caption=(body.caption or "").strip() or None if body.kind == "post" else None,

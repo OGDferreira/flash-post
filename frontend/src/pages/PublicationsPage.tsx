@@ -12,9 +12,11 @@ import {
   LoaderCircle,
   MessageCircle,
   Plus,
+  Search,
   Trash2,
   Upload,
   X,
+  Zap,
 } from "lucide-react";
 
 import { apiRequest } from "@/services/api";
@@ -350,13 +352,19 @@ function ScheduleForm({ defaultDay, onClose, onSaved }: { defaultDay: string | n
   const [thumbId, setThumbId] = useState<string | null>(null);
   const [caption, setCaption] = useState("");
   const [when, setWhen] = useState(() => defaultWhen(defaultDay));
+  const [postNow, setPostNow] = useState(false);
   const [accountIds, setAccountIds] = useState<string[]>([]);
   const [folderIds, setFolderIds] = useState<string[]>([]);
   const [automationId, setAutomationId] = useState<string | null>(null);
+  const [accountSearch, setAccountSearch] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [sessionMediaIds, setSessionMediaIds] = useState<string[]>([]);
   const images = (media.data?.media ?? []).filter((m) => m.media_type === "image" && sessionMediaIds.includes(m.id));
   const fileRef = useRef<HTMLInputElement>(null);
+  const filteredAccounts = useMemo(
+    () => accounts.filter((a) => a.username.toLowerCase().includes(accountSearch.toLowerCase())),
+    [accounts, accountSearch]
+  );
 
   const selectedMedia = media.data?.media.find((m) => m.id === mediaId) ?? null;
   const isVideo = selectedMedia?.media_type === "video";
@@ -383,16 +391,17 @@ function ScheduleForm({ defaultDay, onClose, onSaved }: { defaultDay: string | n
     mutationFn: () => {
       if (!mediaId) throw new Error("Escolha uma mídia.");
       if (accountIds.length === 0 && folderIds.length === 0) throw new Error("Escolha pelo menos uma conta ou pasta.");
-      if (new Date(when).getTime() <= Date.now()) throw new Error("A data precisa ser no futuro.");
+      if (!postNow && new Date(when).getTime() <= Date.now()) throw new Error("A data precisa ser no futuro.");
       return apiRequest<Publication>("/api/publications", {
         method: "POST",
         body: {
           media_id: mediaId,
-          thumbnail_media_id: kind === "post" && isVideo ? thumbId : null,
+          thumbnail_media_id: isVideo ? thumbId : null,
           automation_id: kind === "post" ? automationId : null,
           kind,
           caption: kind === "post" ? caption : null,
-          scheduled_for: new Date(when).toISOString(),
+          scheduled_for: postNow ? new Date().toISOString() : new Date(when).toISOString(),
+          post_now: postNow,
           account_ids: accountIds,
           folder_ids: folderIds,
         },
@@ -403,7 +412,7 @@ function ScheduleForm({ defaultDay, onClose, onSaved }: { defaultDay: string | n
   });
 
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-4" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={onClose}>
       <section className="glass-panel max-h-[90vh] w-full max-w-2xl space-y-4 overflow-y-auto p-4 sm:p-5" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between">
           <h3 className="text-base font-semibold text-fg">Agendar nova publicação</h3>
@@ -450,10 +459,10 @@ function ScheduleForm({ defaultDay, onClose, onSaved }: { defaultDay: string | n
           {selectedMedia && <p className="mt-1 text-[11px] text-muted">Selecionada: {selectedMedia.filename}</p>}
         </div>
 
-        {/* Thumbnail — feed video only */}
-        {kind === "post" && isVideo && (
+        {/* Thumbnail — video only (post or story) */}
+        {isVideo && (
           <div>
-            <span className="text-xs font-medium text-muted">Miniatura / capa (opcional — uma imagem)</span>
+            <span className="text-xs font-medium text-muted">Miniatura / capa (opcional — envie uma imagem e selecione abaixo)</span>
             <div className="mt-1 grid grid-cols-5 gap-2 sm:grid-cols-8">
               <button type="button" onClick={() => setThumbId(null)}
                 className={`grid aspect-square place-items-center rounded-lg border text-[10px] ${thumbId === null ? "border-brand ring-2 ring-brand text-fg" : "border-line text-muted"}`}>
@@ -466,6 +475,7 @@ function ScheduleForm({ defaultDay, onClose, onSaved }: { defaultDay: string | n
                 </button>
               ))}
             </div>
+            {images.length === 0 && <p className="mt-1 text-[11px] text-muted">Envie uma imagem acima para usá-la como miniatura.</p>}
           </div>
         )}
 
@@ -494,24 +504,39 @@ function ScheduleForm({ defaultDay, onClose, onSaved }: { defaultDay: string | n
         )}
 
         {/* When */}
-        <label className="block text-xs font-medium text-muted">
-          Data e hora
-          <input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)}
-            className="mt-1 block h-10 w-full rounded-lg border border-line bg-surface-inset px-3 text-sm text-fg outline-none focus:border-brand sm:w-72" />
-        </label>
+        <div>
+          <div className="flex items-center gap-2">
+            <button type="button" onClick={() => setPostNow((v) => !v)}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm font-medium transition ${postNow ? "border-brand bg-brand text-white" : "border-line text-muted hover:border-brand hover:text-fg"}`}>
+              <Zap size={14} /> Postar agora
+            </button>
+            {!postNow && (
+              <label className="flex items-center gap-2 text-xs font-medium text-muted">
+                <span>ou agendar para</span>
+                <input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)}
+                  className="h-9 rounded-lg border border-line bg-surface-inset px-3 text-sm text-fg outline-none focus:border-brand" />
+              </label>
+            )}
+          </div>
+        </div>
 
         {/* Targets */}
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
             <span className="text-xs font-medium text-muted">Contas</span>
-            <div className="mt-1 max-h-40 space-y-1 overflow-y-auto rounded-lg border border-line p-2">
-              {accounts.map((a) => (
+            <div className="relative mt-1 mb-1">
+              <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted" />
+              <input type="text" placeholder="Pesquisar conta..." value={accountSearch} onChange={(e) => setAccountSearch(e.target.value)}
+                className="h-8 w-full rounded-lg border border-line bg-surface-inset pl-7 pr-3 text-xs text-fg outline-none focus:border-brand" />
+            </div>
+            <div className="max-h-36 space-y-1 overflow-y-auto rounded-lg border border-line p-2">
+              {filteredAccounts.map((a) => (
                 <label key={a.id} className="flex items-center gap-2 rounded-md px-2 py-1 text-sm text-fg hover:bg-surface-inset">
                   <input type="checkbox" checked={accountIds.includes(a.id)} onChange={() => setAccountIds((prev) => toggle(prev, a.id))} />
                   @{a.username}
                 </label>
               ))}
-              {accounts.length === 0 && <p className="px-2 text-xs text-muted">Nenhuma conta conectada.</p>}
+              {filteredAccounts.length === 0 && <p className="px-2 text-xs text-muted">{accounts.length === 0 ? "Nenhuma conta conectada." : "Nenhuma conta encontrada."}</p>}
             </div>
           </div>
           <div>
