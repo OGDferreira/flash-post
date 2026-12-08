@@ -5,11 +5,13 @@ publishing engine the loops use, and records the result. One account failing
 never blocks the others; a target retries a few times before it is marked failed.
 When every target of a post reaches a terminal state the post is marked done.
 """
+import asyncio
 import logging
 from datetime import datetime, timezone
 
 from sqlalchemy import or_, select
 
+from app.core.config import get_settings
 from app.core.crypto import decrypt_value
 from app.core.database import get_session_factory
 from app.instagram.publishing import InstagramPublishingError, publish_media
@@ -35,8 +37,14 @@ from app.models.instagram_scheduled_post import (
 logger = logging.getLogger(__name__)
 
 MAX_ATTEMPTS = 3
-# How many due targets one tick drains before yielding.
-MAX_PER_TICK = 20
+_WORKERS_FALLBACK = 20
+
+
+def _scheduled_post_workers() -> int:
+    try:
+        return max(1, int(get_settings().scheduled_post_workers))
+    except (TypeError, ValueError):
+        return _WORKERS_FALLBACK
 
 
 async def _arm_automation(db, template_id, account_id, published_media_id: str) -> None:
@@ -203,11 +211,22 @@ async def process_one_due_scheduled_target(now: datetime | None = None) -> bool:
     return True
 
 
-async def run_due_scheduled_posts(now: datetime | None = None) -> int:
-    """Drain up to MAX_PER_TICK due targets. Returns how many were handled."""
+async def _drain_scheduled_queue(now: datetime) -> int:
+    """One concurrent worker: drain one target at a time until the queue is empty."""
     handled = 0
-    for _ in range(MAX_PER_TICK):
-        if not await process_one_due_scheduled_target(now):
-            break
+    while await process_one_due_scheduled_target(now):
         handled += 1
     return handled
+
+
+async def run_due_scheduled_posts(now: datetime | None = None) -> int:
+    """Drain all due targets using multiple concurrent workers.
+
+    Video stories each take ~40 s for Meta to transcode; running workers in
+    parallel (same pattern as the loop publisher) keeps throughput high enough
+    that a large batch finishes close to its scheduled time.
+    """
+    current = now or datetime.now(timezone.utc)
+    workers = _scheduled_post_workers()
+    results = await asyncio.gather(*(_drain_scheduled_queue(current) for _ in range(workers)))
+    return sum(results)
