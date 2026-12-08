@@ -54,6 +54,8 @@ export type Plan = {
   approved_text?: string | null;
   approved_media_ids?: string[];
   approved_spoiler?: boolean;
+  /** Messages sent to the lead right after a Pix is generated for this plan. */
+  after_pix?: Block[];
 };
 
 /** Per-funnel card/international settings (Stripe). ``enabled`` only takes effect when the

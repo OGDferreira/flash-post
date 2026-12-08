@@ -124,6 +124,8 @@ class Plan(_Model):
     # Order bump: "default" uses the flow's, "custom" uses order_bump, "off" skips it.
     bump_mode: Literal["default", "custom", "off"] = "default"
     order_bump: OrderBump | None = None
+    # Messages sent to the lead right after a Pix is generated for this plan (all media types).
+    after_pix: Annotated[list[Block], Field(max_length=10)] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _check(self) -> "Plan":
@@ -579,6 +581,9 @@ class FlowDefinition(_Model):
             found.update(down.media_ids)
             if down.custom_offer:
                 deliveries.append(down.custom_offer.delivery)
+        for plan in self.plans:
+            for block in plan.after_pix:
+                found.update(block.media_ids)
         for delivery in deliveries:
             if delivery:
                 found.update(delivery.media_ids)

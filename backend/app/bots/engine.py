@@ -955,6 +955,18 @@ async def schedule_after_purchase(db: AsyncSession, bot: TgBot, lead: TgLead, de
         )
 
 
+async def schedule_after_pix(db: AsyncSession, bot: TgBot, lead: TgLead, plan: Plan, order: TgOrder) -> None:
+    """Queue the plan's post-Pix message sequence. Each new Pix for this order gets its own
+    keyed jobs so a retry (new order id) fires the sequence again independently."""
+    run = utcnow()
+    for position, block in enumerate(plan.after_pix):
+        run += timedelta(seconds=block.delay_seconds, microseconds=position)
+        await schedule(
+            db, bot, "send_order_msg", run, f"pixmsg:{order.id}:{position}", lead,
+            {"block": block.model_dump(mode="json")},
+        )
+
+
 async def send_upsell(db: AsyncSession, tg: TelegramClient, bot: TgBot, lead: TgLead, flow: FlowDefinition, index: int, chain: str) -> None:
     if not 0 <= index < len(flow.upsells):
         return
@@ -1690,6 +1702,8 @@ async def create_order(
                     now + timedelta(minutes=flow.payment_recovery.delay_minutes),
                     f"payrec:{lead.id}", lead,
                 )
+        # Per-plan message sequence sent on every new Pix generated for this plan.
+        await schedule_after_pix(db, bot, lead, plan, order)
         await db.commit()
         timings["save"] = time.perf_counter() - mark
         mark = time.perf_counter()
