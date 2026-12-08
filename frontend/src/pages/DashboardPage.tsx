@@ -128,8 +128,9 @@ function MetricCard({
 type ConnectionsModalProps = {
   open: boolean;
   onClose: () => void;
-  connected: { username: string; at: string | null }[];
-  disconnected: { username: string; kind: string; reason: string | null; at: string | null }[];
+  period: string;
+  startDate?: string;
+  endDate?: string;
 };
 
 function fmt(at: string | null) {
@@ -144,48 +145,74 @@ const KIND_LABEL: Record<string, string> = {
   manual: "manual",
 };
 
-function ConnectionsModal({ open, onClose, connected, disconnected }: ConnectionsModalProps) {
+function ConnectionsModal({ open, onClose, period, startDate, endDate }: ConnectionsModalProps) {
+  const query = useQuery({
+    queryKey: ["analytics", "period-connections", period, startDate, endDate],
+    queryFn: () => {
+      const params = new URLSearchParams({ period });
+      if (period === "custom" && startDate && endDate) {
+        params.set("start_date", startDate);
+        params.set("end_date", endDate);
+      }
+      return apiRequest<{
+        connected: { username: string; at: string | null }[];
+        disconnected: { username: string; kind: string; reason: string | null; at: string | null }[];
+      }>(`/api/analytics/period-connections?${params}`);
+    },
+    enabled: open,
+    staleTime: 2 * 60_000,
+  });
+
+  const connected = query.data?.connected ?? [];
+  const disconnected = query.data?.disconnected ?? [];
+
   return (
     <Modal open={open} onClose={onClose} title="Contas do período" wide>
-      <div className="grid grid-cols-2 gap-4 min-h-0">
-        <div>
-          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-success">
-            Conectadas ({connected.length})
-          </p>
-          {connected.length === 0 ? (
-            <p className="text-sm text-muted">Nenhuma conta conectada.</p>
-          ) : (
-            <ul className="space-y-1.5">
-              {connected.map((acc) => (
-                <li key={acc.username} className="rounded-lg bg-surface-raised px-3 py-2">
-                  <p className="text-sm font-medium text-fg">@{acc.username}</p>
-                  {acc.at && <p className="text-[11px] text-muted">{fmt(acc.at)}</p>}
-                </li>
-              ))}
-            </ul>
-          )}
+      {query.isLoading ? (
+        <p className="text-sm text-muted">Carregando…</p>
+      ) : query.isError ? (
+        <p className="text-sm text-danger">Erro ao carregar. Tente novamente.</p>
+      ) : (
+        <div className="grid grid-cols-2 gap-4 min-h-0">
+          <div>
+            <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-success">
+              Conectadas ({connected.length})
+            </p>
+            {connected.length === 0 ? (
+              <p className="text-sm text-muted">Nenhuma conta conectada.</p>
+            ) : (
+              <ul className="space-y-1.5">
+                {connected.map((acc) => (
+                  <li key={acc.username} className="rounded-lg bg-surface-raised px-3 py-2">
+                    <p className="text-sm font-medium text-fg">@{acc.username}</p>
+                    {acc.at && <p className="text-[11px] text-muted">{fmt(acc.at)}</p>}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+          <div>
+            <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-danger">
+              Desconectadas ({disconnected.length})
+            </p>
+            {disconnected.length === 0 ? (
+              <p className="text-sm text-muted">Nenhuma queda no período.</p>
+            ) : (
+              <ul className="space-y-1.5">
+                {disconnected.map((acc) => (
+                  <li key={acc.username} className="rounded-lg bg-surface-raised px-3 py-2">
+                    <p className="text-sm font-medium text-fg">@{acc.username}</p>
+                    <p className="text-[11px] text-muted">
+                      {KIND_LABEL[acc.kind] ?? acc.kind}
+                      {acc.at ? ` · ${fmt(acc.at)}` : ""}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         </div>
-        <div>
-          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-danger">
-            Desconectadas ({disconnected.length})
-          </p>
-          {disconnected.length === 0 ? (
-            <p className="text-sm text-muted">Nenhuma queda no período.</p>
-          ) : (
-            <ul className="space-y-1.5">
-              {disconnected.map((acc) => (
-                <li key={acc.username} className="rounded-lg bg-surface-raised px-3 py-2">
-                  <p className="text-sm font-medium text-fg">@{acc.username}</p>
-                  <p className="text-[11px] text-muted">
-                    {KIND_LABEL[acc.kind] ?? acc.kind}
-                    {acc.at ? ` · ${fmt(acc.at)}` : ""}
-                  </p>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      </div>
+      )}
     </Modal>
   );
 }
@@ -441,8 +468,9 @@ export function DashboardPage({ partner = false, belowTop, showAccounts = true, 
           <ConnectionsModal
             open={showConnectionsModal}
             onClose={() => setShowConnectionsModal(false)}
-            connected={metrics?.connected_period_accounts ?? []}
-            disconnected={metrics?.disconnected_period_accounts ?? []}
+            period={period}
+            startDate={startDate}
+            endDate={endDate}
           />
           {metricsCards.map((metric) => (
             <MetricCard key={metric.title} {...metric} />

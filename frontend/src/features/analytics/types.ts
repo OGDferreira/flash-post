@@ -64,7 +64,6 @@ export type InstagramAnalyticsSummary = {
   disconnected_today: number;
   connected_period: number;
   disconnected_period: number;
-  connected_period_accounts: { username: string; at: string | null }[];
   disconnected_period_accounts: {
     username: string;
     kind: "expired" | "restricted" | "suspended" | "manual";
