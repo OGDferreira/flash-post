@@ -5,7 +5,9 @@ import {
   ChevronLeft,
   ChevronRight,
   Clapperboard,
+  ExternalLink,
   Film,
+  FolderOpen,
   Image as ImageIcon,
   LoaderCircle,
   MessageCircle,
@@ -71,6 +73,16 @@ function monthGrid(month: Date): Date[] {
 export function PublicationsPage() {
   const cache = useQueryClient();
   const list = useQuery({ queryKey: ["publications"], queryFn: () => apiRequest<PublicationsList>("/api/publications") });
+  const accountsQuery = useQuery({ queryKey: ["instagram", "accounts"], queryFn: () => apiRequest<AccountsList>("/api/instagram/accounts") });
+  const foldersQuery = useQuery({ queryKey: ["instagram", "folders"], queryFn: () => apiRequest<FoldersList>("/api/instagram/folders?include_accounts=false") });
+
+  const allAccounts = accountsQuery.data?.accounts ?? [];
+  const allFolders = foldersQuery.data?.folders ?? [];
+  const accountFolderMap = useMemo(() => {
+    const m = new Map<string, string | null>();
+    allAccounts.forEach((a) => m.set(a.id, a.profile_folder_id));
+    return m;
+  }, [allAccounts]);
 
   const [month, setMonth] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1));
   const [selectedDay, setSelectedDay] = useState<string | null>(() => dayKey(new Date()));
@@ -202,22 +214,58 @@ export function PublicationsPage() {
 
               {list.isLoading && <p className="mt-3 text-sm text-muted">Carregando...</p>}
 
-              {/* Accounts of the day */}
+              {/* Accounts of the day — grouped by folder */}
               {!selectedAccount && (
-                <div className="mt-3 space-y-1.5">
+                <div className="mt-3 space-y-3">
                   {dayAccounts.length === 0 && !list.isLoading && (
                     <p className="text-sm text-muted">Nenhuma publicação agendada neste dia.</p>
                   )}
-                  {dayAccounts.map((a) => (
-                    <button key={a.account_id} type="button" onClick={() => setSelectedAccount(a.account_id)}
-                      className="flex w-full items-center justify-between gap-2 rounded-lg border border-line bg-surface-inset px-3 py-2 text-left text-sm hover:border-brand">
-                      <span className="font-medium text-fg">@{a.username}</span>
-                      <span className="flex items-center gap-2 text-xs text-muted">
-                        {a.rows.length} agendamento{a.rows.length > 1 ? "s" : ""}
-                        <ChevronRight size={14} />
-                      </span>
-                    </button>
-                  ))}
+                  {(() => {
+                    const folderGroups = new Map<string | null, typeof dayAccounts>();
+                    dayAccounts.forEach((a) => {
+                      const fid = accountFolderMap.get(a.account_id) ?? null;
+                      (folderGroups.get(fid) ?? folderGroups.set(fid, []).get(fid)!).push(a);
+                    });
+                    const sortedKeys = [...folderGroups.keys()].sort((a, b) => {
+                      if (a === null) return 1;
+                      if (b === null) return -1;
+                      const fa = allFolders.find((f) => f.id === a);
+                      const fb = allFolders.find((f) => f.id === b);
+                      return (fa?.name ?? "").localeCompare(fb?.name ?? "");
+                    });
+                    return sortedKeys.map((fid) => {
+                      const folder = fid ? allFolders.find((f) => f.id === fid) : null;
+                      const group = folderGroups.get(fid)!;
+                      return (
+                        <div key={fid ?? "__none"}>
+                          {folder && (
+                            <p className="mb-1 flex items-center gap-1 text-[11px] font-medium uppercase tracking-wide text-muted">
+                              <FolderOpen size={12} /> {folder.name}
+                            </p>
+                          )}
+                          <div className="space-y-1.5">
+                            {group.map((a) => {
+                              const published = a.rows.filter((r) => r.target.status === "published").length;
+                              const failed = a.rows.filter((r) => r.target.status === "failed").length;
+                              const queued = a.rows.filter((r) => r.target.status === "queued" || r.target.status === "publishing").length;
+                              return (
+                                <button key={a.account_id} type="button" onClick={() => setSelectedAccount(a.account_id)}
+                                  className="flex w-full items-center justify-between gap-2 rounded-lg border border-line bg-surface-inset px-3 py-2 text-left text-sm hover:border-brand">
+                                  <span className="font-medium text-fg">@{a.username}</span>
+                                  <span className="flex items-center gap-2 text-xs">
+                                    {published > 0 && <span className="flex items-center gap-0.5 text-success"><span className="h-1.5 w-1.5 rounded-full bg-success" />{published}</span>}
+                                    {failed > 0 && <span className="flex items-center gap-0.5 text-danger"><span className="h-1.5 w-1.5 rounded-full bg-danger" />{failed}</span>}
+                                    {queued > 0 && <span className="flex items-center gap-0.5 text-muted"><span className="h-1.5 w-1.5 rounded-full bg-muted" />{queued}</span>}
+                                    <ChevronRight size={14} className="text-muted" />
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      );
+                    });
+                  })()}
                 </div>
               )}
 
@@ -244,6 +292,12 @@ export function PublicationsPage() {
                         <div className="mt-1 flex items-center gap-3 text-[11px] text-muted">
                           {pub.automation_id && (
                             <span className="inline-flex items-center gap-1 text-accent"><MessageCircle size={12} /> automação ligada</span>
+                          )}
+                          {target.status === "published" && (
+                            <a href={`https://www.instagram.com/${target.username}/`} target="_blank" rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 text-brand hover:underline">
+                              <ExternalLink size={12} /> ver no Instagram
+                            </a>
                           )}
                           {(target.status === "queued") && (pub.status === "scheduled" || pub.status === "publishing") && (
                             <button type="button" onClick={() => { if (confirm("Cancelar esta publicação agendada?")) cancel.mutate(pub.id); }}
@@ -289,7 +343,6 @@ function ScheduleForm({ defaultDay, onClose, onSaved }: { defaultDay: string | n
 
   const accounts = accountsQuery.data?.accounts ?? [];
   const folders = foldersQuery.data?.folders ?? [];
-  const images = (media.data?.media ?? []).filter((m) => m.media_type === "image" && sessionMediaIds.includes(m.id));
   const automations = (automationsQuery.data?.automations ?? []).filter((a) => a.trigger_type === "comment");
 
   const [kind, setKind] = useState<"post" | "story">("post");
@@ -302,6 +355,7 @@ function ScheduleForm({ defaultDay, onClose, onSaved }: { defaultDay: string | n
   const [automationId, setAutomationId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [sessionMediaIds, setSessionMediaIds] = useState<string[]>([]);
+  const images = (media.data?.media ?? []).filter((m) => m.media_type === "image" && sessionMediaIds.includes(m.id));
   const fileRef = useRef<HTMLInputElement>(null);
 
   const selectedMedia = media.data?.media.find((m) => m.id === mediaId) ?? null;
