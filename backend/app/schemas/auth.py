@@ -16,8 +16,6 @@ def _normalize_cpf_field(value: str) -> str:
 
 
 class RegisterRequest(BaseModel):
-    full_name: Annotated[str, Field(min_length=1, max_length=160)]
-    cpf: Annotated[str, Field(min_length=1, max_length=20)]
     email: EmailStr
     nickname: str
     password: Annotated[str, Field(min_length=8, max_length=256)]
@@ -25,19 +23,24 @@ class RegisterRequest(BaseModel):
     invite_code: Annotated[str | None, Field(max_length=40)] = None
     # Signed commission offer from the invite link; agreeing is part of signing up.
     invite_terms: Annotated[str | None, Field(max_length=300)] = None
+    # Kept optional for backward-compat; no longer collected at sign-up.
+    full_name: Annotated[str | None, Field(max_length=160)] = None
+    cpf: Annotated[str | None, Field(max_length=20)] = None
 
     @field_validator("cpf")
     @classmethod
-    def validate_cpf_field(cls, value: str) -> str:
+    def validate_cpf_field(cls, value: str | None) -> str | None:
+        if value is None or value.strip() == "":
+            return None
         return _normalize_cpf_field(value)
 
     @field_validator("full_name")
     @classmethod
-    def strip_full_name(cls, value: str) -> str:
+    def strip_full_name(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
         normalized = value.strip()
-        if not normalized:
-            raise ValueError("Name cannot be blank.")
-        return normalized
+        return normalized or None
 
     @field_validator("email", mode="before")
     @classmethod

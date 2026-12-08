@@ -12,12 +12,8 @@ import { useAuth } from "@/features/auth/AuthProvider";
 import { AuthShell } from "@/features/auth/AuthShell";
 import { ApiError, apiRequest, type User } from "@/services/api";
 import { isValidPublicNickname, normalizePublicNickname } from "@/features/auth/nickname";
-import { isValidCpf, maskCpf } from "@/features/auth/cpf";
-
 const registerSchema = z
   .object({
-    full_name: z.string().trim().min(1, "Informe seu nome completo.").max(160),
-    cpf: z.string().refine(isValidCpf, "Informe um CPF válido."),
     email: z.string().trim().email("Informe um e-mail válido."),
     nickname: z
       .string()
@@ -46,8 +42,6 @@ export function RegisterPage() {
     resolver: zodResolver(registerSchema),
     mode: "onChange",
     defaultValues: {
-      full_name: "",
-      cpf: "",
       email: "",
       nickname: "",
       password: "",
@@ -147,32 +141,6 @@ export function RegisterPage() {
             onSubmit={form.handleSubmit((values) => mutation.mutate(values))}
             noValidate
           >
-            <Field
-              id="register-name"
-              label="Nome completo"
-              error={form.formState.errors.full_name?.message}
-              inputProps={{
-                autoComplete: "name",
-                ...form.register("full_name"),
-              }}
-            />
-            <Field
-              id="register-cpf"
-              label="CPF"
-              error={form.formState.errors.cpf?.message}
-              inputProps={{
-                inputMode: "numeric",
-                autoComplete: "off",
-                maxLength: 14,
-                placeholder: "000.000.000-00",
-                ...form.register("cpf"),
-                onChange: (event) =>
-                  form.setValue("cpf", maskCpf(event.target.value), {
-                    shouldValidate: true,
-                    shouldDirty: true,
-                  }),
-              }}
-            />
             <Field
               id="register-email"
               label="E-mail"
