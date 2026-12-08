@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Mic, Send, Trash2, Type } from "lucide-react";
+import { Image, Mic, Send, Trash2, Type, Video } from "lucide-react";
 
 import { Button } from "@/components/ui/Button";
 import { apiRequest } from "@/services/api";
@@ -104,6 +104,79 @@ function AfterPurchase({ messages, onChange }: { messages: Block[]; onChange: (n
             <Type size={14} /> Texto
           </Button>
           <Button onClick={() => onChange([...messages, newAfterAudio()])} size="sm" variant="secondary">
+            <Mic size={14} /> Áudio
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const newAfterPixText = (): Block => ({ type: "text", text: "", media_ids: [], spoiler: false, delay_seconds: 0 });
+const newAfterPixMedia = (type: Block["type"]): Block => ({ type, text: null, media_ids: [], spoiler: false, delay_seconds: 0 });
+
+/** Messages (all media types) sent to the lead right after a Pix is generated for a plan. */
+export function AfterPix({ messages, onChange }: { messages: Block[]; onChange: (next: Block[]) => void }) {
+  const setMsg = (index: number, patch: Partial<Block>) => onChange(messages.map((item, i) => (i === index ? { ...item, ...patch } : item)));
+  const blockLabel = (b: Block) => {
+    if (b.type === "text") return "Texto";
+    if (b.type === "voice") return "Áudio";
+    if (b.type === "photo") return "Imagem";
+    if (b.type === "video") return "Vídeo";
+    if (b.type === "album") return "Álbum";
+    if (b.type === "video_note") return "Vídeo redondo";
+    return b.type;
+  };
+  const blockIcon = (b: Block) =>
+    b.type === "voice" ? <Mic size={14} /> : b.type === "photo" ? <Image size={14} /> : b.type === "video" || b.type === "video_note" ? <Video size={14} /> : <Type size={14} />;
+  return (
+    <div className="space-y-2 border-t border-line-soft pt-4">
+      <p className="flex items-center gap-2 text-sm font-medium text-fg">
+        <Send size={15} className="text-warning" /> Mensagens ao gerar Pix <span className="text-xs text-muted">({messages.length}/10)</span>
+      </p>
+      <p className="text-xs leading-5 text-muted">
+        Enviadas ao lead assim que o Pix deste plano é gerado. Suporta texto, imagem, vídeo, áudio e álbum, cada um com delay opcional.
+      </p>
+      {messages.map((message, index) => (
+        <div className="grid gap-3 rounded-xl border border-line-soft p-3" key={index}>
+          <div className="flex items-center justify-between gap-2">
+            <span className="flex items-center gap-1.5 text-sm font-medium text-fg-2">
+              {blockIcon(message)}
+              {blockLabel(message)} {index + 1}
+            </span>
+            <button aria-label="Remover mensagem" className="btn-ghost !min-h-9 !px-2 text-danger" onClick={() => onChange(messages.filter((_, i) => i !== index))} type="button">
+              <Trash2 size={15} />
+            </button>
+          </div>
+          {message.type === "text" ? (
+            <RichTextEditor label="Mensagem" required rows={3} value={message.text ?? ""} variables={BASE_VARIABLES} onChange={(text) => setMsg(index, { text })} />
+          ) : message.type === "album" ? (
+            <MediaGrid kinds={["photo", "video"]} max={10} title="Mídias do álbum (2–10)" value={message.media_ids} onChange={(media_ids) => setMsg(index, { media_ids })} />
+          ) : message.type === "voice" ? (
+            <MediaGrid kinds={["audio"]} max={1} title="Áudio" value={message.media_ids} onChange={(media_ids) => setMsg(index, { media_ids })} />
+          ) : (
+            <>
+              <MediaGrid kinds={message.type === "photo" ? ["photo"] : ["video"]} max={1} title={message.type === "photo" ? "Imagem" : "Vídeo"} value={message.media_ids} onChange={(media_ids) => setMsg(index, { media_ids })} />
+              <RichTextEditor label="Legenda (opcional)" rows={2} value={message.text ?? ""} variables={BASE_VARIABLES} onChange={(text) => setMsg(index, { text: text || null })} />
+            </>
+          )}
+          <Field label={index === 0 ? "Enviar após gerar o Pix" : "Enviar depois da mensagem anterior"}>
+            <SecondsDelay value={message.delay_seconds} onChange={(delay_seconds) => setMsg(index, { delay_seconds })} />
+          </Field>
+        </div>
+      ))}
+      {messages.length < 10 && (
+        <div className="flex flex-wrap gap-2">
+          <Button onClick={() => onChange([...messages, newAfterPixText()])} size="sm" variant="secondary">
+            <Type size={14} /> Texto
+          </Button>
+          <Button onClick={() => onChange([...messages, newAfterPixMedia("photo")])} size="sm" variant="secondary">
+            <Image size={14} /> Imagem
+          </Button>
+          <Button onClick={() => onChange([...messages, newAfterPixMedia("video")])} size="sm" variant="secondary">
+            <Video size={14} /> Vídeo
+          </Button>
+          <Button onClick={() => onChange([...messages, newAfterPixMedia("voice")])} size="sm" variant="secondary">
             <Mic size={14} /> Áudio
           </Button>
         </div>

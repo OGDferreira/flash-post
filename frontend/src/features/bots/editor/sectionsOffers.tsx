@@ -3,7 +3,7 @@ import { Copy, CreditCard, Eye, Gift, MessageSquare, Plus, QrCode, RefreshCw, Sh
 
 import { Button } from "@/components/ui/Button";
 import { brl, emptyBump, emptyDelivery, emptyFollowUp, emptyGroupPreview, emptyMimo, emptyPaymentRecovery, emptyPreviews, emptySmartReplies, type CustomOffer, type Delivery, type DownsellStep, type FlowDefinition, type FollowUpStep, type PaymentRecovery, type Plan, type SmartReplyRule, type SmartThen, type UpsellStep } from "../types";
-import { BumpEditor, DeliveryEditor, useBotGroups } from "./DeliveryEditor";
+import { AfterPix, BumpEditor, DeliveryEditor, useBotGroups } from "./DeliveryEditor";
 import { MediaGrid } from "./MediaGrid";
 import { FontMenu, toFancy } from "./fancyFonts";
 import { BASE_VARIABLES, RichTextEditor } from "./RichTextEditor";
@@ -152,6 +152,7 @@ function PlanEditor({ plan, onChange, hasDefaultBump }: { plan: Plan; onChange: 
       <div className="border-t border-line-soft pt-4">
         <ApprovedMessageField value={plan.approved_text} mediaIds={plan.approved_media_ids} spoiler={plan.approved_spoiler} onChange={(approved_text) => set({ approved_text })} onMediaChange={(approved_media_ids) => set({ approved_media_ids })} onSpoilerChange={(approved_spoiler) => set({ approved_spoiler })} />
       </div>
+      <AfterPix messages={plan.after_pix ?? []} onChange={(after_pix) => set({ after_pix })} />
     </>
   );
 }
