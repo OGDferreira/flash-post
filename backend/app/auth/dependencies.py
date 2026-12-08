@@ -155,3 +155,12 @@ async def require_loop_manager(access: WorkspaceMemberAccess) -> WorkspaceAccess
 
 
 LoopManagerAccess = Annotated[WorkspaceAccess, Depends(require_loop_manager)]
+
+
+async def require_owner_or_collaborator(access: WorkspaceMemberAccess) -> WorkspaceAccess:
+    if access.membership.role not in {WorkspaceRole.OWNER.value, WorkspaceRole.COLLABORATOR.value}:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Owner or collaborator role required.")
+    return access
+
+
+OwnerOrCollaboratorAccess = Annotated[WorkspaceAccess, Depends(require_owner_or_collaborator)]

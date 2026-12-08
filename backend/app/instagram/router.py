@@ -20,6 +20,7 @@ from app.instagram.folder_automation import automate_account
 from app.auth.dependencies import (
     DbSession,
     OwnerAccess,
+    OwnerOrCollaboratorAccess,
     WorkspaceMemberAccess,
     require_csrf,
 )
@@ -482,7 +483,7 @@ async def list_meta_apps(
     # still block it per user; only the Super Admin sees the raw platform app id.
     platform_blocked = user is not None and user.platform_app_blocked and not is_super_admin
     return InstagramMetaAppsResponse(
-        can_manage=access.membership.role == WorkspaceRole.OWNER.value,
+        can_manage=access.membership.role in {WorkspaceRole.OWNER.value, WorkspaceRole.COLLABORATOR.value},
         callback_url=_redirect_uri(),
         selected_app_id=selected,
         apps=[
@@ -504,7 +505,7 @@ async def list_meta_apps(
 )
 async def create_meta_app(
     payload: InstagramMetaAppCreateRequest,
-    access: OwnerAccess,
+    access: OwnerOrCollaboratorAccess,
     db: DbSession,
 ) -> InstagramMetaAppActionResponse:
     await _ensure_own_apps_allowed(access, db)
@@ -570,7 +571,7 @@ async def create_meta_app(
 )
 async def select_meta_app(
     app_id: uuid.UUID,
-    access: OwnerAccess,
+    access: OwnerOrCollaboratorAccess,
     db: DbSession,
 ) -> InstagramMetaAppActionResponse:
     await _ensure_own_apps_allowed(access, db)
@@ -598,7 +599,7 @@ async def select_meta_app(
 async def update_meta_app(
     app_id: uuid.UUID,
     payload: InstagramMetaAppUpdateRequest,
-    access: OwnerAccess,
+    access: OwnerOrCollaboratorAccess,
     db: DbSession,
 ) -> InstagramMetaAppResponse:
     app = await _workspace_meta_app(access.workspace.id, app_id, db)
@@ -637,7 +638,7 @@ async def update_meta_app(
 )
 async def delete_meta_app(
     app_id: uuid.UUID,
-    access: OwnerAccess,
+    access: OwnerOrCollaboratorAccess,
     db: DbSession,
 ) -> InstagramMetaAppsResponse:
     app = await _workspace_meta_app(access.workspace.id, app_id, db)
