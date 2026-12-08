@@ -173,7 +173,7 @@ async def list_accounts(
         ).all():
             connector_names[user_id] = nickname or full_name
     return InstagramAccountsResponse(
-        can_manage=access.membership.role == WorkspaceRole.OWNER.value,
+        can_manage=access.membership.role in {WorkspaceRole.OWNER.value, WorkspaceRole.COLLABORATOR.value},
         can_connect=access.membership.role
         in {WorkspaceRole.OWNER.value, WorkspaceRole.COLLABORATOR.value},
         accounts=[
