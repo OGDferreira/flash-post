@@ -116,13 +116,14 @@ async def list_posts(access: OwnerAccess, db: DbSession) -> dict:
             InstagramScheduledPostTarget.status,
             InstagramScheduledPostTarget.published_media_id,
             InstagramAccount.username,
+            InstagramAccount.profile_folder_id,
         )
         .join(InstagramAccount, InstagramAccount.id == InstagramScheduledPostTarget.account_id)
         .where(InstagramScheduledPostTarget.workspace_id == access.workspace.id)
     )
     by_post: dict[uuid.UUID, dict[str, int]] = {}
     items_by_post: dict[uuid.UUID, list[dict]] = {}
-    for post_id, account_id, st, published_media_id, username in target_rows:
+    for post_id, account_id, st, published_media_id, username, folder_id in target_rows:
         by_post.setdefault(post_id, {})[st] = by_post.setdefault(post_id, {}).get(st, 0) + 1
         items_by_post.setdefault(post_id, []).append(
             {
@@ -130,6 +131,7 @@ async def list_posts(access: OwnerAccess, db: DbSession) -> dict:
                 "username": username,
                 "status": st,
                 "published_media_id": published_media_id,
+                "profile_folder_id": str(folder_id) if folder_id else None,
             }
         )
     return {

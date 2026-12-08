@@ -5,6 +5,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Clapperboard,
+  ExternalLink,
   Film,
   Image as ImageIcon,
   LoaderCircle,
@@ -26,7 +27,7 @@ type FoldersList = { folders: Folder[] };
 type AutomationLite = { id: string; name: string; trigger_type: "comment" | "dm" };
 type AutomationsList = { automations: AutomationLite[] };
 
-type TargetItem = { account_id: string; username: string; status: string; published_media_id: string | null };
+type TargetItem = { account_id: string; username: string; status: string; published_media_id: string | null; profile_folder_id: string | null };
 type Publication = {
   id: string;
   media_id: string | null;
@@ -71,11 +72,14 @@ function monthGrid(month: Date): Date[] {
 export function PublicationsPage() {
   const cache = useQueryClient();
   const list = useQuery({ queryKey: ["publications"], queryFn: () => apiRequest<PublicationsList>("/api/publications") });
+  const foldersQuery = useQuery({ queryKey: ["instagram", "folders"], queryFn: () => apiRequest<FoldersList>("/api/instagram/folders?include_accounts=false") });
 
   const [month, setMonth] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1));
   const [selectedDay, setSelectedDay] = useState<string | null>(() => dayKey(new Date()));
   const [selectedAccount, setSelectedAccount] = useState<string | null>(null);
   const [formOpen, setFormOpen] = useState(false);
+
+  const folders = foldersQuery.data?.folders ?? [];
 
   const cancel = useMutation({
     mutationFn: (id: string) => apiRequest(`/api/publications/${id}`, { method: "DELETE" }),
@@ -98,10 +102,10 @@ export function PublicationsPage() {
   const dayAccounts = useMemo(() => {
     if (!selectedDay) return [];
     const dayPubs = byDay.get(selectedDay) ?? [];
-    const map = new Map<string, { username: string; rows: { pub: Publication; target: TargetItem }[] }>();
+    const map = new Map<string, { username: string; folder_id: string | null; rows: { pub: Publication; target: TargetItem }[] }>();
     for (const pub of dayPubs) {
       for (const t of pub.targets.items) {
-        const entry = map.get(t.account_id) ?? { username: t.username, rows: [] };
+        const entry = map.get(t.account_id) ?? { username: t.username, folder_id: t.profile_folder_id, rows: [] };
         entry.rows.push({ pub, target: t });
         map.set(t.account_id, entry);
       }
@@ -109,6 +113,36 @@ export function PublicationsPage() {
     return [...map.entries()].map(([account_id, v]) => ({ account_id, ...v }))
       .sort((a, b) => a.username.localeCompare(b.username));
   }, [byDay, selectedDay]);
+
+  // Group dayAccounts by folder for display
+  const dayAccountsByFolder = useMemo(() => {
+    const folderMap = new Map<string | null, typeof dayAccounts>();
+    for (const acc of dayAccounts) {
+      const fid = acc.folder_id ?? null;
+      if (!folderMap.has(fid)) folderMap.set(fid, []);
+      folderMap.get(fid)!.push(acc);
+    }
+    // Sort: named folders first (alphabetically), then null (sem pasta)
+    const result: { folder_id: string | null; folder_name: string | null; accounts: typeof dayAccounts }[] = [];
+    // Named folders first, in folder order
+    for (const f of folders) {
+      const accs = folderMap.get(f.id);
+      if (accs) result.push({ folder_id: f.id, folder_name: f.name, accounts: accs });
+    }
+    // sem pasta
+    const noFolder = folderMap.get(null);
+    if (noFolder?.length) result.push({ folder_id: null, folder_name: null, accounts: noFolder });
+    return result;
+  }, [dayAccounts, folders]);
+
+  // Best status to show for an account row (worst-case wins: failed > publishing > queued > published > canceled)
+  function accountRowStatus(rows: { target: TargetItem }[]) {
+    const statuses = rows.map((r) => r.target.status);
+    for (const s of ["failed", "publishing", "queued", "published", "canceled"]) {
+      if (statuses.includes(s)) return s;
+    }
+    return statuses[0] ?? "queued";
+  }
 
   const grid = useMemo(() => monthGrid(month), [month]);
   const todayKey = dayKey(new Date());
@@ -202,21 +236,46 @@ export function PublicationsPage() {
 
               {list.isLoading && <p className="mt-3 text-sm text-muted">Carregando...</p>}
 
-              {/* Accounts of the day */}
+              {/* Accounts of the day grouped by folder */}
               {!selectedAccount && (
-                <div className="mt-3 space-y-1.5">
+                <div className="mt-3 space-y-3">
                   {dayAccounts.length === 0 && !list.isLoading && (
                     <p className="text-sm text-muted">Nenhuma publicação agendada neste dia.</p>
                   )}
-                  {dayAccounts.map((a) => (
-                    <button key={a.account_id} type="button" onClick={() => setSelectedAccount(a.account_id)}
-                      className="flex w-full items-center justify-between gap-2 rounded-lg border border-line bg-surface-inset px-3 py-2 text-left text-sm hover:border-brand">
-                      <span className="font-medium text-fg">@{a.username}</span>
-                      <span className="flex items-center gap-2 text-xs text-muted">
-                        {a.rows.length} agendamento{a.rows.length > 1 ? "s" : ""}
-                        <ChevronRight size={14} />
-                      </span>
-                    </button>
+                  {dayAccountsByFolder.map(({ folder_id, folder_name, accounts }) => (
+                    <div key={folder_id ?? "__none__"}>
+                      {(dayAccountsByFolder.length > 1 || folder_name) && (
+                        <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted">
+                          {folder_name ?? "Sem pasta"}
+                        </p>
+                      )}
+                      <div className="space-y-1.5">
+                        {accounts.map((a) => {
+                          const rowStatus = accountRowStatus(a.rows);
+                          const publishedTarget = a.rows.find((r) => r.target.published_media_id);
+                          return (
+                            <div key={a.account_id} className="flex w-full items-center gap-1">
+                              <button type="button" onClick={() => setSelectedAccount(a.account_id)}
+                                className="flex flex-1 items-center justify-between gap-2 rounded-lg border border-line bg-surface-inset px-3 py-2 text-left text-sm hover:border-brand">
+                                <span className="font-medium text-fg">@{a.username}</span>
+                                <span className="flex items-center gap-2 text-xs text-muted">
+                                  <span className={`h-2 w-2 shrink-0 rounded-full ${TARGET_DOT[rowStatus] ?? "bg-muted"}`} />
+                                  <span className="hidden sm:inline">{TARGET_LABEL[rowStatus] ?? rowStatus}</span>
+                                  <ChevronRight size={14} />
+                                </span>
+                              </button>
+                              {publishedTarget && (
+                                <a href={`https://instagram.com/${a.username}`} target="_blank" rel="noopener noreferrer"
+                                  title="Abrir no Instagram"
+                                  className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-line text-muted hover:border-brand hover:text-fg">
+                                  <ExternalLink size={14} />
+                                </a>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
                   ))}
                 </div>
               )}
@@ -287,11 +346,6 @@ function ScheduleForm({ defaultDay, onClose, onSaved }: { defaultDay: string | n
   const foldersQuery = useQuery({ queryKey: ["instagram", "folders"], queryFn: () => apiRequest<FoldersList>("/api/instagram/folders?include_accounts=false") });
   const automationsQuery = useQuery({ queryKey: ["instagram", "automations"], queryFn: () => apiRequest<AutomationsList>("/api/instagram/automations") });
 
-  const accounts = accountsQuery.data?.accounts ?? [];
-  const folders = foldersQuery.data?.folders ?? [];
-  const images = (media.data?.media ?? []).filter((m) => m.media_type === "image" && sessionMediaIds.includes(m.id));
-  const automations = (automationsQuery.data?.automations ?? []).filter((a) => a.trigger_type === "comment");
-
   const [kind, setKind] = useState<"post" | "story">("post");
   const [mediaId, setMediaId] = useState<string | null>(null);
   const [thumbId, setThumbId] = useState<string | null>(null);
@@ -302,6 +356,11 @@ function ScheduleForm({ defaultDay, onClose, onSaved }: { defaultDay: string | n
   const [automationId, setAutomationId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [sessionMediaIds, setSessionMediaIds] = useState<string[]>([]);
+
+  const accounts = accountsQuery.data?.accounts ?? [];
+  const folders = foldersQuery.data?.folders ?? [];
+  const images = (media.data?.media ?? []).filter((m) => m.media_type === "image" && sessionMediaIds.includes(m.id));
+  const automations = (automationsQuery.data?.automations ?? []).filter((a) => a.trigger_type === "comment");
   const fileRef = useRef<HTMLInputElement>(null);
 
   const selectedMedia = media.data?.media.find((m) => m.id === mediaId) ?? null;
