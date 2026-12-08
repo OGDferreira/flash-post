@@ -41,6 +41,7 @@ from app.models import (
 )
 from app.schemas.analytics import (
     AccountConnectionRank,
+    ConnectedAccountItem,
     DailyAccountConnectionMetric,
     DisconnectedAccountToday,
     DailyPublicationMetric,
@@ -406,17 +407,19 @@ async def get_analytics_summary(
     period_filters = []
     if period_start is not None:
         period_filters.append(InstagramAccount.first_connected_at >= period_start)
-    connected_period = int(
-        await db.scalar(
-            select(func.count(InstagramAccount.id)).where(
+    connected_period_accounts_rows = (
+        await db.scalars(
+            select(InstagramAccount)
+            .where(
                 InstagramAccount.workspace_id == access.workspace.id,
                 InstagramAccount.first_connected_at.is_not(None),
                 InstagramAccount.first_connected_at < connection_period_end,
                 *period_filters,
             )
+            .order_by(InstagramAccount.first_connected_at.desc())
         )
-        or 0
-    )
+    ).all()
+    connected_period = len(connected_period_accounts_rows)
     drop_filters = []
     if period_start is not None:
         drop_filters.append(InstagramAccount.error_at >= period_start)
@@ -828,6 +831,10 @@ async def get_analytics_summary(
         disconnected_today=len(disconnected_today_accounts),
         disconnected_today_accounts=disconnected_today_accounts,
         connected_period=connected_period,
+        connected_period_accounts=[
+            ConnectedAccountItem(username=account.username, at=account.first_connected_at)
+            for account in connected_period_accounts_rows[:50]
+        ],
         disconnected_period=len(dropped_period),
         disconnected_period_accounts=[
             DisconnectedAccountToday(
