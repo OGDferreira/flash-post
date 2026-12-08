@@ -53,6 +53,11 @@ class AccountConnectionRank(BaseModel):
     avatar_url: str | None = None
 
 
+class ConnectedAccountItem(BaseModel):
+    username: str
+    at: datetime | None = None
+
+
 class DisconnectedAccountToday(BaseModel):
     username: str
     # expired | restricted | suspended | manual
@@ -105,4 +110,5 @@ class InstagramAnalyticsSummary(BaseModel):
     disconnected_today_accounts: list[DisconnectedAccountToday] = []
     connected_period: int = 0
     disconnected_period: int = 0
+    connected_period_accounts: list[ConnectedAccountItem] = []
     disconnected_period_accounts: list[DisconnectedAccountToday] = []
