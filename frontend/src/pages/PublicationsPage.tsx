@@ -55,6 +55,18 @@ const TARGET_DOT: Record<string, string> = {
 };
 const WEEKDAYS = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
 
+/** Convert an Instagram media_id (e.g. "123456789_654321") to its permalink. */
+function igPermalink(published_media_id: string | null): string | null {
+  if (!published_media_id) return null;
+  const ALPHA = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+  try {
+    let n = BigInt(published_media_id.split("_")[0]);
+    let code = "";
+    while (n > 0n) { code = ALPHA[Number(n % 64n)] + code; n /= 64n; }
+    return `https://www.instagram.com/p/${code}/`;
+  } catch { return null; }
+}
+
 function dayKey(d: Date): string {
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -296,9 +308,10 @@ export function PublicationsPage() {
                             <span className="inline-flex items-center gap-1 text-accent"><MessageCircle size={12} /> automação ligada</span>
                           )}
                           {target.status === "published" && (
-                            <a href={`https://www.instagram.com/${target.username}/`} target="_blank" rel="noopener noreferrer"
+                            <a href={igPermalink(target.published_media_id) ?? `https://www.instagram.com/${target.username}/`}
+                              target="_blank" rel="noopener noreferrer"
                               className="inline-flex items-center gap-1 text-brand hover:underline">
-                              <ExternalLink size={12} /> ver no Instagram
+                              <ExternalLink size={12} /> ver publicação
                             </a>
                           )}
                           {(target.status === "queued") && (pub.status === "scheduled" || pub.status === "publishing") && (
@@ -561,7 +574,8 @@ function ScheduleForm({ defaultDay, onClose, onSaved }: { defaultDay: string | n
             <button type="button" onClick={onClose} className="h-10 rounded-lg border border-line px-4 text-sm font-medium text-fg">Cancelar</button>
             <button type="button" disabled={create.isPending || !mediaId} onClick={() => create.mutate()}
               className="inline-flex h-10 items-center gap-2 rounded-lg bg-brand px-5 text-sm font-semibold text-white disabled:opacity-60">
-              {create.isPending ? <LoaderCircle size={15} className="animate-spin" /> : <CalendarClock size={16} />} Agendar
+              {create.isPending ? <LoaderCircle size={15} className="animate-spin" /> : postNow ? <Zap size={16} /> : <CalendarClock size={16} />}
+              {postNow ? "Postar agora" : "Agendar"}
             </button>
           </div>
         </div>
