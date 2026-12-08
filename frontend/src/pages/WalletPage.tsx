@@ -740,9 +740,9 @@ export function WalletPage() {
         ) : (
           <dl className="grid grid-cols-2 gap-2 lg:grid-cols-4">
             <div className="glass-panel min-w-0 px-4 py-3">
-              <dt className="flex items-center justify-between truncate text-[11px] text-muted">
-                {faturamentoTitle}
-                <button className="ml-1 rounded p-0.5 hover:bg-well" onClick={() => setSalesOpen(true)} title="Ver vendas do período" type="button">
+              <dt className="flex items-center justify-between text-[11px] text-muted">
+                <span className="truncate">{faturamentoTitle}</span>
+                <button className="ml-1 grid size-7 shrink-0 place-items-center rounded-md hover:bg-well touch-manipulation" onClick={() => setSalesOpen(true)} title="Ver vendas do período" type="button">
                   <Plus size={12} />
                 </button>
               </dt>

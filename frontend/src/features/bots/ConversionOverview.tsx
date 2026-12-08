@@ -234,7 +234,7 @@ export function ConversionOverview({ period, onPeriod }: { period: MetricsPeriod
             title="Vendas aprovadas"
             action={
               <button
-                className="grid size-6 place-items-center rounded-md text-muted hover:bg-surface-inset hover:text-fg"
+                className="grid size-8 place-items-center rounded-md text-muted hover:bg-surface-inset hover:text-fg touch-manipulation"
                 title="Ver por plano"
                 type="button"
                 onClick={() => setShowPlans(true)}
