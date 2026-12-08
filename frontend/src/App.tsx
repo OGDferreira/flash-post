@@ -114,8 +114,9 @@ export default function App() {
                   <Route path="/feature/support" element={<SupportPage />} />
                   <Route path="/feature/chat" element={<GlobalChatPage />} />
                   <Route path="/feature/contacts" element={<ContactsPage />} />
+                  <Route path="/feature/profile-folders" element={<ProfileFoldersPage />} />
+                  <Route path="/feature/meta-apps" element={<MetaAppsPage />} />
                   <Route element={<RequireWorkspaceOwner />}>
-                    <Route path="/feature/profile-folders" element={<ProfileFoldersPage />} />
                     <Route path="/feature/automations" element={<AutomationsPage />} />
                     <Route path="/feature/publications" element={<PublicationsPage />} />
                     <Route path="/feature/health" element={<BotHealthPage />} />
@@ -136,7 +137,6 @@ export default function App() {
                     <Route path="/feature/collaborators" element={<CollaboratorsPage />} />
                     <Route path="/feature/notifications" element={<NotificationsPage />} />
                     <Route path="/feature/ranking" element={<RankingPage />} />
-                    <Route path="/feature/meta-apps" element={<MetaAppsPage />} />
                     <Route path="/feature/settings" element={<Navigate replace to="/configuracoes" />} />
                     <Route path="/feature/integrations" element={<IntegrationsPage />} />
                     <Route path="/feature/links" element={<LinksPage />} />
@@ -247,11 +247,16 @@ function RequireCollaboratorAccess() {
   const collaboratorRoutes = [
     "/dashboard",
     "/feature/accounts",
+    "/feature/profile-folders",
     "/feature/loops",
+    "/feature/meta-apps",
     "/feature/emails",
     "/feature/extensions",
     "/feature/support",
     "/feature/chat",
+    "/feature/contacts",
+    "/configuracoes",
+    "/avisos",
     "/novidades",
   ];
   if (
