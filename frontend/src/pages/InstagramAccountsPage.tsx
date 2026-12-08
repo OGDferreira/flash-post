@@ -24,6 +24,7 @@ import {
 import {
   formatAccountConnectedAt,
   formatConnectedDuration,
+  formatOnlineHours,
 } from "@/features/instagram/accountDates";
 import { ApiError, apiRequest } from "@/services/api";
 import { useAuth } from "@/features/auth/AuthProvider";
@@ -608,9 +609,16 @@ export function InstagramAccountsPage() {
                       {active ? <Check size={13} /> : <Clock3 size={13} />}
                       {label}
                     </p>
-                    <p className="mt-1 text-xs text-muted">
-                      Conectada em {formatAccountConnectedAt(account.connected_at)}
-                      {account.connected_by_name ? ` · por ${account.connected_by_name}` : ""}
+                    <p className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-muted">
+                      <span>
+                        Conectada em {formatAccountConnectedAt(account.connected_at)}
+                        {account.connected_by_name ? ` · por ${account.connected_by_name}` : ""}
+                      </span>
+                      {active && formatOnlineHours(account.connected_at) && (
+                        <span className="rounded-full border border-success/30 bg-success/10 px-2 py-0.5 text-success">
+                          {formatOnlineHours(account.connected_at)}
+                        </span>
+                      )}
                     </p>
                     {active && (
                       <button
