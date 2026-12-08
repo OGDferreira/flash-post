@@ -936,6 +936,7 @@ async def get_period_connections(
                 kind=classify_inactive_account(a.status, a.status_reason),
                 reason=a.status_reason,
                 at=a.error_at,
+                connected_at=a.connected_at,
             )
             for a in dropped_rows
         ],

@@ -64,6 +64,7 @@ class DisconnectedAccountToday(BaseModel):
     kind: str
     reason: str | None = None
     at: datetime | None = None
+    connected_at: datetime | None = None
 
 
 class InstagramAnalyticsSummary(BaseModel):

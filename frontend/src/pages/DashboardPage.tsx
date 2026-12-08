@@ -138,6 +138,19 @@ function fmt(at: string | null) {
   return new Date(at).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 }
 
+function fmtDuration(connectedAt: string | null, disconnectedAt: string | null): string | null {
+  if (!connectedAt || !disconnectedAt) return null;
+  const ms = new Date(disconnectedAt).getTime() - new Date(connectedAt).getTime();
+  if (ms <= 0) return null;
+  const totalMinutes = Math.floor(ms / 60_000);
+  if (totalMinutes < 60) return `< 1 h conectada`;
+  const hours = Math.floor(totalMinutes / 60);
+  if (hours < 24) return `${hours} h conectada`;
+  const days = Math.floor(hours / 24);
+  const remH = hours % 24;
+  return remH > 0 ? `${days}d ${remH}h conectada` : `${days}d conectada`;
+}
+
 const KIND_LABEL: Record<string, string> = {
   expired: "expirada",
   restricted: "restrita",
@@ -156,7 +169,7 @@ function ConnectionsModal({ open, onClose, period, startDate, endDate }: Connect
       }
       return apiRequest<{
         connected: { username: string; at: string | null }[];
-        disconnected: { username: string; kind: string; reason: string | null; at: string | null }[];
+        disconnected: { username: string; kind: string; reason: string | null; at: string | null; connected_at: string | null }[];
       }>(`/api/analytics/period-connections?${params}`);
     },
     enabled: open,
@@ -205,6 +218,7 @@ function ConnectionsModal({ open, onClose, period, startDate, endDate }: Connect
                     <p className="text-[11px] text-muted">
                       {KIND_LABEL[acc.kind] ?? acc.kind}
                       {acc.at ? ` · ${fmt(acc.at)}` : ""}
+                      {fmtDuration(acc.connected_at, acc.at) ? ` · ${fmtDuration(acc.connected_at, acc.at)}` : ""}
                     </p>
                   </li>
                 ))}
