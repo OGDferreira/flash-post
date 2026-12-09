@@ -50,7 +50,6 @@ def _widget_bounds(
     if period == "this_month":
         start = today_date.replace(day=1)
         return day_bounds_utc(start, zone)[0], day_bounds_utc(today_date, zone)[1], start, today_date
-    # default: today
     s, e = day_bounds_utc(today_date, zone)
     return s, e, today_date, today_date
 
