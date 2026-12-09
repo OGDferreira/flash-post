@@ -117,6 +117,7 @@ export function FlowShareModal({ open, initial, onClose }: { open: boolean; init
     const validSplit = !Number.isNaN(parsePercent(seller)) && !Number.isNaN(parsePercent(owner)) && parsePercent(seller) > 0
       && Math.round((parsePercent(seller) + parsePercent(owner)) * 100) === 10000;
     const input = {
+      ...(initial?.id ? { share_id: initial.id } : {}),
       flow_id: flowId,
       partner_id: partnerId,
       gateway,
@@ -172,7 +173,7 @@ export function FlowShareModal({ open, initial, onClose }: { open: boolean; init
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="block space-y-1.5">
               <span className="text-sm font-medium text-fg">Funil</span>
-              <select className="field !min-h-10 text-sm" disabled={Boolean(initial)} onChange={(e) => setFlowId(e.target.value)} value={flowId}>
+              <select className="field !min-h-10 text-sm" onChange={(e) => setFlowId(e.target.value)} value={flowId}>
                 <option value="">Escolha um funil seu</option>
                 {ownFlows.map((item) => (
                   <option key={item.id} value={item.id}>{item.name}</option>

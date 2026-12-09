@@ -104,6 +104,7 @@ export type FlowShare = {
 };
 
 export type FlowShareInput = {
+  share_id?: string;
   flow_id: string;
   partner_id: string;
   gateway: GatewayId;

@@ -545,6 +545,8 @@ HUNDRED = Decimal("100")
 
 
 class FlowShareRequest(BaseModel):
+    # When editing an existing share, the caller passes its id so the funnel can be changed.
+    share_id: uuid.UUID | None = None
     flow_id: uuid.UUID
     partner_id: uuid.UUID
     gateway: Literal["smokepay", "snakepay", "atenaspay"]
@@ -694,7 +696,27 @@ async def save_flow_share(payload: FlowShareRequest, access: OwnerAccess, user: 
     )
     if link is None:
         raise HTTPException(status_code=422, detail="Escolha um dos seus sócios ativos.")
-    rule = await service.share_for_partner(db, flow.id, payload.partner_id)
+
+    # When share_id is provided we look up by id (allows changing flow_id); otherwise fall back to
+    # the legacy (flow_id, partner_id) lookup so that old clients still work.
+    old_flow_id: uuid.UUID | None = None
+    if payload.share_id is not None:
+        rule = await db.scalar(
+            select(TgFlowShare).where(
+                TgFlowShare.id == payload.share_id,
+                TgFlowShare.owner_user_id == user.id,
+            )
+        )
+        if rule is None:
+            raise HTTPException(status_code=404, detail="Compartilhamento não encontrado.")
+        if rule.flow_id != flow.id:
+            # Changing funnel: make sure there is no other active rule for (new_flow, same_partner).
+            conflict = await service.share_for_partner(db, flow.id, payload.partner_id)
+            if conflict is not None and conflict.id != rule.id:
+                raise HTTPException(status_code=409, detail="Já existe um compartilhamento ativo para este funil e sócio.")
+            old_flow_id = rule.flow_id
+    else:
+        rule = await service.share_for_partner(db, flow.id, payload.partner_id)
 
     def pick(value: str | None, saved: str | None) -> str | None:
         if value is None:
@@ -743,6 +765,17 @@ async def save_flow_share(payload: FlowShareRequest, access: OwnerAccess, user: 
     )
     rule.status = "ACTIVE"
     rule.updated_by_user_id = user.id
+    # Update flow_id when the funnel was changed on an existing share.
+    if old_flow_id is not None:
+        rule.flow_id = flow.id
+        # Migrate the partner's bots that were pointing at the old funnel to the new one.
+        partner_ws = await service.owner_workspace(db, payload.partner_id)
+        if partner_ws is not None:
+            bots_to_migrate = list(await db.scalars(
+                select(TgBot).where(TgBot.workspace_id == partner_ws.id, TgBot.flow_id == old_flow_id)
+            ))
+            for bot in bots_to_migrate:
+                bot.flow_id = flow.id
     everyone = await service.partner_ids(db, user.id)
     _with_partner(flow, str(payload.partner_id), everyone, True)
     if "loop_id" in payload.model_fields_set:
