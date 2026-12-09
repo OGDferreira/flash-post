@@ -26,7 +26,7 @@ from app.partners.service import owner_workspace
 router = APIRouter(prefix="/api/widget", tags=["widget"])
 CENT = Decimal("0.01")
 WidgetTheme = Literal["claro", "escuro", "pb", "roxo", "galaxia", "rosa", "flores"]
-WidgetPeriod = Literal["today", "7d", "30d", "this_month"]
+WidgetPeriod = Literal["today", "yesterday", "7d", "30d", "this_month"]
 
 _MONTH_ABBR_PT = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"]
 
@@ -37,6 +37,10 @@ def _widget_bounds(
     zone,
 ) -> tuple[datetime, datetime, date, date]:
     """(start_utc, end_utc, start_date, end_date) for the requested period."""
+    if period == "yesterday":
+        yesterday = today_date - timedelta(days=1)
+        s, e = day_bounds_utc(yesterday, zone)
+        return s, e, yesterday, yesterday
     if period == "7d":
         start = today_date - timedelta(days=6)
         return day_bounds_utc(start, zone)[0], day_bounds_utc(today_date, zone)[1], start, today_date
@@ -46,12 +50,13 @@ def _widget_bounds(
     if period == "this_month":
         start = today_date.replace(day=1)
         return day_bounds_utc(start, zone)[0], day_bounds_utc(today_date, zone)[1], start, today_date
-    # default: today
     s, e = day_bounds_utc(today_date, zone)
     return s, e, today_date, today_date
 
 
 def _period_label(period: str, start_date: date) -> str:
+    if period == "yesterday":
+        return "Ontem"
     if period == "7d":
         return "7 dias"
     if period == "30d":
