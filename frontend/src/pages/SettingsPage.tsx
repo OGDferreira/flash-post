@@ -285,9 +285,10 @@ const WIDGET_THEMES: { id: WidgetTheme; label: string; swatch: string; text: str
   },
 ];
 
-type WidgetPeriod = "today" | "7d" | "30d" | "this_month";
+type WidgetPeriod = "today" | "yesterday" | "7d" | "30d" | "this_month";
 const WIDGET_PERIODS: { id: WidgetPeriod; label: string }[] = [
   { id: "today", label: "Hoje" },
+  { id: "yesterday", label: "Ontem" },
   { id: "7d", label: "7 dias" },
   { id: "30d", label: "30 dias" },
   { id: "this_month", label: "Este mês" },
