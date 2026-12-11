@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ArrowRight, ChevronDown, Loader2, SendHorizonal } from "lucide-react";
+import { ChevronDown, Loader2, SendHorizonal } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
 import { brl } from "./api";
 import {
