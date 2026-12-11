@@ -484,10 +484,13 @@ async def _wallet_numbers(db, user: User, workspace: Workspace, shop: str | None
             "gateway": "snakepay", "available": float(snake_balance), "withdrawable": float(snake_balance), "fee": None,
             "ready": snake_ready, "estimated": snake_estimated, "min": float(snake_withdrawals.cashout.MIN_AMOUNT),
         })
-    if shop is not None and atenaspay.api_configured():
+    if atenaspay.api_configured() and (shop is not None or user.platform_role == "SUPER_ADMIN"):
         try:
-            await atenas_withdrawals.reconcile(db, workspace, shop)
-            atenas_balance = await atenaspay.shop_balance(shop)
+            if shop is not None:
+                await atenas_withdrawals.reconcile(db, workspace, shop)
+                atenas_balance = await atenaspay.shop_balance(shop)
+            else:
+                atenas_balance = await atenaspay.main_balance()
             atenas_estimated = False
         except atenaspay.AtenaspayError as exc:
             logger.warning("Athenas Pay wallet lookup failed (HTTP %s).", exc.status)
@@ -785,7 +788,7 @@ async def _dispatch(db, actor: User, owner: User, workspace: Workspace, payload:
             actor,
             workspace,
             amount=payload.amount.quantize(CENT),
-            shop_ref=shop_ref(workspace.id),
+            shop_ref=_shop_for(owner, workspace),
             pix_key=pix_key,
             key_type=payload.pix_key_type,
         )

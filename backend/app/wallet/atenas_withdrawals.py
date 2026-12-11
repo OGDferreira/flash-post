@@ -41,7 +41,7 @@ async def withdraw(
     workspace: Workspace,
     *,
     amount: Decimal,
-    shop_ref: str,
+    shop_ref: str | None,
     pix_key: str,
     key_type: str,
 ) -> FinancialWithdrawal:
@@ -58,7 +58,7 @@ async def withdraw(
     ):
         raise HTTPException(status_code=409, detail="Há um saque Atenas Pay em andamento. Aguarde a confirmação.")
     try:
-        available = await atenaspay.shop_balance(shop_ref)
+        available = await atenaspay.main_balance() if shop_ref is None else await atenaspay.shop_balance(shop_ref)
     except atenaspay.AtenaspayError as exc:
         logger.warning("Athenas Pay balance lookup failed (HTTP %s).", exc.status)
         raise HTTPException(status_code=502, detail="Não foi possível consultar o saldo Atenas Pay.") from None
@@ -79,14 +79,21 @@ async def withdraw(
     db.add(item)
     await db.commit()
     try:
-        payout = await atenaspay.withdraw_shop(
-            shop_ref=shop_ref,
-            amount=amount,
-            pix_key=pix_key,
-            pix_key_type=key_type,
-            correlation_id=item.request_id,
-            sub_shop_id=str(workspace.owner_id),
-        )
+        if shop_ref is None:
+            payout = await atenaspay.main_withdraw(
+                amount=amount,
+                pix_key=pix_key,
+                pix_key_type=key_type,
+            )
+        else:
+            payout = await atenaspay.withdraw_shop(
+                shop_ref=shop_ref,
+                amount=amount,
+                pix_key=pix_key,
+                pix_key_type=key_type,
+                correlation_id=item.request_id,
+                sub_shop_id=str(workspace.owner_id),
+            )
     except atenaspay.AtenaspayError as exc:
         item.last_checked_at = utc_now()
         if exc.status == 0 or exc.status >= 500:
