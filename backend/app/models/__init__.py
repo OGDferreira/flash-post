@@ -59,6 +59,7 @@ from app.models.push import (
 from app.models.workspace import Workspace, WorkspaceMember
 from app.models.fee_change_log import FeeChangeLog
 from app.models.bot_partner import BotPartner, BotPartnerSale, BotPartnerPayout
+from app.models.forwarded_sale import ForwardedSale
 from app.models.platform_subscription import (
     PlatformLiberationCode,
     PlatformPlan,
@@ -135,6 +136,7 @@ __all__ = [
     "EmailAccount",
     "FinancialExpense",
     "FinancialWithdrawal",
+    "ForwardedSale",
     "GlobalChatMessage",
     "InstagramAccount",
     "InstagramAppCredential",
