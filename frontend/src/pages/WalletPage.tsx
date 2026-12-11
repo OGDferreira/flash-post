@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { ArrowDownToLine, CheckCircle2, Clock, Plus, Star, Trophy, Wallet as WalletIcon, X, XCircle } from "lucide-react";
+import { ArrowDownToLine, ArrowUpToLine, CheckCircle2, Clock, Copy, Plus, QrCode, Star, Trophy, Wallet as WalletIcon, X, XCircle } from "lucide-react";
 
 import { EmptyState, ErrorState, LoadingState } from "@/components/PageState";
 import { Modal } from "@/components/ui/Modal";
@@ -660,9 +660,143 @@ export function WithdrawalHistory({ items }: { items: Withdrawal[] }) {
   );
 }
 
+type PixReceiveResult = {
+  gateway: string;
+  transaction_id: string;
+  amount: number;
+  copy_paste: string | null;
+  qr_code_base64: string | null;
+  expires_at: string | null;
+};
+
+function ReceivePixModal({ gateways, open, onClose }: { gateways: GatewayBalance[]; open: boolean; onClose: () => void }) {
+  const [gateway, setGateway] = useState<"smokepay" | "snakepay" | "atenaspay">("smokepay");
+  const [amount, setAmount] = useState("");
+  const [result, setResult] = useState<PixReceiveResult | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  const generate = useMutation({
+    mutationFn: (body: { amount: string; gateway: string }) =>
+      apiRequest<PixReceiveResult>("/api/wallet/pix-receive", { method: "POST", body }),
+    onSuccess: (data) => setResult(data),
+  });
+
+  const value = Number(amount.replace(/\./g, "").replace(",", "."));
+  const valid = Number.isFinite(value) && value >= 1;
+
+  const handleSubmit = (event: FormEvent) => {
+    event.preventDefault();
+    generate.mutate({ amount: value.toFixed(2), gateway });
+  };
+
+  const handleCopy = () => {
+    if (!result?.copy_paste) return;
+    void navigator.clipboard?.writeText(result.copy_paste).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    });
+  };
+
+  const handleClose = () => {
+    setResult(null);
+    setAmount("");
+    generate.reset();
+    onClose();
+  };
+
+  const availableGateways = gateways.filter((g) => g.gateway !== "snakepay" || g.ready);
+  const gatewayName = GATEWAY_NAMES[gateway];
+
+  return (
+    <Modal onClose={handleClose} open={open} title={result ? "QR Code PIX gerado" : "Receber via PIX"}>
+      {result ? (
+        <div className="space-y-4">
+          <p className="text-sm text-fg-2">
+            QR Code de <strong className="text-fg">{brl(result.amount)}</strong> gerado na{" "}
+            <strong className="text-fg">{GATEWAY_NAMES[result.gateway as keyof typeof GATEWAY_NAMES] ?? result.gateway}</strong>.
+            Válido por 30 minutos.
+          </p>
+          {result.qr_code_base64 && (
+            <div className="flex justify-center rounded-2xl border border-line bg-white p-4">
+              <img
+                alt="QR Code PIX"
+                className="size-48"
+                src={`data:image/png;base64,${result.qr_code_base64}`}
+              />
+            </div>
+          )}
+          {result.copy_paste && (
+            <div className="space-y-2">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">PIX Copia e Cola</p>
+              <div className="rounded-xl border border-line bg-surface-inset p-3">
+                <p className="break-all font-mono text-xs text-fg-2">{result.copy_paste}</p>
+              </div>
+              <button
+                className="flex h-10 w-full items-center justify-center gap-2 rounded-lg border border-line bg-surface px-4 text-sm font-medium text-fg-2 hover:text-fg"
+                onClick={handleCopy}
+                type="button"
+              >
+                <Copy size={15} /> {copied ? "Copiado!" : "Copiar código PIX"}
+              </button>
+            </div>
+          )}
+          <button className="btn-secondary w-full" onClick={() => { setResult(null); setAmount(""); generate.reset(); }} type="button">
+            Gerar outro QR Code
+          </button>
+        </div>
+      ) : (
+        <form className="space-y-4" onSubmit={handleSubmit}>
+          {availableGateways.length > 1 && (
+            <div className="space-y-2">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">Gateway</p>
+              <div className="grid gap-2 sm:grid-cols-3">
+                {availableGateways.map((item) => (
+                  <button
+                    className={`flex items-center gap-2 rounded-xl border p-3 text-sm font-medium transition ${gateway === item.gateway ? "border-brand bg-brand-soft text-fg" : "border-line text-fg-2 hover:border-brand"}`}
+                    key={item.gateway}
+                    onClick={() => setGateway(item.gateway)}
+                    type="button"
+                  >
+                    <img alt="" className="size-6 rounded-md" src={`/gateways/${item.gateway}.png`} />
+                    {GATEWAY_NAMES[item.gateway]}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          <label className="block">
+            <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">Valor a receber</span>
+            <span className="mt-1 flex items-center gap-2 rounded-xl border border-line bg-surface-inset px-3">
+              <span className="text-sm text-muted">R$</span>
+              <input
+                autoFocus
+                className="min-h-12 w-full min-w-0 flex-1 bg-transparent text-2xl font-semibold text-fg outline-none"
+                inputMode="decimal"
+                onChange={(event) => setAmount(event.target.value)}
+                placeholder="0,00"
+                value={amount}
+              />
+            </span>
+            <span className="mt-1 block text-[11px] text-muted">O Pix entra na sua subconta {gatewayName}.</span>
+          </label>
+          {Boolean(generate.error) && (
+            <p className="text-xs text-danger" role="alert">
+              {generate.error instanceof ApiError ? generate.error.message : "Não foi possível gerar o QR Code."}
+            </p>
+          )}
+          <button className="btn-primary w-full" disabled={!valid || generate.isPending} type="submit">
+            <QrCode size={16} /> {generate.isPending ? "Gerando…" : "Gerar QR Code PIX"}
+          </button>
+        </form>
+      )}
+    </Modal>
+  );
+}
+
 export function WalletPage() {
   const wallet = useWallet();
   const [open, setOpen] = useState(false);
+  const [receiveOpen, setReceiveOpen] = useState(false);
   const [salesOpen, setSalesOpen] = useState(false);
   const [period, setPeriod] = useState<MetricsPeriod>({ period: "today", start: todayInput(), end: todayInput() });
   const numbers = useWalletPeriod(period);
@@ -722,9 +856,14 @@ export function WalletPage() {
             <WalletIcon className="text-accent" size={26} /> Carteira
           </h1>
         </div>
-        <button className="btn-primary" disabled={Boolean(data.withdrawals_blocked) || !canWithdraw} onClick={() => setOpen(true)} type="button">
-          <ArrowDownToLine size={16} /> Sacar
-        </button>
+        <div className="flex gap-2">
+          <button className="btn-secondary" disabled={gateways.length === 0} onClick={() => setReceiveOpen(true)} type="button">
+            <ArrowUpToLine size={16} /> Receber via PIX
+          </button>
+          <button className="btn-primary" disabled={Boolean(data.withdrawals_blocked) || !canWithdraw} onClick={() => setOpen(true)} type="button">
+            <ArrowDownToLine size={16} /> Sacar
+          </button>
+        </div>
       </header>
       {data.withdrawals_blocked && (
         <p className="rounded-xl border border-warning/40 bg-warning-soft px-3 py-2 text-sm text-warning">
@@ -785,6 +924,7 @@ export function WalletPage() {
       </section>
 
       <OwnWithdrawModal onClose={() => setOpen(false)} open={open} wallet={data} />
+      <ReceivePixModal gateways={gateways} onClose={() => setReceiveOpen(false)} open={receiveOpen} />
     </div>
   );
 }
