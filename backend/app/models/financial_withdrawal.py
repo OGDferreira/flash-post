@@ -46,6 +46,8 @@ class FinancialWithdrawal(Base):
     request_id: Mapped[str | None] = mapped_column(String(36), unique=True)
     # "Sacar tudo": SnakePay withdraws everything available (``amount`` is our estimate until it answers).
     requested_max: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    # "withdrawal" = pulling earnings out; "payment" = sending money to someone else's PIX key.
+    kind: Mapped[str] = mapped_column(String(16), nullable=False, default="withdrawal", server_default="withdrawal")
     last_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     processed_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
