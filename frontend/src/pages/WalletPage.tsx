@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from "react";
-import { ArrowDownToLine, CheckCircle2, Clock, Plus, Send, Star, Trophy, Wallet as WalletIcon, X, XCircle } from "lucide-react";
+import { useRef, useState, type FormEvent } from "react";
+import { ArrowDownToLine, CheckCircle2, Clock, Plus, QrCode, Send, Star, Trophy, Wallet as WalletIcon, X, XCircle } from "lucide-react";
 
 import { EmptyState, ErrorState, LoadingState } from "@/components/PageState";
 import { Modal } from "@/components/ui/Modal";
@@ -682,6 +682,53 @@ function PayPixModal({ wallet, open, onClose }: { wallet: Wallet; open: boolean;
   );
 }
 
+// --- PIX QR helpers ---
+
+function emvField(payload: string, id: string): string | null {
+  let pos = 0;
+  while (pos + 4 <= payload.length) {
+    const fid = payload.slice(pos, pos + 2);
+    const len = parseInt(payload.slice(pos + 2, pos + 4), 10);
+    if (isNaN(len)) break;
+    const val = payload.slice(pos + 4, pos + 4 + len);
+    if (fid === id) return val;
+    pos += 4 + len;
+  }
+  return null;
+}
+
+function detectPixKeyType(key: string): string {
+  if (/^\+55\d{10,11}$/.test(key)) return "phone";
+  if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(key)) return "email";
+  const digits = key.replace(/\D/g, "");
+  if (digits.length === 14) return "cnpj";
+  if (digits.length === 11) return "cpf";
+  return "random";
+}
+
+function parsePixQr(raw: string): { keyType: string; pixKey: string } | null {
+  const mai = emvField(raw, "26");
+  if (!mai) return null;
+  const key = emvField(mai, "01");
+  if (!key || key.length < 3) return null;
+  return { keyType: detectPixKeyType(key), pixKey: key };
+}
+
+async function readQrFromFile(file: File): Promise<string | null> {
+  if (!("BarcodeDetector" in window)) return null;
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const bd = new (window as any).BarcodeDetector({ formats: ["qr_code"] });
+    const bmp = await createImageBitmap(file);
+    const results: { rawValue: string }[] = await bd.detect(bmp);
+    return results[0]?.rawValue ?? null;
+  } catch {
+    return null;
+  }
+}
+
+// --- end PIX QR helpers ---
+
 function PayPixFormModal({ gateway, open, onClose, request }: {
   gateway: GatewayBalance;
   open: boolean;
@@ -694,9 +741,29 @@ function PayPixFormModal({ gateway, open, onClose, request }: {
   const [note, setNote] = useState("");
   const [reviewing, setReviewing] = useState(false);
   const [checked, setChecked] = useState(false);
+  const [scanError, setScanError] = useState<string | null>(null);
+  const [scanning, setScanning] = useState(false);
+  const qrInputRef = useRef<HTMLInputElement>(null);
   const value = Number(amount.replace(/\./g, "").replace(",", "."));
   const valid = Number.isFinite(value) && value > 0 && value <= gateway.withdrawable && pixKey.trim().length > 3;
   const keyLabel = keyTypes.find((item) => item.value === keyType)?.label ?? keyType;
+  const canScan = "BarcodeDetector" in window;
+
+  async function handleQrFile(file: File | null | undefined) {
+    if (!file) return;
+    setScanError(null);
+    setScanning(true);
+    try {
+      const raw = await readQrFromFile(file);
+      if (!raw) { setScanError("Não foi possível ler o QR Code. Tente uma foto mais nítida."); return; }
+      const parsed = parsePixQr(raw);
+      if (!parsed) { setScanError("QR Code lido, mas não é um Pix estático válido."); return; }
+      setKeyType(parsed.keyType);
+      setPixKey(parsed.pixKey);
+    } finally {
+      setScanning(false);
+    }
+  }
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -766,7 +833,30 @@ function PayPixFormModal({ gateway, open, onClose, request }: {
               </span>
             </label>
             <div className="space-y-2">
-              <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">Chave Pix de destino</span>
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">Chave Pix de destino</span>
+                {canScan && (
+                  <button
+                    aria-label="Ler QR Code"
+                    className="flex items-center gap-1.5 rounded-lg px-2 py-1 text-[11px] font-medium text-brand hover:bg-brand/10 disabled:opacity-50"
+                    disabled={scanning}
+                    onClick={() => { setScanError(null); qrInputRef.current?.click(); }}
+                    type="button"
+                  >
+                    <QrCode size={13} />
+                    {scanning ? "Lendo…" : "Ler QR Code"}
+                  </button>
+                )}
+              </div>
+              <input
+                accept="image/*"
+                capture="environment"
+                className="hidden"
+                onChange={(e) => void handleQrFile(e.target.files?.[0])}
+                ref={qrInputRef}
+                type="file"
+              />
+              {scanError && <p className="text-xs text-danger">{scanError}</p>}
               <PixKeyField keyType={keyType} onKey={setPixKey} onType={setKeyType} pixKey={pixKey} />
             </div>
             <label className="block">
