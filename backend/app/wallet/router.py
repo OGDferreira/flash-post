@@ -22,7 +22,7 @@ from app.auth.dependencies import AuthenticatedUser, DbSession, SuperAdminUser, 
 from app.core.time import BRAZIL_TIME_ZONE, utc_now
 from app.bots import atenaspay, smokepay, snakepay
 from app.core.config import get_settings
-from app.models import FinancialWithdrawal, TgBot, TgLead, TgOrder, User, Workspace
+from app.models import FinancialWithdrawal, ForwardedSale, TgBot, TgLead, TgOrder, User, Workspace
 from app.models import Affiliation
 from app.partners.service import owner_workspace, partner_link, shop_ref
 from app.wallet import atenas_withdrawals, snake_withdrawals
@@ -146,7 +146,13 @@ async def balances(db, user: User, workspace_id: uuid.UUID) -> dict:
     def total(statuses: tuple[str, ...], gateway: str | None = None) -> Decimal:
         return sum((_money(v) for (g, st), v in sums.items() if st in statuses and gateway in (None, g)), Decimal("0.00"))
 
-    earned = _money(own) + _money(commissions)
+    # Forwarded sales: the chief redistributed some of their sales to this sócio.
+    forwarded_net = await db.scalar(
+        select(func.coalesce(func.sum(ForwardedSale.affiliate_net), 0)).where(
+            ForwardedSale.target_workspace_id == workspace_id
+        )
+    )
+    earned = _money(own) + _money(commissions) + _money(forwarded_net)
     smoke_out = total(("PAID", "PROCESSING", "REQUESTED"), "smokepay")
     return {
         "earned": earned,
@@ -274,8 +280,15 @@ async def month_revenue_by_bot(db, workspace_id: uuid.UUID) -> tuple[Decimal, De
     start, now = _month_start()
     gross, _net, _sales, _no_amount, flash = await _revenue_between(db, workspace_id, start, now)
     commissions = await month_commissions(db, workspace_id)
+    forwarded = _money(await db.scalar(
+        select(func.coalesce(func.sum(ForwardedSale.amount), 0)).where(
+            ForwardedSale.target_workspace_id == workspace_id,
+            ForwardedSale.created_at >= start,
+            ForwardedSale.created_at < now,
+        )
+    ))
     shark = _money(gross) - _money(flash)
-    return _money(gross) + commissions, shark, _money(flash) + commissions
+    return _money(gross) + commissions + forwarded, shark, _money(flash) + commissions + forwarded
 
 
 async def total_flash_revenue(db, workspace_id: uuid.UUID) -> Decimal:
@@ -285,7 +298,12 @@ async def total_flash_revenue(db, workspace_id: uuid.UUID) -> Decimal:
 
     since = datetime(2000, 1, 1, tzinfo=timezone.utc)
     _gross, _net, _sales, _no_amount, flash = await _revenue_between(db, workspace_id, since, utc_now())
-    return _money(flash) + await month_commissions(db, workspace_id, since)
+    forwarded_total = _money(await db.scalar(
+        select(func.coalesce(func.sum(ForwardedSale.amount), 0)).where(
+            ForwardedSale.target_workspace_id == workspace_id
+        )
+    ))
+    return _money(flash) + await month_commissions(db, workspace_id, since) + forwarded_total
 
 
 def goal_progress(revenue: Decimal) -> dict:
