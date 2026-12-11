@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import get_settings
 from app.core.security import PlatformRole, WorkspaceRole
 from app.core.time import utc_now
-from app.bots import smokepay
+from app.bots import atenaspay, smokepay
 from app.models import (
     PlatformLiberationCode,
     PlatformPlan,
@@ -174,14 +174,26 @@ async def start_charge(
     await db.flush()
 
     settings = get_settings()
-    webhook_url = f"{settings.public_base_url.rstrip('/')}/api/subscription/pay/smokepay"
-    pix = await smokepay.create_pix(
-        amount=amount,
-        external_id=charge.external_id,
-        description=f"Assinatura FlashPost - {plan.name}",
-        webhook_url=webhook_url,
-        expiration_seconds=CHARGE_EXPIRATION_SECONDS,
-    )
+    if smokepay.configured():
+        webhook_url = f"{settings.public_base_url.rstrip('/')}/api/subscription/pay/smokepay"
+        pix = await smokepay.create_pix(
+            amount=amount,
+            external_id=charge.external_id,
+            description=f"Assinatura FlashPost - {plan.name}",
+            webhook_url=webhook_url,
+            expiration_seconds=CHARGE_EXPIRATION_SECONDS,
+        )
+    elif atenaspay.api_configured():
+        webhook_url = f"{settings.public_base_url.rstrip('/')}/api/subscription/pay/atenaspay"
+        pix = await atenaspay.create_pix(
+            amount=amount,
+            external_id=charge.external_id,
+            description=f"Assinatura FlashPost - {plan.name}",
+            webhook_url=webhook_url,
+            expiration_seconds=CHARGE_EXPIRATION_SECONDS,
+        )
+    else:
+        raise smokepay.SmokepayError("Nenhum gateway de pagamento configurado.")
     charge.pix_copy_paste = pix.copy_paste
     charge.pix_txid = pix.transaction_id or None
     # A zero-price plan (e.g. a comp) is paid the instant it's created.

@@ -15,7 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.auth.dependencies import AuthenticatedUser, DbSession, SuperAdminUser, require_csrf
-from app.bots import smokepay
+from app.bots import atenaspay, smokepay
 from app.core.time import utc_now
 from app.models import PlatformLiberationCode, PlatformPlan, PlatformSubscriptionCharge
 from app.models.platform_subscription import CHARGE_PAID
@@ -101,7 +101,7 @@ async def checkout(payload: CheckoutRequest, user: AuthenticatedUser, db: DbSess
     coupon = await service.active_retention_coupon(db, user)
     try:
         charge = await service.start_charge(db, user, plan, coupon=coupon)
-    except smokepay.SmokepayError as exc:
+    except (smokepay.SmokepayError, atenaspay.AtenaspayError) as exc:
         await db.rollback()
         logger.warning("Subscription PIX failed for user %s: %s", user.id, exc)
         raise HTTPException(status_code=502, detail="Não foi possível gerar o PIX agora. Tente novamente.") from None
@@ -185,6 +185,36 @@ async def smokepay_webhook(request: Request, db: DbSession) -> dict:
         raise HTTPException(status_code=500, detail="Retry.") from None  # 5xx: SmokePay retries
     if applied:
         logger.info("Subscription charge %s confirmed.", external_id)
+    return {"ok": True}
+
+
+@router.post("/pay/atenaspay", include_in_schema=False)
+async def atenaspay_subscription_webhook(request: Request, db: DbSession) -> dict:
+    raw = await request.body()
+    if not atenaspay.verify_signature(raw, request.headers.get("x-webhook-signature")):
+        raise HTTPException(status_code=401, detail="Invalid signature.")
+    try:
+        event = json.loads(raw)
+    except ValueError:
+        return {"ok": True}
+    if not isinstance(event, dict):
+        return {"ok": True}
+    external_id = str(event.get("external_id") or "")
+    event_type = str(event.get("event") or "")
+    if (
+        event_type != "payment.confirmed"
+        or event.get("status") != "paid"
+        or not external_id.startswith(service.PLATFORM_SUB_PREFIX)
+    ):
+        return {"ok": True}
+    try:
+        applied = await service.apply_paid_charge(db, external_id)
+        await db.commit()
+    except SQLAlchemyError:
+        await db.rollback()
+        raise HTTPException(status_code=500, detail="Retry.") from None
+    if applied:
+        logger.info("Subscription charge %s confirmed via Athenas Pay.", external_id)
     return {"ok": True}
 
 
