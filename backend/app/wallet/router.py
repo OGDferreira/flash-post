@@ -56,6 +56,7 @@ class WithdrawalRequest(BaseModel):
     pix_key_type: Literal["cpf", "cnpj", "email", "phone", "random"] | None = None
     pix_key: str | None = Field(default=None, max_length=140)
     note: str | None = Field(default=None, max_length=240)
+    kind: Literal["withdrawal", "payment"] = "withdrawal"
 
     @field_validator("pix_key", "note")
     @classmethod
@@ -374,6 +375,7 @@ def _withdrawal_out(item: FinancialWithdrawal, owner: str | None = None) -> dict
         "pix_key_type": item.pix_key_type, "pix_key": item.pix_key, "owner": owner,
         "fee": float(item.fee) if item.fee is not None else None,
         "e2e_id": item.gateway_e2e_id,
+        "kind": item.kind or "withdrawal",
         "created_at": item.created_at.isoformat() if item.created_at else None,
         "processed_at": item.processed_at.isoformat() if item.processed_at else None,
     }
@@ -758,6 +760,38 @@ async def request_withdrawal(payload: WithdrawalRequest, user: AuthenticatedUser
     return await _dispatch(db, user, user, workspace, payload)
 
 
+class PayPixRequest(BaseModel):
+    """Send money from the platform wallet to any PIX key (like a bank transfer)."""
+    amount: Decimal = Field(gt=0, max_digits=12, decimal_places=2)
+    gateway: Literal["smokepay", "snakepay", "atenaspay"] = "smokepay"
+    pix_key_type: Literal["cpf", "cnpj", "email", "phone", "random"]
+    pix_key: str = Field(min_length=3, max_length=140)
+    note: str | None = Field(default=None, max_length=240)
+
+    @field_validator("pix_key", "note")
+    @classmethod
+    def _strip(cls, value: str | None) -> str | None:
+        value = (value or "").strip()
+        return value or None
+
+
+@router.post("/pay", status_code=201, dependencies=[Depends(require_csrf)])
+async def pay_pix(payload: PayPixRequest, user: AuthenticatedUser, db: DbSession) -> dict:
+    """Pay any PIX key from the platform wallet — like a bank transfer."""
+    if await withdrawals_blocked_for(db, user):
+        raise HTTPException(status_code=403, detail="Os saques estão bloqueados pelo administrador.")
+    workspace = await _workspace_for(db, user)
+    req = WithdrawalRequest(
+        amount=payload.amount,
+        gateway=payload.gateway,
+        pix_key_type=payload.pix_key_type,
+        pix_key=payload.pix_key,
+        note=payload.note,
+        kind="payment",
+    )
+    return await _dispatch(db, user, user, workspace, req)
+
+
 async def _dispatch(db, actor: User, owner: User, workspace: Workspace, payload: WithdrawalRequest) -> dict:
     """``actor`` asked for it; ``owner`` owns the money (the same, or a partner for the Super Admin)."""
     if payload.gateway == "snakepay":
@@ -771,6 +805,7 @@ async def _dispatch(db, actor: User, owner: User, workspace: Workspace, payload:
         item = await snake_withdrawals.withdraw(
             db, actor, workspace, amount=None if payload.withdraw_all else payload.amount.quantize(CENT),
             pix_key=pix_key, key_type=payload.pix_key_type, estimate=estimate,
+            kind=payload.kind,
         )
         _SNAKE_BALANCES.clear()  # the next look shows the balance after this withdrawal
         await db.refresh(item)
@@ -791,6 +826,7 @@ async def _dispatch(db, actor: User, owner: User, workspace: Workspace, payload:
             shop_ref=_shop_for(owner, workspace),
             pix_key=pix_key,
             key_type=payload.pix_key_type,
+            kind=payload.kind,
         )
         await db.refresh(item)
         return _withdrawal_out(item)
@@ -802,7 +838,7 @@ async def _dispatch(db, actor: User, owner: User, workspace: Workspace, payload:
 async def _withdraw(db, user: User, workspace: Workspace, shop: str | None, payload: WithdrawalRequest) -> dict:
     """Pays out ``workspace``'s SmokePay balance; ``user`` is who asked for it."""
     amount = payload.amount.quantize(CENT)
-    if shop is not None and amount < MIN_WITHDRAWAL:
+    if payload.kind == "withdrawal" and shop is not None and amount < MIN_WITHDRAWAL:
         raise HTTPException(status_code=422, detail=f"O saque mínimo é R$ {MIN_WITHDRAWAL:.2f}".replace(".", ",") + ".")
     if not payload.pix_key or not payload.pix_key_type:
         raise HTTPException(status_code=422, detail="Informe a chave Pix que vai receber.")
@@ -834,6 +870,7 @@ async def _withdraw(db, user: User, workspace: Workspace, shop: str | None, payl
     item = FinancialWithdrawal(
         workspace_id=workspace.id, created_by_user_id=user.id, amount=amount, note=payload.note,
         status="PROCESSING", pix_key_type=payload.pix_key_type, pix_key=pix_key,
+        kind=payload.kind,
     )
     db.add(item)
     await db.commit()

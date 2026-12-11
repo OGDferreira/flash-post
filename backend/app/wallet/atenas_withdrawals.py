@@ -44,6 +44,7 @@ async def withdraw(
     shop_ref: str | None,
     pix_key: str,
     key_type: str,
+    kind: str = "withdrawal",
 ) -> FinancialWithdrawal:
     if amount < MIN_AMOUNT:
         raise HTTPException(status_code=422, detail="O saque mínimo pela Atenas Pay é R$ 10,00.")
@@ -75,6 +76,7 @@ async def withdraw(
         pix_key_type=key_type,
         pix_key=pix_key,
         processed_by_user_id=actor.id,
+        kind=kind,
     )
     db.add(item)
     await db.commit()

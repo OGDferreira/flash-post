@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { ArrowDownToLine, CheckCircle2, Clock, Plus, Star, Trophy, Wallet as WalletIcon, X, XCircle } from "lucide-react";
+import { ArrowDownToLine, CheckCircle2, Clock, Plus, Send, Star, Trophy, Wallet as WalletIcon, X, XCircle } from "lucide-react";
 
 import { EmptyState, ErrorState, LoadingState } from "@/components/PageState";
 import { Modal } from "@/components/ui/Modal";
@@ -635,10 +635,15 @@ export function WithdrawalHistory({ items }: { items: Withdrawal[] }) {
     <ul className="divide-y divide-[color:var(--color-line-soft)]">
       {items.map((item) => {
         const info = statusInfo[item.status];
+        const isPayment = item.kind === "payment";
         return (
           <li className="flex items-center justify-between gap-3 py-2.5 text-sm" key={item.id}>
             <span className="min-w-0">
-              <span className="block font-semibold text-fg">{brl(item.amount)}</span>
+              <span className="flex items-center gap-1.5">
+                {isPayment ? <Send className="shrink-0 text-accent" size={12} /> : <ArrowDownToLine className="shrink-0 text-muted" size={12} />}
+                <span className="font-semibold text-fg">{brl(item.amount)}</span>
+                {isPayment && <span className="rounded-full bg-brand-soft px-1.5 py-0.5 text-[10px] font-medium text-accent">Pagamento</span>}
+              </span>
               <span className="block truncate text-[11px] text-muted">
                 {when(item.created_at)}
                 {item.gateway && ` · ${GATEWAY_NAMES[item.gateway]}`}
@@ -660,9 +665,136 @@ export function WithdrawalHistory({ items }: { items: Withdrawal[] }) {
   );
 }
 
+/** Pay any PIX key from the wallet balance — like a bank transfer. */
+function PayPixModal({ wallet, open, onClose }: { wallet: Wallet; open: boolean; onClose: () => void }) {
+  const { pay } = useWalletMutations();
+  const [picked, setPicked] = useState<GatewayBalance | null>(null);
+  const close = () => { setPicked(null); onClose(); };
+  if (picked) return <PayPixFormModal gateway={picked} onClose={close} open={open} request={pay} />;
+  return (
+    <GatewayChooser
+      gateways={wallet.gateways ?? []}
+      onClose={close}
+      onPick={setPicked}
+      open={open}
+      title="De qual carteira você quer pagar?"
+    />
+  );
+}
+
+function PayPixFormModal({ gateway, open, onClose, request }: {
+  gateway: GatewayBalance;
+  open: boolean;
+  onClose: () => void;
+  request: { mutate: (body: { amount: string; gateway: string; pix_key_type: string; pix_key: string; note?: string }, options: { onSuccess: () => void }) => void; error: unknown; isPending: boolean };
+}) {
+  const [amount, setAmount] = useState("");
+  const [keyType, setKeyType] = useState("cpf");
+  const [pixKey, setPixKey] = useState("");
+  const [note, setNote] = useState("");
+  const [reviewing, setReviewing] = useState(false);
+  const [checked, setChecked] = useState(false);
+  const value = Number(amount.replace(/\./g, "").replace(",", "."));
+  const valid = Number.isFinite(value) && value > 0 && value <= gateway.withdrawable && pixKey.trim().length > 3;
+  const keyLabel = keyTypes.find((item) => item.value === keyType)?.label ?? keyType;
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!reviewing) { setReviewing(true); setChecked(false); return; }
+    if (!checked) return;
+    request.mutate(
+      { gateway: gateway.gateway, amount: value.toFixed(2), pix_key_type: keyType, pix_key: pixKey.trim(), note: note.trim() || undefined },
+      { onSuccess: () => { setAmount(""); setPixKey(""); setNote(""); setReviewing(false); onClose(); } },
+    );
+  }
+
+  const close = () => { setReviewing(false); onClose(); };
+  const feeText = gateway.fee !== null ? ` · taxa ${brl(gateway.fee)}` : "";
+
+  return (
+    <Modal
+      description={`Saldo disponível: ${brl(gateway.available)}${gateway.estimated ? " (estimado)" : ""}`}
+      onClose={close}
+      open={open}
+      title={reviewing ? "Confira antes de enviar" : `Pagar via PIX — ${GATEWAY_NAMES[gateway.gateway]}`}
+    >
+      <form className="space-y-4" onSubmit={submit}>
+        {reviewing ? (
+          <>
+            <div className="rounded-2xl border border-warning/40 bg-warning/10 p-4">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-warning">O Pix vai para esta chave</p>
+              <p className="mt-2 text-xs text-muted">Tipo: <b className="text-fg">{keyLabel}</b></p>
+              <p className="mt-1 break-all font-mono text-lg font-semibold text-fg">{pixKey.trim()}</p>
+              <p className="mt-2 text-[11px] text-muted">
+                Confira número por número. Um Pix enviado não pode ser cancelado; se a chave estiver errada, o dinheiro vai para quem for dono dela.
+              </p>
+            </div>
+            <dl className="space-y-1 rounded-xl border border-line-soft bg-surface-inset p-3 text-sm">
+              <div className="flex justify-between"><dt className="text-muted">Valor do pagamento</dt><dd className="font-semibold text-success">{brl(value)}</dd></div>
+              {gateway.fee !== null && gateway.fee > 0 && (
+                <div className="flex justify-between"><dt className="text-muted">Taxa</dt><dd className="font-semibold text-warning">+ {brl(gateway.fee)}</dd></div>
+              )}
+              {note.trim() && <div className="flex justify-between gap-4"><dt className="shrink-0 text-muted">Descrição</dt><dd className="text-right font-medium text-fg">{note.trim()}</dd></div>}
+            </dl>
+            <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-line-soft p-3 text-sm text-fg-2">
+              <input checked={checked} className="mt-0.5 size-5 shrink-0 accent-[var(--brand-c)]" onChange={(event) => setChecked(event.target.checked)} type="checkbox" />
+              Conferi: a chave Pix e o valor estão corretos e a conta é de quem vai receber.
+            </label>
+            {Boolean(request.error) && <p className="text-xs text-danger" role="alert">{errorText(request.error)}</p>}
+            <div className="grid grid-cols-2 gap-2">
+              <button className="btn-secondary" disabled={request.isPending} onClick={() => setReviewing(false)} type="button">Voltar e corrigir</button>
+              <button className="btn-primary" disabled={!checked || request.isPending} type="submit">{request.isPending ? "Enviando…" : "Confirmar e pagar"}</button>
+            </div>
+          </>
+        ) : (
+          <>
+            <label className="block">
+              <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">Valor do pagamento</span>
+              <span className="mt-1 flex items-center gap-2 rounded-xl border border-line bg-surface-inset px-3">
+                <span className="text-sm text-muted">R$</span>
+                <input
+                  autoFocus
+                  className="min-h-12 w-full min-w-0 flex-1 bg-transparent text-2xl font-semibold text-fg outline-none"
+                  inputMode="decimal"
+                  onChange={(event) => setAmount(event.target.value)}
+                  placeholder="0,00"
+                  value={amount}
+                />
+              </span>
+              <span className="mt-1 block text-[11px] text-muted">
+                Saldo disponível {brl(gateway.withdrawable)}{feeText}
+              </span>
+            </label>
+            <div className="space-y-2">
+              <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">Chave Pix de destino</span>
+              <PixKeyField keyType={keyType} onKey={setPixKey} onType={setKeyType} pixKey={pixKey} />
+            </div>
+            <label className="block">
+              <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">Descrição (opcional)</span>
+              <input
+                className="field mt-1"
+                maxLength={240}
+                onChange={(event) => setNote(event.target.value)}
+                placeholder="Ex.: pagamento fornecedor, comissão…"
+                value={note}
+              />
+            </label>
+            {Boolean(request.error) && <p className="text-xs text-danger" role="alert">{errorText(request.error)}</p>}
+            <button className="btn-primary w-full" disabled={!valid || request.isPending} type="submit">
+              <Send size={15} /> Revisar pagamento
+            </button>
+            <p className="text-center text-[11px] text-muted">Na próxima tela você confere a chave Pix antes de enviar.</p>
+          </>
+        )}
+      </form>
+    </Modal>
+  );
+}
+
 export function WalletPage() {
   const wallet = useWallet();
   const [open, setOpen] = useState(false);
+  const [payOpen, setPayOpen] = useState(false);
   const [salesOpen, setSalesOpen] = useState(false);
   const [period, setPeriod] = useState<MetricsPeriod>({ period: "today", start: todayInput(), end: todayInput() });
   const numbers = useWalletPeriod(period);
@@ -722,9 +854,14 @@ export function WalletPage() {
             <WalletIcon className="text-accent" size={26} /> Carteira
           </h1>
         </div>
-        <button className="btn-primary" disabled={Boolean(data.withdrawals_blocked) || !canWithdraw} onClick={() => setOpen(true)} type="button">
-          <ArrowDownToLine size={16} /> Sacar
-        </button>
+        <div className="flex gap-2">
+          <button className="btn-secondary" disabled={Boolean(data.withdrawals_blocked) || !canWithdraw} onClick={() => setPayOpen(true)} type="button">
+            <Send size={16} /> Pagar via PIX
+          </button>
+          <button className="btn-primary" disabled={Boolean(data.withdrawals_blocked) || !canWithdraw} onClick={() => setOpen(true)} type="button">
+            <ArrowDownToLine size={16} /> Sacar
+          </button>
+        </div>
       </header>
       {data.withdrawals_blocked && (
         <p className="rounded-xl border border-warning/40 bg-warning-soft px-3 py-2 text-sm text-warning">
@@ -780,11 +917,12 @@ export function WalletPage() {
       </section>
 
       <section className="glass-panel space-y-2 p-4">
-        <h3 className="text-base font-semibold text-fg">Histórico de saques</h3>
-        {data.withdrawals.length === 0 ? <EmptyState message="Nenhum saque ainda." /> : <WithdrawalHistory items={data.withdrawals} />}
+        <h3 className="text-base font-semibold text-fg">Histórico de saques e pagamentos</h3>
+        {data.withdrawals.length === 0 ? <EmptyState message="Nenhum saque ou pagamento ainda." /> : <WithdrawalHistory items={data.withdrawals} />}
       </section>
 
       <OwnWithdrawModal onClose={() => setOpen(false)} open={open} wallet={data} />
+      <PayPixModal onClose={() => setPayOpen(false)} open={payOpen} wallet={data} />
     </div>
   );
 }
