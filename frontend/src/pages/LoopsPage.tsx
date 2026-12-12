@@ -203,7 +203,10 @@ export function LoopsPage() {
   });
   const deleteLoop = useMutation({
     mutationFn: (id: string) => apiRequest(`/api/loops/${id}`, { method: "DELETE" }),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["loops"] }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["loops"] });
+      window.dispatchEvent(new CustomEvent("flashpost-toast", { detail: "Loop excluído com sucesso." }));
+    },
   });
   const removeLoopMedia = useMutation({
     mutationFn: ({ loopId, mediaId }: { loopId: string; mediaId: string }) =>
@@ -1262,14 +1265,22 @@ export function LoopsPage() {
                       {loop.status === "active" ? <Pause size={15} /> : <Play size={15} />}
                     </button>
                     )}
-                    {loops.data.can_delete && (
+                    {loops.data.can_delete && !loop.linked && (
                       <button
                         className="grid size-9 place-items-center rounded-lg border border-danger/30 text-danger hover:bg-danger-soft disabled:opacity-50"
                         type="button"
                         aria-label={`Excluir ${loop.name}`}
+                        title="Excluir loop"
                         disabled={deleteLoop.isPending}
                         onClick={async () => {
-                          if (await confirmAction(`Excluir o loop "${loop.name}" e suas execuções pendentes?`)) {
+                          if (
+                            await confirmAction({
+                              title: `Excluir o loop "${loop.name}"?`,
+                              message: "As execuções pendentes serão canceladas. Esta ação não pode ser desfeita.",
+                              confirmLabel: "Excluir",
+                              danger: true,
+                            })
+                          ) {
                             deleteLoop.mutate(loop.id);
                           }
                         }}
