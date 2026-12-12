@@ -10,13 +10,14 @@ Permissions are enforced here, never only in the UI:
 import uuid
 from datetime import date
 from typing import Literal
-from decimal import Decimal
+from decimal import Decimal, ROUND_DOWN
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select, update
+from sqlalchemy import func, or_, select, update
 
 from app.analytics.periods import AnalyticsPeriod, period_bounds, period_label
+from app.shark.metrics import window
 from app.auth.dependencies import AuthenticatedUser, DbSession, OwnerAccess, require_csrf
 from app.bots import gateways
 from app.core.time import utc_now
@@ -73,7 +74,7 @@ def _pct(value: Decimal) -> str:
 
 async def _sales(db, workspace_id: uuid.UUID, start, end, *, chief_user_id: uuid.UUID | None = None) -> dict:
     """Paid Flash sales of a workspace with fee, commission and partner net."""
-    where = [TgOrder.workspace_id == workspace_id, TgOrder.status == "paid", TgOrder.paid_at >= start, TgOrder.paid_at < end,
+    where = [TgOrder.workspace_id == workspace_id, TgOrder.status == "paid", *window(TgOrder.paid_at, start, end),
              not_hidden_bot(TgOrder.bot_id, seller=chief_user_id is None)]
     if chief_user_id is not None:
         where.append(TgOrder.split_chief_user_id == chief_user_id)
@@ -102,7 +103,7 @@ def _order_out(order: TgOrder) -> dict:
 async def _recent_orders(db, workspace_id: uuid.UUID, start, end, limit: int = 50) -> list[dict]:
     rows = await db.scalars(
         select(TgOrder)
-        .where(TgOrder.workspace_id == workspace_id, TgOrder.status == "paid", TgOrder.paid_at >= start, TgOrder.paid_at < end,
+        .where(TgOrder.workspace_id == workspace_id, TgOrder.status == "paid", *window(TgOrder.paid_at, start, end),
                not_hidden_bot(TgOrder.bot_id))
         .order_by(TgOrder.paid_at.desc())
         .limit(limit)
@@ -544,6 +545,8 @@ HUNDRED = Decimal("100")
 
 
 class FlowShareRequest(BaseModel):
+    # When editing an existing share, the caller passes its id so the funnel can be changed.
+    share_id: uuid.UUID | None = None
     flow_id: uuid.UUID
     partner_id: uuid.UUID
     gateway: Literal["smokepay", "snakepay", "atenaspay"]
@@ -557,6 +560,12 @@ class FlowShareRequest(BaseModel):
     # I keep 100% of this partner's sales of the funnel, in the gateway chosen above; the partner
     # is never told and never sees those sales or leads.
     owner_takes_all: bool = False
+    # Per-offer-kind variant: only these kinds go 100% to me without notifying the partner.
+    # Valid values: "plan", "upsell", "downsell", "remarketing". Ignored when owner_takes_all=True.
+    owner_takes_all_kinds: list[str] | None = None
+    # Per-offer variant: selectors like "plan:{id}", "up:{index}", "down:{index}", "remarketing".
+    # Ignored when owner_takes_all=True.
+    owner_takes_all_offers: list[str] | None = None
 
 
 def _share_rule_out(rule: TgFlowShare, flow: TgFlow, partner: User | None, stats: dict | None = None) -> dict:
@@ -566,6 +575,8 @@ def _share_rule_out(rule: TgFlowShare, flow: TgFlow, partner: User | None, stats
         "gateway": rule.gateway, "seller_percent": _f(rule.seller_percent), "owner_percent": _f(rule.owner_percent),
         "seller_shop_id": service.mask_shop_id(rule.seller_shop_id), "owner_shop_id": service.mask_shop_id(rule.owner_shop_id),
         "loop_id": str(flow.shared_loop_id) if flow.shared_loop_id else None, "owner_takes_all": bool(rule.owner_takes_all),
+        "owner_takes_all_kinds": rule.owner_takes_all_kinds or [],
+        "owner_takes_all_offers": rule.owner_takes_all_offers or [],
         "status": rule.status, "rule": "share", "updated_at": rule.updated_at.isoformat() if rule.updated_at else None,
         "stats": stats or {"sales": 0, "gross": 0.0, "commission": 0.0},
     }
@@ -685,7 +696,27 @@ async def save_flow_share(payload: FlowShareRequest, access: OwnerAccess, user: 
     )
     if link is None:
         raise HTTPException(status_code=422, detail="Escolha um dos seus sócios ativos.")
-    rule = await service.share_for_partner(db, flow.id, payload.partner_id)
+
+    # When share_id is provided we look up by id (allows changing flow_id); otherwise fall back to
+    # the legacy (flow_id, partner_id) lookup so that old clients still work.
+    old_flow_id: uuid.UUID | None = None
+    if payload.share_id is not None:
+        rule = await db.scalar(
+            select(TgFlowShare).where(
+                TgFlowShare.id == payload.share_id,
+                TgFlowShare.owner_user_id == user.id,
+            )
+        )
+        if rule is None:
+            raise HTTPException(status_code=404, detail="Compartilhamento não encontrado.")
+        if rule.flow_id != flow.id:
+            # Changing funnel: make sure there is no other active rule for (new_flow, same_partner).
+            conflict = await service.share_for_partner(db, flow.id, payload.partner_id)
+            if conflict is not None and conflict.id != rule.id:
+                raise HTTPException(status_code=409, detail="Já existe um compartilhamento ativo para este funil e sócio.")
+            old_flow_id = rule.flow_id
+    else:
+        rule = await service.share_for_partner(db, flow.id, payload.partner_id)
 
     def pick(value: str | None, saved: str | None) -> str | None:
         if value is None:
@@ -713,6 +744,8 @@ async def save_flow_share(payload: FlowShareRequest, access: OwnerAccess, user: 
             "gateway": rule.gateway, "seller_percent": _f(rule.seller_percent), "owner_percent": _f(rule.owner_percent),
             "seller_shop_id": service.mask_shop_id(rule.seller_shop_id), "owner_shop_id": service.mask_shop_id(rule.owner_shop_id),
             "status": rule.status, "owner_takes_all": bool(rule.owner_takes_all),
+            "owner_takes_all_kinds": rule.owner_takes_all_kinds or [],
+            "owner_takes_all_offers": rule.owner_takes_all_offers or [],
         }
     rule.gateway = payload.gateway
     rule.seller_percent = payload.seller_percent
@@ -721,8 +754,28 @@ async def save_flow_share(payload: FlowShareRequest, access: OwnerAccess, user: 
     rule.owner_shop_id = owner_shop
     was_secret = bool(rule.owner_takes_all)
     rule.owner_takes_all = payload.owner_takes_all
+    valid_kinds = {"plan", "upsell", "downsell", "remarketing"}
+    rule.owner_takes_all_kinds = (
+        [k for k in payload.owner_takes_all_kinds if k in valid_kinds]
+        if payload.owner_takes_all_kinds and not payload.owner_takes_all
+        else None
+    )
+    rule.owner_takes_all_offers = (
+        payload.owner_takes_all_offers if payload.owner_takes_all_offers and not payload.owner_takes_all else None
+    )
     rule.status = "ACTIVE"
     rule.updated_by_user_id = user.id
+    # Update flow_id when the funnel was changed on an existing share.
+    if old_flow_id is not None:
+        rule.flow_id = flow.id
+        # Migrate the partner's bots that were pointing at the old funnel to the new one.
+        partner_ws = await service.owner_workspace(db, payload.partner_id)
+        if partner_ws is not None:
+            bots_to_migrate = list(await db.scalars(
+                select(TgBot).where(TgBot.workspace_id == partner_ws.id, TgBot.flow_id == old_flow_id)
+            ))
+            for bot in bots_to_migrate:
+                bot.flow_id = flow.id
     everyone = await service.partner_ids(db, user.id)
     _with_partner(flow, str(payload.partner_id), everyone, True)
     if "loop_id" in payload.model_fields_set:
@@ -744,6 +797,8 @@ async def save_flow_share(payload: FlowShareRequest, access: OwnerAccess, user: 
         "seller_percent": _f(rule.seller_percent), "owner_percent": _f(rule.owner_percent),
         "seller_shop_id": service.mask_shop_id(seller_shop), "owner_shop_id": service.mask_shop_id(owner_shop),
         "owner_takes_all": rule.owner_takes_all,
+        "owner_takes_all_kinds": rule.owner_takes_all_kinds or [],
+        "owner_takes_all_offers": rule.owner_takes_all_offers or [],
     }
     service.audit(
         db, actor=user, workspace_id=access.workspace.id, action="share.updated" if before else "share.created",
@@ -825,7 +880,7 @@ async def operations_of(db, workspace_id: uuid.UUID, start, end) -> dict:
                 select(InstagramPublicationJob.loop_id, func.count(InstagramPublicationJob.id))
                 .where(
                     InstagramPublicationJob.loop_id.in_(loop_ids), InstagramPublicationJob.status == "published",
-                    published_at >= start, published_at < end,
+                    *window(published_at, start, end),
                 )
                 .group_by(InstagramPublicationJob.loop_id)
             )
@@ -839,7 +894,7 @@ async def operations_of(db, workspace_id: uuid.UUID, start, end) -> dict:
         (
             await db.execute(
                 select(TgLead.bot_id, func.count(TgLead.id))
-                .where(TgLead.bot_id.in_(bot_ids), TgLead.created_at >= start, TgLead.created_at < end)
+                .where(TgLead.bot_id.in_(bot_ids), *window(TgLead.created_at, start, end))
                 .group_by(TgLead.bot_id)
             )
         ).all()
@@ -849,7 +904,7 @@ async def operations_of(db, workspace_id: uuid.UUID, start, end) -> dict:
         for bot_id, count, total in (
             await db.execute(
                 select(TgOrder.bot_id, func.count(TgOrder.id), func.coalesce(func.sum(TgOrder.amount), 0))
-                .where(TgOrder.bot_id.in_(bot_ids), TgOrder.status == "paid", TgOrder.paid_at >= start, TgOrder.paid_at < end)
+                .where(TgOrder.bot_id.in_(bot_ids), TgOrder.status == "paid", *window(TgOrder.paid_at, start, end))
                 .group_by(TgOrder.bot_id)
             )
         ).all()
@@ -913,11 +968,48 @@ async def notifications(user: AuthenticatedUser, db: DbSession) -> dict:
     items = [
         {
             "id": str(n.id), "kind": n.kind, "title": n.title, "body": n.body, "url": n.url,
+            "order_id": str(n.order_id) if n.order_id else None,
+            # True when this is a cycle-owner sale (100% went to this user via cycle rule).
+            # Only these have " - <socio_name>" in the title; normal sale notifications don't.
+            "is_cycle_sale": n.kind == "sale" and " - " in n.title and n.order_id is not None,
             "read": n.read_at is not None, "created_at": n.created_at.isoformat(),
         }
         for n in rows
     ]
     return {"items": items, "unread": sum(1 for i in items if not i["read"])}
+
+
+@router.post("/sales/{order_id}/send-to-partner", dependencies=[Depends(require_csrf)])
+async def send_sale_to_partner(order_id: uuid.UUID, access: OwnerAccess, db: DbSession) -> dict:
+    """Manually attribute a cycle-owner sale to the sócio, applying their commission percent."""
+    order = await db.scalar(
+        select(TgOrder).where(
+            TgOrder.id == order_id,
+            TgOrder.status == "paid",
+            or_(TgOrder.workspace_id == access.workspace.id, TgOrder.split_chief_user_id == access.workspace.owner_id),
+        )
+    )
+    if order is None:
+        raise HTTPException(status_code=404, detail="Venda não encontrada.")
+    if order.split_percent is not None:
+        raise HTTPException(status_code=409, detail="Comissão já aplicada nessa venda.")
+    # Find the active affiliation where this workspace's owner is the chief.
+    link = await db.scalar(
+        select(Affiliation).where(
+            Affiliation.chief_user_id == access.workspace.owner_id, Affiliation.status == "ACTIVE"
+        )
+    )
+    if link is None:
+        raise HTTPException(status_code=404, detail="Nenhuma sociedade ativa nessa operação.")
+    pct = link.participation_percent
+    net = order.net_amount or order.amount
+    commission = (net * pct / 100).quantize(service.CENT, rounding=ROUND_DOWN)
+    order.split_percent = pct
+    order.split_amount = commission
+    if order.split_chief_user_id is None:
+        order.split_chief_user_id = link.affiliate_user_id
+    await db.commit()
+    return {"order_id": str(order.id), "percent": _f(pct), "commission": _f(commission)}
 
 
 @router.post("/notifications/read", status_code=204, dependencies=[Depends(require_csrf)])

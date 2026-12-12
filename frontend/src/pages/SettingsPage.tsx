@@ -285,10 +285,20 @@ const WIDGET_THEMES: { id: WidgetTheme; label: string; swatch: string; text: str
   },
 ];
 
+type WidgetPeriod = "today" | "yesterday" | "7d" | "30d" | "this_month";
+const WIDGET_PERIODS: { id: WidgetPeriod; label: string }[] = [
+  { id: "today", label: "Hoje" },
+  { id: "yesterday", label: "Ontem" },
+  { id: "7d", label: "7 dias" },
+  { id: "30d", label: "30 dias" },
+  { id: "this_month", label: "Este mês" },
+];
+
 function IphoneWidgetCard() {
   const isAdmin = useAuth().user?.role === "SUPER_ADMIN";
   const [copied, setCopied] = useState(false);
   const [theme, setTheme] = useState<WidgetTheme>("roxo");
+  const [period, setPeriod] = useState<WidgetPeriod>("today");
   // The look is saved on the account: a tap here changes the installed widget on its next
   // refresh, with no script to copy again.
   const savedTheme = useQuery({
@@ -298,6 +308,17 @@ function IphoneWidgetCard() {
   useEffect(() => {
     if (savedTheme.data?.theme) setTheme(savedTheme.data.theme);
   }, [savedTheme.data?.theme]);
+  const savedPeriod = useQuery({
+    queryKey: ["widget-period"],
+    queryFn: () => apiRequest<{ period: WidgetPeriod }>("/api/widget/period"),
+  });
+  useEffect(() => {
+    if (savedPeriod.data?.period) setPeriod(savedPeriod.data.period);
+  }, [savedPeriod.data?.period]);
+  const pickPeriod = useMutation({
+    mutationFn: (next: WidgetPeriod) =>
+      apiRequest<{ period: WidgetPeriod }>("/api/widget/period", { method: "PUT", body: { period: next } }),
+  });
   const requestUpdate = useMutation({
     mutationFn: () => apiRequest<{ requested: boolean }>("/api/widget/update", { method: "POST" }),
   });
@@ -379,6 +400,36 @@ function IphoneWidgetCard() {
           <span className="text-danger">Não foi possível salvar o tema. Toque de novo.</span>
         ) : (
           <span className="text-muted">Toque num tema para aplicar. No iPhone, também dá para trocar tocando no widget e escolhendo o tema.</span>
+        )}
+      </p>
+      <p className="mt-4 text-xs font-semibold text-fg">Período do widget</p>
+      <div aria-label="Período do widget" className="mt-1.5 flex flex-wrap gap-2" role="radiogroup">
+        {WIDGET_PERIODS.map((item) => (
+          <button
+            aria-checked={period === item.id}
+            className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
+              period === item.id
+                ? "border-accent bg-accent/10 text-accent"
+                : "border-line-soft bg-surface-raised text-fg-2"
+            }`}
+            key={item.id}
+            onClick={() => { setPeriod(item.id); pickPeriod.mutate(item.id); }}
+            role="radio"
+            type="button"
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+      <p className="mt-1.5 min-h-4 text-[11px]" role="status">
+        {pickPeriod.isPending ? (
+          <span className="text-muted">Salvando…</span>
+        ) : pickPeriod.isSuccess ? (
+          <span className="text-success">Período salvo ✓ Clique em "Atualizar widget" para aplicar.</span>
+        ) : pickPeriod.isError ? (
+          <span className="text-danger">Não foi possível salvar. Toque de novo.</span>
+        ) : (
+          <span className="text-muted">O widget mostra os dados do período selecionado. Clique em "Atualizar widget" para aplicar.</span>
         )}
       </p>
       <div className="mt-3 flex flex-wrap gap-2">

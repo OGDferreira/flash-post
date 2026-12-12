@@ -4,6 +4,7 @@ import { ViewsRankingCard } from "@/features/rankings/RankingLists";
 import { isPeriodReady, periodParams, type MetricsPeriod } from "@/features/analytics/period";
 import { usePartnerMe } from "@/features/partners/api";
 import { useState, type ReactNode } from "react";
+import { Modal } from "@/components/ui/Modal";
 import { ConnectInstagramButton } from "@/components/ConnectAccountModal";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -11,6 +12,7 @@ import {
   CircleCheck,
   CircleDollarSign,
   Link2,
+  Plus,
   Receipt,
   UsersRound,
   type LucideIcon,
@@ -31,7 +33,7 @@ const periodOptions: { value: AnalyticsPeriod; label: string }[] = [
   { value: "7d", label: "7 dias" },
   { value: "30d", label: "30 dias" },
   { value: "all", label: "Total" },
-  { value: "custom", label: "Personalizado" },
+  { value: "custom", label: "Datas" },
 ];
 
 function formatCount(value: number | null | undefined): string {
@@ -123,6 +125,112 @@ function MetricCard({
   );
 }
 
+type ConnectionsModalProps = {
+  open: boolean;
+  onClose: () => void;
+  period: string;
+  startDate?: string;
+  endDate?: string;
+};
+
+function fmt(at: string | null) {
+  if (!at) return null;
+  return new Date(at).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+}
+
+function fmtDuration(connectedAt: string | null, disconnectedAt: string | null): string | null {
+  if (!connectedAt || !disconnectedAt) return null;
+  const ms = new Date(disconnectedAt).getTime() - new Date(connectedAt).getTime();
+  if (ms <= 0) return null;
+  const totalMinutes = Math.floor(ms / 60_000);
+  if (totalMinutes < 60) return `< 1 h conectada`;
+  const hours = Math.floor(totalMinutes / 60);
+  if (hours < 24) return `${hours} h conectada`;
+  const days = Math.floor(hours / 24);
+  const remH = hours % 24;
+  return remH > 0 ? `${days}d ${remH}h conectada` : `${days}d conectada`;
+}
+
+const KIND_LABEL: Record<string, string> = {
+  expired: "expirada",
+  restricted: "restrita",
+  suspended: "suspensa",
+  manual: "manual",
+};
+
+function ConnectionsModal({ open, onClose, period, startDate, endDate }: ConnectionsModalProps) {
+  const query = useQuery({
+    queryKey: ["analytics", "period-connections", period, startDate, endDate],
+    queryFn: () => {
+      const params = new URLSearchParams({ period });
+      if (period === "custom" && startDate && endDate) {
+        params.set("start_date", startDate);
+        params.set("end_date", endDate);
+      }
+      return apiRequest<{
+        connected: { username: string; at: string | null }[];
+        disconnected: { username: string; kind: string; reason: string | null; at: string | null; connected_at: string | null }[];
+      }>(`/api/analytics/period-connections?${params}`);
+    },
+    enabled: open,
+    staleTime: 2 * 60_000,
+  });
+
+  const connected = query.data?.connected ?? [];
+  const disconnected = query.data?.disconnected ?? [];
+
+  return (
+    <Modal open={open} onClose={onClose} title="Contas do período" wide>
+      {query.isLoading ? (
+        <p className="text-sm text-muted">Carregando…</p>
+      ) : query.isError ? (
+        <p className="text-sm text-danger">Erro ao carregar. Tente novamente.</p>
+      ) : (
+        <div className="grid grid-cols-2 gap-4 min-h-0">
+          <div>
+            <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-success">
+              Conectadas ({connected.length})
+            </p>
+            {connected.length === 0 ? (
+              <p className="text-sm text-muted">Nenhuma conta conectada.</p>
+            ) : (
+              <ul className="space-y-1.5">
+                {connected.map((acc) => (
+                  <li key={acc.username} className="rounded-lg bg-surface-raised px-3 py-2">
+                    <p className="text-sm font-medium text-fg">@{acc.username}</p>
+                    {acc.at && <p className="text-[11px] text-muted">{fmt(acc.at)}</p>}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+          <div>
+            <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-danger">
+              Desconectadas ({disconnected.length})
+            </p>
+            {disconnected.length === 0 ? (
+              <p className="text-sm text-muted">Nenhuma queda no período.</p>
+            ) : (
+              <ul className="space-y-1.5">
+                {disconnected.map((acc) => (
+                  <li key={acc.username} className="rounded-lg bg-surface-raised px-3 py-2">
+                    <p className="text-sm font-medium text-fg">@{acc.username}</p>
+                    <p className="text-[11px] text-muted">
+                      {KIND_LABEL[acc.kind] ?? acc.kind}
+                      {acc.at ? ` · ${fmt(acc.at)}` : ""}
+                      {fmtDuration(acc.connected_at, acc.at) ? ` · ${fmtDuration(acc.connected_at, acc.at)}` : ""}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+      )}
+    </Modal>
+  );
+}
+
 type DashboardPageProps = {
   /** Sócio: revenue and sales come from the partnership (sales through shared funnels too). */
   partner?: boolean;
@@ -141,6 +249,7 @@ export function DashboardPage({ partner = false, belowTop, showAccounts = true, 
   const [period, setPeriod] = useState<AnalyticsPeriod>("today");
   const [startDate, setStartDate] = useState(localDateInputValue);
   const [endDate, setEndDate] = useState(localDateInputValue);
+  const [showConnectionsModal, setShowConnectionsModal] = useState(false);
   const summary = useQuery({
     queryKey: [
       "analytics",
@@ -345,6 +454,16 @@ export function DashboardPage({ partner = false, belowTop, showAccounts = true, 
                 <Link2 size={16} />
               </span>
               <h2 className="dashboard-metric-title">Conexões do período</h2>
+              {metrics && (metrics.connected_period > 0 || metrics.disconnected_period > 0) && (
+                <button
+                  aria-label="Ver contas do período"
+                  className="btn-ghost ml-auto -mr-1 size-7 !px-0 shrink-0"
+                  onClick={() => setShowConnectionsModal(true)}
+                  type="button"
+                >
+                  <Plus size={14} />
+                </button>
+              )}
             </div>
             <div className="flex items-end gap-3 sm:gap-4">
               <div>
@@ -360,6 +479,13 @@ export function DashboardPage({ partner = false, belowTop, showAccounts = true, 
               {droppedDetail || "Nenhuma queda de conta no período"}
             </p>
           </article>
+          <ConnectionsModal
+            open={showConnectionsModal}
+            onClose={() => setShowConnectionsModal(false)}
+            period={period}
+            startDate={startDate}
+            endDate={endDate}
+          />
           {metricsCards.map((metric) => (
             <MetricCard key={metric.title} {...metric} />
           ))}

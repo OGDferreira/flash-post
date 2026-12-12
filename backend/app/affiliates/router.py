@@ -28,7 +28,7 @@ from app.bots.hidden import not_hidden_bot
 from app.analytics.periods import AnalyticsPeriod, period_bounds, period_label, user_time_zone
 from app.auth.dependencies import AuthenticatedUser, DbSession, OwnerAccess, require_csrf
 from app.core.config import get_settings
-from app.core.time import APP_TIME_ZONE_NAME, BRAZIL_TIME_ZONE, utc_now
+from app.core.time import APP_TIME_ZONE, APP_TIME_ZONE_NAME, BRAZIL_TIME_ZONE, utc_now
 from app.models import (
     Affiliation,
     InstagramAccount,
@@ -214,6 +214,9 @@ class MyChiefResponse(BaseModel):
 class PercentRequest(BaseModel):
     # Below 100: SmokePay refuses splits that take the whole net amount.
     participation_percent: Decimal = Field(ge=0, le=99, decimal_places=2)
+    # Commission cycle: every X sales by the sócio, Y go fully to the chief.
+    commission_cycle_every: int | None = Field(None, ge=2, le=1000)
+    commission_cycle_owner_takes: int | None = Field(None, ge=1, le=999)
 
 
 class AffiliateRow(BaseModel):
@@ -222,6 +225,8 @@ class AffiliateRow(BaseModel):
     full_name: str
     nickname: str
     participation_percent: Decimal
+    commission_cycle_every: int | None = None
+    commission_cycle_owner_takes: int | None = None
     since: str
     accounts_total: int
     accounts_connected: int
@@ -423,6 +428,8 @@ async def _row_for(db: AsyncSession, link: Affiliation, user: User, start, end) 
         full_name=user.full_name,
         nickname=user.nickname,
         participation_percent=percent,
+        commission_cycle_every=link.commission_cycle_every,
+        commission_cycle_owner_takes=link.commission_cycle_owner_takes,
         since=link.created_at.isoformat(),
         accounts_total=accounts_total,
         accounts_connected=accounts_connected,
@@ -479,19 +486,19 @@ async def _bot_numbers(db: AsyncSession, workspace_id, chief_user_id, start, end
                 ),
             ).where(
                 TgOrder.workspace_id == workspace_id, TgOrder.status == "paid",
-                TgOrder.paid_at >= start, TgOrder.paid_at < end, not_hidden_bot(TgOrder.bot_id),
+                *window(TgOrder.paid_at, start, end), not_hidden_bot(TgOrder.bot_id),
             )
         )
     ).one()
     leads = await db.scalar(
         select(func.count(TgLead.id)).where(
-            TgLead.workspace_id == workspace_id, TgLead.created_at >= start, TgLead.created_at < end,
+            TgLead.workspace_id == workspace_id, *window(TgLead.created_at, start, end),
             not_hidden_bot(TgLead.bot_id),
         )
     )
     pix = await db.scalar(
         select(func.count(TgOrder.id)).where(
-            TgOrder.workspace_id == workspace_id, TgOrder.created_at >= start, TgOrder.created_at < end,
+            TgOrder.workspace_id == workspace_id, *window(TgOrder.created_at, start, end),
             not_hidden_bot(TgOrder.bot_id),
         )
     )
@@ -525,9 +532,15 @@ async def list_affiliates(
         )
     ).all()
     rows = [await _row_for(db, link, affiliate, start, end) for link, affiliate in links]
+    label = period_label(start, end, zone)
+    if period == "all" and links:
+        # "Total" has no start bound, so show when the history actually begins: the
+        # oldest partnership. Without this the user only sees "Todo o histórico".
+        first = min(link.created_at for link, _ in links)
+        label = f"Desde {first.astimezone(zone or APP_TIME_ZONE).strftime('%d/%m/%Y')}"
     return AffiliatesResponse(
         period=period,
-        period_label=period_label(start, end, zone),
+        period_label=label,
         time_zone=zone.key if zone else APP_TIME_ZONE_NAME,
         basis=PARTICIPATION_BASIS,
         totals_revenue=sum((row.total_revenue for row in rows), Decimal("0.00")),
@@ -649,9 +662,149 @@ async def set_participation(
             f"{user.full_name} definiu sua comissão em {float(payload.participation_percent):g}%. "
             "O novo percentual vale para as próximas vendas.", "/",
         )
+    # Commission cycle rule.
+    every = payload.commission_cycle_every
+    takes = payload.commission_cycle_owner_takes
+    if every is not None and takes is not None and takes < every:
+        link.commission_cycle_every = every
+        link.commission_cycle_owner_takes = takes
+    elif every is None and takes is None:
+        link.commission_cycle_every = None
+        link.commission_cycle_owner_takes = None
     await db.commit()
     start, end = period_bounds(period, start_date, end_date, utc_now())
     return await _row_for(db, link, affiliate, start, end)
+
+
+@router.get("/{affiliation_id}/sales")
+async def affiliate_sales(
+    affiliation_id: UUID,
+    access: OwnerAccess,
+    user: AuthenticatedUser,
+    db: DbSession,
+    period: AnalyticsPeriod = "30d",
+    start_date: date | None = None,
+    end_date: date | None = None,
+) -> dict:
+    """All paid orders from this affiliate's workspace that credited the current chief user.
+    Returns both normal split (split_percent IS NOT NULL) and cycle-owner (split_percent IS NULL)
+    orders so the chief can see every commission and optionally send a cut back."""
+    link, _affiliate = await _own_link(db, user, affiliation_id)
+    workspace = await _affiliate_workspace(db, _affiliate.id)
+    if workspace is None:
+        return {"items": [], "totals": {"commission_sales": 0, "commission_total": Decimal("0.00"), "cycle_sales": 0, "cycle_total": Decimal("0.00")}}
+    start, end = period_bounds(period, start_date, end_date, utc_now())
+    rows = (
+        await db.execute(
+            select(
+                TgOrder.id,
+                TgOrder.offer_name,
+                TgOrder.amount,
+                TgOrder.gateway_fee,
+                TgOrder.split_percent,
+                TgOrder.split_amount,
+                TgOrder.paid_at,
+                TgLead.first_name,
+                TgLead.username,
+            )
+            .join(TgLead, TgLead.id == TgOrder.lead_id)
+            .where(
+                TgOrder.workspace_id == workspace.id,
+                TgOrder.split_chief_user_id == user.id,
+                TgOrder.status == "paid",
+                TgOrder.paid_at.is_not(None),
+                *window(TgOrder.paid_at, start, end),
+            )
+            .order_by(TgOrder.paid_at.desc())
+            .limit(500)
+        )
+    ).all()
+    items = []
+    commission_sales = 0
+    commission_total = Decimal("0.00")
+    cycle_sales = 0
+    cycle_total = Decimal("0.00")
+    for r in rows:
+        gross = Decimal(r.amount or 0)
+        fee = Decimal(r.gateway_fee or 0)
+        is_cycle = r.split_percent is None
+        chief_amount = Decimal(r.split_amount or 0) if not is_cycle else (gross - fee)
+        lead_name = r.first_name or (f"@{r.username}" if r.username else "Lead")
+        items.append({
+            "id": str(r.id),
+            "offer_name": r.offer_name,
+            "gross": float(gross),
+            "fee": float(fee),
+            "split_percent": float(r.split_percent) if r.split_percent is not None else None,
+            "chief_amount": float(chief_amount),
+            "paid_at": r.paid_at.isoformat() if r.paid_at else None,
+            "lead_name": lead_name,
+            "is_cycle_owner": is_cycle,
+        })
+        if is_cycle:
+            cycle_sales += 1
+            cycle_total += chief_amount
+        else:
+            commission_sales += 1
+            commission_total += chief_amount
+    return {
+        "items": items,
+        "totals": {
+            "commission_sales": commission_sales,
+            "commission_total": float(commission_total),
+            "cycle_sales": cycle_sales,
+            "cycle_total": float(cycle_total),
+        },
+    }
+
+
+class SendCommissionRequest(BaseModel):
+    percent: Decimal = Field(ge=0, le=100, decimal_places=2)
+
+
+@router.post("/{affiliation_id}/sales/{order_id}/send-commission", dependencies=[Depends(require_csrf)])
+async def send_commission_to_affiliate(
+    affiliation_id: UUID,
+    order_id: UUID,
+    payload: SendCommissionRequest,
+    access: OwnerAccess,
+    user: AuthenticatedUser,
+    db: DbSession,
+) -> dict:
+    """Apply a custom commission percent to a cycle-owner order, crediting the sócio."""
+    from decimal import ROUND_DOWN
+    from app.partners import service as _svc
+
+    link, affiliate = await _own_link(db, user, affiliation_id)
+    workspace = await _affiliate_workspace(db, affiliate.id)
+    if workspace is None:
+        raise HTTPException(status_code=404, detail="Workspace do filiado não encontrado.")
+    order = await db.scalar(
+        select(TgOrder).where(
+            TgOrder.id == order_id,
+            TgOrder.workspace_id == workspace.id,
+            TgOrder.status == "paid",
+            TgOrder.split_chief_user_id == user.id,
+        )
+    )
+    if order is None:
+        raise HTTPException(status_code=404, detail="Venda não encontrada.")
+    if order.split_percent is not None:
+        raise HTTPException(status_code=409, detail="Comissão já aplicada nessa venda.")
+    pct = payload.percent
+    net = order.net_amount or order.amount
+    commission = (net * pct / 100).quantize(Decimal("0.01"), rounding=ROUND_DOWN)
+    order.split_percent = pct
+    order.split_amount = commission
+    # split_chief_user_id already points to the chief; record affiliate as well
+    await _svc.notify_user(
+        db, affiliate.id, "partner-commission",
+        "Comissão enviada pelo sócio",
+        f"Você recebeu {float(pct):g}% (R$ {float(commission):,.2f}) de uma venda de {order.offer_name}.",
+        "/",
+    )
+    await db.commit()
+    return {"order_id": str(order.id), "percent": float(pct), "commission": float(commission)}
 
 
 @router.delete("/{affiliation_id}", status_code=204, dependencies=[Depends(require_csrf)])

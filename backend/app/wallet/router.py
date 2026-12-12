@@ -22,7 +22,7 @@ from app.auth.dependencies import AuthenticatedUser, DbSession, SuperAdminUser, 
 from app.core.time import BRAZIL_TIME_ZONE, utc_now
 from app.bots import atenaspay, smokepay, snakepay
 from app.core.config import get_settings
-from app.models import FinancialWithdrawal, TgOrder, User, Workspace
+from app.models import FinancialWithdrawal, ForwardedSale, TgBot, TgLead, TgOrder, User, Workspace
 from app.models import Affiliation
 from app.partners.service import owner_workspace, partner_link, shop_ref
 from app.wallet import atenas_withdrawals, snake_withdrawals
@@ -56,6 +56,7 @@ class WithdrawalRequest(BaseModel):
     pix_key_type: Literal["cpf", "cnpj", "email", "phone", "random"] | None = None
     pix_key: str | None = Field(default=None, max_length=140)
     note: str | None = Field(default=None, max_length=240)
+    kind: Literal["withdrawal", "payment"] = "withdrawal"
 
     @field_validator("pix_key", "note")
     @classmethod
@@ -145,7 +146,13 @@ async def balances(db, user: User, workspace_id: uuid.UUID) -> dict:
     def total(statuses: tuple[str, ...], gateway: str | None = None) -> Decimal:
         return sum((_money(v) for (g, st), v in sums.items() if st in statuses and gateway in (None, g)), Decimal("0.00"))
 
-    earned = _money(own) + _money(commissions)
+    # Forwarded sales: the chief redistributed some of their sales to this sócio.
+    forwarded_net = await db.scalar(
+        select(func.coalesce(func.sum(ForwardedSale.affiliate_net), 0)).where(
+            ForwardedSale.target_workspace_id == workspace_id
+        )
+    )
+    earned = _money(own) + _money(commissions) + _money(forwarded_net)
     smoke_out = total(("PAID", "PROCESSING", "REQUESTED"), "smokepay")
     return {
         "earned": earned,
@@ -167,15 +174,50 @@ async def snakepay_breakdown(db, user: User, workspace_id: uuid.UUID) -> dict[st
             TgOrder.workspace_id == workspace_id, *paid_snake
         )
     )
+    # SnakePay routes the affiliate (sócio) split directly to the chief's ShopId at the
+    # gateway level, so the workspace owner's account only receives net_amount minus that
+    # outgoing split — not the full net_amount.
+    commissions_out = await db.scalar(
+        select(func.coalesce(func.sum(TgOrder.split_amount), 0)).where(
+            TgOrder.workspace_id == workspace_id,
+            TgOrder.split_chief_user_id.is_not(None),
+            *paid_snake,
+        )
+    )
     commissions = await db.scalar(
         select(func.coalesce(func.sum(TgOrder.split_amount), 0)).where(TgOrder.split_chief_user_id == user.id, *paid_snake)
     )
     fees = Decimal("0.00")
     if user.platform_role == "SUPER_ADMIN":
+        # For Super Admin chief, gateways.py never adds an explicit SnakePay split instruction
+        # (the comment "stays in platform account" only holds when the sócio uses the platform
+        # key — payment goes to the platform ShopId so the commission is implicit). When a sócio
+        # has their own SnakePay key, the payment goes to their own account and the commission
+        # never reaches the platform account. Only count commissions/fees from platform-key
+        # workspaces (snakepay_api_key_encrypted IS NULL).
+        commissions = await db.scalar(
+            select(func.coalesce(func.sum(TgOrder.split_amount), 0))
+            .join(Workspace, Workspace.id == TgOrder.workspace_id)
+            .where(
+                TgOrder.split_chief_user_id == user.id,
+                Workspace.snakepay_api_key_encrypted.is_(None),
+                *paid_snake,
+            )
+        )
         fees = _money(await db.scalar(
-            select(func.coalesce(func.sum(TgOrder.platform_fee), 0)).where(TgOrder.workspace_id != workspace_id, *paid_snake)
+            select(func.coalesce(func.sum(TgOrder.platform_fee), 0))
+            .join(Workspace, Workspace.id == TgOrder.workspace_id)
+            .where(
+                TgOrder.workspace_id != workspace_id,
+                Workspace.snakepay_api_key_encrypted.is_(None),
+                *paid_snake,
+            )
         ))
-    return {"sales": _money(own), "commissions": _money(commissions), "fees": fees}
+    return {
+        "sales": max(Decimal("0.00"), _money(own) - _money(commissions_out)),
+        "commissions": _money(commissions),
+        "fees": fees,
+    }
 
 
 async def _falcon_fees(db) -> dict:
@@ -238,8 +280,15 @@ async def month_revenue_by_bot(db, workspace_id: uuid.UUID) -> tuple[Decimal, De
     start, now = _month_start()
     gross, _net, _sales, _no_amount, flash = await _revenue_between(db, workspace_id, start, now)
     commissions = await month_commissions(db, workspace_id)
+    forwarded = _money(await db.scalar(
+        select(func.coalesce(func.sum(ForwardedSale.amount), 0)).where(
+            ForwardedSale.target_workspace_id == workspace_id,
+            ForwardedSale.created_at >= start,
+            ForwardedSale.created_at < now,
+        )
+    ))
     shark = _money(gross) - _money(flash)
-    return _money(gross) + commissions, shark, _money(flash) + commissions
+    return _money(gross) + commissions + forwarded, shark, _money(flash) + commissions + forwarded
 
 
 async def total_flash_revenue(db, workspace_id: uuid.UUID) -> Decimal:
@@ -249,7 +298,12 @@ async def total_flash_revenue(db, workspace_id: uuid.UUID) -> Decimal:
 
     since = datetime(2000, 1, 1, tzinfo=timezone.utc)
     _gross, _net, _sales, _no_amount, flash = await _revenue_between(db, workspace_id, since, utc_now())
-    return _money(flash) + await month_commissions(db, workspace_id, since)
+    forwarded_total = _money(await db.scalar(
+        select(func.coalesce(func.sum(ForwardedSale.amount), 0)).where(
+            ForwardedSale.target_workspace_id == workspace_id
+        )
+    ))
+    return _money(flash) + await month_commissions(db, workspace_id, since) + forwarded_total
 
 
 def goal_progress(revenue: Decimal) -> dict:
@@ -339,6 +393,7 @@ def _withdrawal_out(item: FinancialWithdrawal, owner: str | None = None) -> dict
         "pix_key_type": item.pix_key_type, "pix_key": item.pix_key, "owner": owner,
         "fee": float(item.fee) if item.fee is not None else None,
         "e2e_id": item.gateway_e2e_id,
+        "kind": item.kind or "withdrawal",
         "created_at": item.created_at.isoformat() if item.created_at else None,
         "processed_at": item.processed_at.isoformat() if item.processed_at else None,
     }
@@ -449,10 +504,13 @@ async def _wallet_numbers(db, user: User, workspace: Workspace, shop: str | None
             "gateway": "snakepay", "available": float(snake_balance), "withdrawable": float(snake_balance), "fee": None,
             "ready": snake_ready, "estimated": snake_estimated, "min": float(snake_withdrawals.cashout.MIN_AMOUNT),
         })
-    if shop is not None and atenaspay.api_configured():
+    if atenaspay.api_configured() and (shop is not None or user.platform_role == "SUPER_ADMIN"):
         try:
-            await atenas_withdrawals.reconcile(db, workspace, shop)
-            atenas_balance = await atenaspay.shop_balance(shop)
+            if shop is not None:
+                await atenas_withdrawals.reconcile(db, workspace, shop)
+                atenas_balance = await atenaspay.shop_balance(shop)
+            else:
+                atenas_balance = await atenaspay.main_balance()
             atenas_estimated = False
         except atenaspay.AtenaspayError as exc:
             logger.warning("Athenas Pay wallet lookup failed (HTTP %s).", exc.status)
@@ -490,7 +548,7 @@ async def _snake_balance(db, workspace: Workspace, received: Decimal) -> tuple[D
         try:
             value = await snakepay.wallet_balance(key)
         except snakepay.SnakepayError as exc:
-            logger.warning("SnakePay wallet lookup failed (HTTP %s).", exc.status)
+            logger.warning("SnakePay wallet lookup failed: %s", exc)
         else:
             _SNAKE_BALANCES[tag] = (time.monotonic(), value)
             return value, False
@@ -569,6 +627,50 @@ async def wallet_period(
         )).one()
         out["fees"], out["fees_count"] = float(_money(total)), int(count)
     return out
+
+
+@router.get("/period-sales")
+async def wallet_period_sales(
+    user: AuthenticatedUser, db: DbSession, period: AnalyticsPeriod = "today",
+    start_date: date | None = None, end_date: date | None = None,
+) -> dict:
+    """Individual Flash Bot sales for the wallet's period filter."""
+    workspace = await _workspace_for(db, user)
+    start, end = period_bounds(period, start_date, end_date, utc_now())
+    since = start or datetime(2000, 1, 1, tzinfo=timezone.utc)
+    until = min(end, utc_now()) if end else utc_now()
+    rows = (
+        await db.execute(
+            select(
+                TgOrder.id, TgOrder.amount, TgOrder.kind, TgOrder.paid_at,
+                TgLead.first_name, TgLead.username,
+                TgBot.username.label("bot_username"),
+            )
+            .join(TgLead, TgLead.id == TgOrder.lead_id)
+            .join(TgBot, TgBot.id == TgOrder.bot_id)
+            .where(
+                TgOrder.workspace_id == workspace.id,
+                TgOrder.status == "paid",
+                TgOrder.paid_at >= since,
+                TgOrder.paid_at < until,
+            )
+            .order_by(TgOrder.paid_at.desc())
+            .limit(200)
+        )
+    ).all()
+    kind_label = {"plan": "Plano", "upsell": "Upsell", "downsell": "Downsell", "remarketing": "Remarketing", "mimo": "Mimo"}
+    items = [
+        {
+            "id": str(r.id),
+            "amount": float(_money(r.amount)),
+            "kind": kind_label.get(r.kind, r.kind or ""),
+            "paid_at": r.paid_at.isoformat() if r.paid_at else None,
+            "lead": f"@{r.username}" if r.username else (r.first_name or "Lead"),
+            "bot": r.bot_username or "",
+        }
+        for r in rows
+    ]
+    return {"items": items, "total": sum(i["amount"] for i in items), "count": len(items)}
 
 
 @router.get("/falcon-fees")
@@ -676,6 +778,38 @@ async def request_withdrawal(payload: WithdrawalRequest, user: AuthenticatedUser
     return await _dispatch(db, user, user, workspace, payload)
 
 
+class PayPixRequest(BaseModel):
+    """Send money from the platform wallet to any PIX key (like a bank transfer)."""
+    amount: Decimal = Field(gt=0, max_digits=12, decimal_places=2)
+    gateway: Literal["smokepay", "snakepay", "atenaspay"] = "smokepay"
+    pix_key_type: Literal["cpf", "cnpj", "email", "phone", "random"]
+    pix_key: str = Field(min_length=3, max_length=140)
+    note: str | None = Field(default=None, max_length=240)
+
+    @field_validator("pix_key", "note")
+    @classmethod
+    def _strip(cls, value: str | None) -> str | None:
+        value = (value or "").strip()
+        return value or None
+
+
+@router.post("/pay", status_code=201, dependencies=[Depends(require_csrf)])
+async def pay_pix(payload: PayPixRequest, user: AuthenticatedUser, db: DbSession) -> dict:
+    """Pay any PIX key from the platform wallet — like a bank transfer."""
+    if await withdrawals_blocked_for(db, user):
+        raise HTTPException(status_code=403, detail="Os saques estão bloqueados pelo administrador.")
+    workspace = await _workspace_for(db, user)
+    req = WithdrawalRequest(
+        amount=payload.amount,
+        gateway=payload.gateway,
+        pix_key_type=payload.pix_key_type,
+        pix_key=payload.pix_key,
+        note=payload.note,
+        kind="payment",
+    )
+    return await _dispatch(db, user, user, workspace, req)
+
+
 async def _dispatch(db, actor: User, owner: User, workspace: Workspace, payload: WithdrawalRequest) -> dict:
     """``actor`` asked for it; ``owner`` owns the money (the same, or a partner for the Super Admin)."""
     if payload.gateway == "snakepay":
@@ -689,6 +823,7 @@ async def _dispatch(db, actor: User, owner: User, workspace: Workspace, payload:
         item = await snake_withdrawals.withdraw(
             db, actor, workspace, amount=None if payload.withdraw_all else payload.amount.quantize(CENT),
             pix_key=pix_key, key_type=payload.pix_key_type, estimate=estimate,
+            kind=payload.kind,
         )
         _SNAKE_BALANCES.clear()  # the next look shows the balance after this withdrawal
         await db.refresh(item)
@@ -706,9 +841,10 @@ async def _dispatch(db, actor: User, owner: User, workspace: Workspace, payload:
             actor,
             workspace,
             amount=payload.amount.quantize(CENT),
-            shop_ref=shop_ref(workspace.id),
+            shop_ref=_shop_for(owner, workspace),
             pix_key=pix_key,
             key_type=payload.pix_key_type,
+            kind=payload.kind,
         )
         await db.refresh(item)
         return _withdrawal_out(item)
@@ -720,7 +856,7 @@ async def _dispatch(db, actor: User, owner: User, workspace: Workspace, payload:
 async def _withdraw(db, user: User, workspace: Workspace, shop: str | None, payload: WithdrawalRequest) -> dict:
     """Pays out ``workspace``'s SmokePay balance; ``user`` is who asked for it."""
     amount = payload.amount.quantize(CENT)
-    if shop is not None and amount < MIN_WITHDRAWAL:
+    if payload.kind == "withdrawal" and shop is not None and amount < MIN_WITHDRAWAL:
         raise HTTPException(status_code=422, detail=f"O saque mínimo é R$ {MIN_WITHDRAWAL:.2f}".replace(".", ",") + ".")
     if not payload.pix_key or not payload.pix_key_type:
         raise HTTPException(status_code=422, detail="Informe a chave Pix que vai receber.")
@@ -752,6 +888,7 @@ async def _withdraw(db, user: User, workspace: Workspace, shop: str | None, payl
     item = FinancialWithdrawal(
         workspace_id=workspace.id, created_by_user_id=user.id, amount=amount, note=payload.note,
         status="PROCESSING", pix_key_type=payload.pix_key_type, pix_key=pix_key,
+        kind=payload.kind,
     )
     db.add(item)
     await db.commit()

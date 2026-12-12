@@ -847,7 +847,7 @@ async def _selected_with_folders(
     from app.instagram.folder_automation import folder_accounts
     from app.models import InstagramProfileFolder
 
-    valid_folders = set(
+    valid_folders = list(
         (
             await db.scalars(
                 select(InstagramProfileFolder.id).where(
@@ -856,20 +856,15 @@ async def _selected_with_folders(
                 )
             )
         ).all()
-    ) if folder_ids else set()
-    if valid_folders != set(folder_ids):
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="Uma ou mais pastas não pertencem a este workspace.",
-        )
+    ) if folder_ids else []
     accounts = await _validate_selected_accounts(workspace_id, account_ids, db, editing)
     known = {account.id for account in accounts}
     extra = [
         account
-        for account in await folder_accounts(db, workspace_id, [str(item) for item in folder_ids])
+        for account in await folder_accounts(db, workspace_id, [str(item) for item in valid_folders])
         if account.id not in known and account.token_expires_at and account.token_expires_at > utc_now()
     ]
-    return [*accounts, *extra], [str(item) for item in folder_ids]
+    return [*accounts, *extra], [str(item) for item in valid_folders]
 
 
 async def _validate_selected_media(

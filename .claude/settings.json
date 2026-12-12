@@ -1,0 +1,7 @@
+{
+  "permissions": {
+    "allow": [
+      "mcp__hostinger__execute(operation: vps_docker_update)"
+    ]
+  }
+}

@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from "react";
-import { ArrowDownToLine, CheckCircle2, Clock, Star, Trophy, Wallet as WalletIcon, X, XCircle } from "lucide-react";
+import { useRef, useState, type FormEvent } from "react";
+import { ArrowDownToLine, CheckCircle2, Clock, Plus, QrCode, Send, Star, Trophy, Wallet as WalletIcon, X, XCircle } from "lucide-react";
 
 import { EmptyState, ErrorState, LoadingState } from "@/components/PageState";
 import { Modal } from "@/components/ui/Modal";
@@ -18,6 +18,48 @@ type PeriodNumbers = {
   fees?: number;
   fees_count?: number;
 };
+
+type PeriodSaleItem = { id: string; amount: number; kind: string; paid_at: string | null; lead: string; bot: string };
+
+function useWalletPeriodSales(period: MetricsPeriod, enabled: boolean) {
+  return useQuery({
+    queryKey: ["wallet", "period-sales", periodParams(period)],
+    queryFn: () => apiRequest<{ items: PeriodSaleItem[]; total: number; count: number }>(`/api/wallet/period-sales?${new URLSearchParams(periodParams(period))}`),
+    enabled: enabled && isPeriodReady(period),
+    placeholderData: (previous) => previous,
+  });
+}
+
+function PeriodSalesModal({ period, onClose }: { period: MetricsPeriod; onClose: () => void }) {
+  const sales = useWalletPeriodSales(period, true);
+  const items = sales.data?.items ?? [];
+  const fmt = (iso: string | null) =>
+    iso ? new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
+  return (
+    <Modal onClose={onClose} open title="Vendas do período">
+      {sales.isLoading ? (
+        <p className="py-4 text-center text-sm text-muted">Carregando…</p>
+      ) : items.length === 0 ? (
+        <p className="py-4 text-center text-sm text-muted">Nenhuma venda no período.</p>
+      ) : (
+        <div className="space-y-1">
+          <p className="text-xs text-muted">{sales.data?.count ?? 0} venda(s) · {brl(sales.data?.total ?? 0)}</p>
+          <ul className="divide-y divide-line-soft">
+            {items.map((item) => (
+              <li className="flex items-center justify-between gap-3 py-2.5" key={item.id}>
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium text-fg">{item.lead}</p>
+                  <p className="text-[11px] text-muted">{item.bot} · {item.kind} · {fmt(item.paid_at)}</p>
+                </div>
+                <span className="shrink-0 text-sm font-semibold text-success">{brl(item.amount)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </Modal>
+  );
+}
 
 /** The cards that follow the wallet's period filter (revenue, commissions, Flash fees). */
 function useWalletPeriod(period: MetricsPeriod) {
@@ -593,10 +635,15 @@ export function WithdrawalHistory({ items }: { items: Withdrawal[] }) {
     <ul className="divide-y divide-[color:var(--color-line-soft)]">
       {items.map((item) => {
         const info = statusInfo[item.status];
+        const isPayment = item.kind === "payment";
         return (
           <li className="flex items-center justify-between gap-3 py-2.5 text-sm" key={item.id}>
             <span className="min-w-0">
-              <span className="block font-semibold text-fg">{brl(item.amount)}</span>
+              <span className="flex items-center gap-1.5">
+                {isPayment ? <Send className="shrink-0 text-accent" size={12} /> : <ArrowDownToLine className="shrink-0 text-muted" size={12} />}
+                <span className="font-semibold text-fg">{brl(item.amount)}</span>
+                {isPayment && <span className="rounded-full bg-brand-soft px-1.5 py-0.5 text-[10px] font-medium text-accent">Pagamento</span>}
+              </span>
               <span className="block truncate text-[11px] text-muted">
                 {when(item.created_at)}
                 {item.gateway && ` · ${GATEWAY_NAMES[item.gateway]}`}
@@ -618,9 +665,227 @@ export function WithdrawalHistory({ items }: { items: Withdrawal[] }) {
   );
 }
 
+/** Pay any PIX key from the wallet balance — like a bank transfer. */
+function PayPixModal({ wallet, open, onClose }: { wallet: Wallet; open: boolean; onClose: () => void }) {
+  const { pay } = useWalletMutations();
+  const [picked, setPicked] = useState<GatewayBalance | null>(null);
+  const close = () => { setPicked(null); onClose(); };
+  if (picked) return <PayPixFormModal gateway={picked} onClose={close} open={open} request={pay} />;
+  return (
+    <GatewayChooser
+      gateways={wallet.gateways ?? []}
+      onClose={close}
+      onPick={setPicked}
+      open={open}
+      title="De qual carteira você quer pagar?"
+    />
+  );
+}
+
+// --- PIX QR helpers ---
+
+function emvField(payload: string, id: string): string | null {
+  let pos = 0;
+  while (pos + 4 <= payload.length) {
+    const fid = payload.slice(pos, pos + 2);
+    const len = parseInt(payload.slice(pos + 2, pos + 4), 10);
+    if (isNaN(len)) break;
+    const val = payload.slice(pos + 4, pos + 4 + len);
+    if (fid === id) return val;
+    pos += 4 + len;
+  }
+  return null;
+}
+
+function detectPixKeyType(key: string): string {
+  if (/^\+55\d{10,11}$/.test(key)) return "phone";
+  if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(key)) return "email";
+  const digits = key.replace(/\D/g, "");
+  if (digits.length === 14) return "cnpj";
+  if (digits.length === 11) return "cpf";
+  return "random";
+}
+
+function parsePixQr(raw: string): { keyType: string; pixKey: string } | null {
+  const mai = emvField(raw, "26");
+  if (!mai) return null;
+  const key = emvField(mai, "01");
+  if (!key || key.length < 3) return null;
+  return { keyType: detectPixKeyType(key), pixKey: key };
+}
+
+async function readQrFromFile(file: File): Promise<string | null> {
+  if (!("BarcodeDetector" in window)) return null;
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const bd = new (window as any).BarcodeDetector({ formats: ["qr_code"] });
+    const bmp = await createImageBitmap(file);
+    const results: { rawValue: string }[] = await bd.detect(bmp);
+    return results[0]?.rawValue ?? null;
+  } catch {
+    return null;
+  }
+}
+
+// --- end PIX QR helpers ---
+
+function PayPixFormModal({ gateway, open, onClose, request }: {
+  gateway: GatewayBalance;
+  open: boolean;
+  onClose: () => void;
+  request: { mutate: (body: { amount: string; gateway: string; pix_key_type: string; pix_key: string; note?: string }, options: { onSuccess: () => void }) => void; error: unknown; isPending: boolean };
+}) {
+  const [amount, setAmount] = useState("");
+  const [keyType, setKeyType] = useState("cpf");
+  const [pixKey, setPixKey] = useState("");
+  const [note, setNote] = useState("");
+  const [reviewing, setReviewing] = useState(false);
+  const [checked, setChecked] = useState(false);
+  const [scanError, setScanError] = useState<string | null>(null);
+  const [scanning, setScanning] = useState(false);
+  const qrInputRef = useRef<HTMLInputElement>(null);
+  const value = Number(amount.replace(/\./g, "").replace(",", "."));
+  const valid = Number.isFinite(value) && value > 0 && value <= gateway.withdrawable && pixKey.trim().length > 3;
+  const keyLabel = keyTypes.find((item) => item.value === keyType)?.label ?? keyType;
+  const canScan = "BarcodeDetector" in window;
+
+  async function handleQrFile(file: File | null | undefined) {
+    if (!file) return;
+    setScanError(null);
+    setScanning(true);
+    try {
+      const raw = await readQrFromFile(file);
+      if (!raw) { setScanError("Não foi possível ler o QR Code. Tente uma foto mais nítida."); return; }
+      const parsed = parsePixQr(raw);
+      if (!parsed) { setScanError("QR Code lido, mas não é um Pix estático válido."); return; }
+      setKeyType(parsed.keyType);
+      setPixKey(parsed.pixKey);
+    } finally {
+      setScanning(false);
+    }
+  }
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!reviewing) { setReviewing(true); setChecked(false); return; }
+    if (!checked) return;
+    request.mutate(
+      { gateway: gateway.gateway, amount: value.toFixed(2), pix_key_type: keyType, pix_key: pixKey.trim(), note: note.trim() || undefined },
+      { onSuccess: () => { setAmount(""); setPixKey(""); setNote(""); setReviewing(false); onClose(); } },
+    );
+  }
+
+  const close = () => { setReviewing(false); onClose(); };
+  const feeText = gateway.fee !== null ? ` · taxa ${brl(gateway.fee)}` : "";
+
+  return (
+    <Modal
+      description={`Saldo disponível: ${brl(gateway.available)}${gateway.estimated ? " (estimado)" : ""}`}
+      onClose={close}
+      open={open}
+      title={reviewing ? "Confira antes de enviar" : `Pagar via PIX — ${GATEWAY_NAMES[gateway.gateway]}`}
+    >
+      <form className="space-y-4" onSubmit={submit}>
+        {reviewing ? (
+          <>
+            <div className="rounded-2xl border border-warning/40 bg-warning/10 p-4">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-warning">O Pix vai para esta chave</p>
+              <p className="mt-2 text-xs text-muted">Tipo: <b className="text-fg">{keyLabel}</b></p>
+              <p className="mt-1 break-all font-mono text-lg font-semibold text-fg">{pixKey.trim()}</p>
+              <p className="mt-2 text-[11px] text-muted">
+                Confira número por número. Um Pix enviado não pode ser cancelado; se a chave estiver errada, o dinheiro vai para quem for dono dela.
+              </p>
+            </div>
+            <dl className="space-y-1 rounded-xl border border-line-soft bg-surface-inset p-3 text-sm">
+              <div className="flex justify-between"><dt className="text-muted">Valor do pagamento</dt><dd className="font-semibold text-success">{brl(value)}</dd></div>
+              {gateway.fee !== null && gateway.fee > 0 && (
+                <div className="flex justify-between"><dt className="text-muted">Taxa</dt><dd className="font-semibold text-warning">+ {brl(gateway.fee)}</dd></div>
+              )}
+              {note.trim() && <div className="flex justify-between gap-4"><dt className="shrink-0 text-muted">Descrição</dt><dd className="text-right font-medium text-fg">{note.trim()}</dd></div>}
+            </dl>
+            <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-line-soft p-3 text-sm text-fg-2">
+              <input checked={checked} className="mt-0.5 size-5 shrink-0 accent-[var(--brand-c)]" onChange={(event) => setChecked(event.target.checked)} type="checkbox" />
+              Conferi: a chave Pix e o valor estão corretos e a conta é de quem vai receber.
+            </label>
+            {Boolean(request.error) && <p className="text-xs text-danger" role="alert">{errorText(request.error)}</p>}
+            <div className="grid grid-cols-2 gap-2">
+              <button className="btn-secondary" disabled={request.isPending} onClick={() => setReviewing(false)} type="button">Voltar e corrigir</button>
+              <button className="btn-primary" disabled={!checked || request.isPending} type="submit">{request.isPending ? "Enviando…" : "Confirmar e pagar"}</button>
+            </div>
+          </>
+        ) : (
+          <>
+            <label className="block">
+              <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">Valor do pagamento</span>
+              <span className="mt-1 flex items-center gap-2 rounded-xl border border-line bg-surface-inset px-3">
+                <span className="text-sm text-muted">R$</span>
+                <input
+                  autoFocus
+                  className="min-h-12 w-full min-w-0 flex-1 bg-transparent text-2xl font-semibold text-fg outline-none"
+                  inputMode="decimal"
+                  onChange={(event) => setAmount(event.target.value)}
+                  placeholder="0,00"
+                  value={amount}
+                />
+              </span>
+              <span className="mt-1 block text-[11px] text-muted">
+                Saldo disponível {brl(gateway.withdrawable)}{feeText}
+              </span>
+            </label>
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">Chave Pix de destino</span>
+                {canScan && (
+                  <button
+                    aria-label="Ler QR Code"
+                    className="flex items-center gap-1.5 rounded-lg px-2 py-1 text-[11px] font-medium text-brand hover:bg-brand/10 disabled:opacity-50"
+                    disabled={scanning}
+                    onClick={() => { setScanError(null); qrInputRef.current?.click(); }}
+                    type="button"
+                  >
+                    <QrCode size={13} />
+                    {scanning ? "Lendo…" : "Ler QR Code"}
+                  </button>
+                )}
+              </div>
+              <input
+                accept="image/*"
+                capture="environment"
+                className="hidden"
+                onChange={(e) => void handleQrFile(e.target.files?.[0])}
+                ref={qrInputRef}
+                type="file"
+              />
+              {scanError && <p className="text-xs text-danger">{scanError}</p>}
+              <PixKeyField keyType={keyType} onKey={setPixKey} onType={setKeyType} pixKey={pixKey} />
+            </div>
+            <label className="block">
+              <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">Descrição (opcional)</span>
+              <input
+                className="field mt-1"
+                maxLength={240}
+                onChange={(event) => setNote(event.target.value)}
+                placeholder="Ex.: pagamento fornecedor, comissão…"
+                value={note}
+              />
+            </label>
+            {Boolean(request.error) && <p className="text-xs text-danger" role="alert">{errorText(request.error)}</p>}
+            <button className="btn-primary w-full" disabled={!valid || request.isPending} type="submit">
+              <Send size={15} /> Revisar pagamento
+            </button>
+            <p className="text-center text-[11px] text-muted">Na próxima tela você confere a chave Pix antes de enviar.</p>
+          </>
+        )}
+      </form>
+    </Modal>
+  );
+}
+
 export function WalletPage() {
   const wallet = useWallet();
   const [open, setOpen] = useState(false);
+  const [payOpen, setPayOpen] = useState(false);
+  const [salesOpen, setSalesOpen] = useState(false);
   const [period, setPeriod] = useState<MetricsPeriod>({ period: "today", start: todayInput(), end: todayInput() });
   const numbers = useWalletPeriod(period);
   if (wallet.isLoading) return <LoadingState label="Carregando carteira" />;
@@ -649,13 +914,9 @@ export function WalletPage() {
     [partner ? "Disponível para saque" : "Disponível para sacar", brl(available), "text-success", perGateway || `Taxa por saque ${brl(fee)}`],
     ["Já sacado", brl(data.withdrawn)],
   ];
-  const periodCards: [string, string, string?, string?][] = [
-    [
-      partner ? "Faturamento" : "Faturamento Flash",
-      money(n?.flash_revenue),
-      "text-fg",
-      n && n.commissions > 0 ? `Vendas ${brl(n.flash_sales)} + comissões ${brl(n.commissions)}` : `Vendas no Flash · ${label}`,
-    ],
+  const faturamentoTitle = partner ? "Faturamento" : "Faturamento Flash";
+  const faturamentoHint = n && n.commissions > 0 ? `Vendas ${brl(n.flash_sales)} + comissões ${brl(n.commissions)}` : `Vendas no Flash · ${label}`;
+  const otherPeriodCards: [string, string, string?, string?][] = [
     ...(!partner || (n?.shark_revenue ?? 0) > 0
       ? [["Faturamento Shark", money(n?.shark_revenue), "text-fg", `Vendas na SharkBot · ${label}`] as [string, string, string, string]]
       : []),
@@ -683,9 +944,14 @@ export function WalletPage() {
             <WalletIcon className="text-accent" size={26} /> Carteira
           </h1>
         </div>
-        <button className="btn-primary" disabled={Boolean(data.withdrawals_blocked) || !canWithdraw} onClick={() => setOpen(true)} type="button">
-          <ArrowDownToLine size={16} /> Sacar
-        </button>
+        <div className="flex gap-2">
+          <button className="btn-secondary" disabled={Boolean(data.withdrawals_blocked) || !canWithdraw} onClick={() => setPayOpen(true)} type="button">
+            <Send size={16} /> Pagar via PIX
+          </button>
+          <button className="btn-primary" disabled={Boolean(data.withdrawals_blocked) || !canWithdraw} onClick={() => setOpen(true)} type="button">
+            <ArrowDownToLine size={16} /> Sacar
+          </button>
+        </div>
       </header>
       {data.withdrawals_blocked && (
         <p className="rounded-xl border border-warning/40 bg-warning-soft px-3 py-2 text-sm text-warning">
@@ -696,7 +962,30 @@ export function WalletPage() {
       {renderCards(balanceCards)}
       <section className="space-y-2">
         <PeriodFilter onChange={setPeriod} value={period} />
-        {numbers.error ? <p className="text-sm text-danger">Não foi possível carregar os números do período.</p> : renderCards(periodCards)}
+        {numbers.error ? (
+          <p className="text-sm text-danger">Não foi possível carregar os números do período.</p>
+        ) : (
+          <dl className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+            <div className="glass-panel min-w-0 px-4 py-3">
+              <dt className="flex items-center justify-between text-[11px] text-muted">
+                <span className="truncate">{faturamentoTitle}</span>
+                <button className="ml-1 grid size-7 shrink-0 place-items-center rounded-md hover:bg-well touch-manipulation" onClick={() => setSalesOpen(true)} title="Ver vendas do período" type="button">
+                  <Plus size={12} />
+                </button>
+              </dt>
+              <dd className="mt-1 truncate text-xl font-semibold text-fg">{money(n?.flash_revenue)}</dd>
+              {faturamentoHint && <dd className="mt-0.5 text-[10px] leading-tight text-muted">{faturamentoHint}</dd>}
+            </div>
+            {otherPeriodCards.map(([title, value, tone, hint]) => (
+              <div className="glass-panel min-w-0 px-4 py-3" key={title}>
+                <dt className="truncate text-[11px] text-muted">{title}</dt>
+                <dd className={`mt-1 truncate text-xl font-semibold ${tone ?? "text-fg"}`}>{value}</dd>
+                {hint && <dd className="mt-0.5 text-[10px] leading-tight text-muted">{hint}</dd>}
+              </div>
+            ))}
+          </dl>
+        )}
+        {salesOpen && <PeriodSalesModal onClose={() => setSalesOpen(false)} period={period} />}
       </section>
       {!partner && <p className="text-[11px] text-muted">
         {data.balance_source === "smokepay" ? "Saldo lido agora da SmokePay" : "Saldo estimado (SmokePay indisponível)"}
@@ -718,11 +1007,12 @@ export function WalletPage() {
       </section>
 
       <section className="glass-panel space-y-2 p-4">
-        <h3 className="text-base font-semibold text-fg">Histórico de saques</h3>
-        {data.withdrawals.length === 0 ? <EmptyState message="Nenhum saque ainda." /> : <WithdrawalHistory items={data.withdrawals} />}
+        <h3 className="text-base font-semibold text-fg">Histórico de saques e pagamentos</h3>
+        {data.withdrawals.length === 0 ? <EmptyState message="Nenhum saque ou pagamento ainda." /> : <WithdrawalHistory items={data.withdrawals} />}
       </section>
 
       <OwnWithdrawModal onClose={() => setOpen(false)} open={open} wallet={data} />
+      <PayPixModal onClose={() => setPayOpen(false)} open={payOpen} wallet={data} />
     </div>
   );
 }

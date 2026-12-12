@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { Activity, CalendarDays, CircleDollarSign, Handshake, Receipt, TrendingUp, Zap } from "lucide-react";
+import { Activity, CalendarDays, CircleDollarSign, Handshake, Plus, Receipt, TrendingUp, X, Zap } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { PeriodFilter, isPeriodReady, periodParams, type MetricsPeriod } from "@/features/analytics/period";
@@ -79,6 +79,63 @@ export function useBotStats(period: MetricsPeriod) {
   });
 }
 
+type PlanRow = { name: string; sales: number; revenue: number; generated: number; conversion: number };
+
+function usePlansBreakdown(period: MetricsPeriod, enabled: boolean) {
+  return useQuery({
+    queryKey: ["bots", "analytics", "plans", periodParams(period)],
+    queryFn: () => apiRequest<{ planos: PlanRow[] }>(`/api/bots/analytics?${new URLSearchParams(periodParams(period))}`),
+    enabled: enabled && isPeriodReady(period),
+    staleTime: 60_000,
+  });
+}
+
+function PlansBreakdownModal({ period, onClose }: { period: MetricsPeriod; onClose: () => void }) {
+  const { data, isLoading } = usePlansBreakdown(period, true);
+  const rows = data?.planos ?? [];
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={onClose}>
+      <div
+        className="dashboard-card w-full max-w-lg rounded-2xl p-5 shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="mb-4 flex items-center justify-between">
+          <h3 className="text-sm font-semibold text-fg">Vendas aprovadas por plano</h3>
+          <button className="rounded-lg p-1 text-muted hover:text-fg" type="button" onClick={onClose}>
+            <X size={16} />
+          </button>
+        </div>
+        {isLoading && <p className="text-sm text-muted">Carregando…</p>}
+        {!isLoading && rows.length === 0 && (
+          <p className="text-sm text-muted">Nenhuma venda no período.</p>
+        )}
+        {rows.length > 0 && (
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="text-left text-[11px] uppercase tracking-wide text-muted">
+                <th className="pb-2">Plano</th>
+                <th className="pb-2 text-right">Vendas</th>
+                <th className="pb-2 text-right">Faturamento</th>
+                <th className="pb-2 text-right">Aprov.</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.name} className="border-t border-line/60">
+                  <td className="py-2 pr-3">{r.name || "—"}</td>
+                  <td className="py-2 text-right">{r.sales.toLocaleString("pt-BR")}</td>
+                  <td className="py-2 text-right font-medium">{r.revenue.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}</td>
+                  <td className="py-2 text-right text-muted">{r.conversion}%</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+    </div>
+  );
+}
+
 type PartnerRow = { bot_revenue: string; bot_sales: number; commission_received: string };
 
 /** Flash sales of the user's partners and the commission they paid, in the chosen period. */
@@ -93,12 +150,13 @@ function usePartnerTotals(period: MetricsPeriod) {
   });
 }
 
-function StatCard({ icon, title, children }: { icon: ReactNode; title: string; children: ReactNode }) {
+function StatCard({ icon, title, action, children }: { icon: ReactNode; title: string; action?: ReactNode; children: ReactNode }) {
   return (
     <div className="dashboard-card flex min-h-[150px] flex-col rounded-2xl p-4">
       <div className="mb-3 flex items-center gap-2">
         <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-surface-inset text-accent">{icon}</span>
-        <h3 className="text-sm font-semibold text-fg">{title}</h3>
+        <h3 className="flex-1 text-sm font-semibold text-fg">{title}</h3>
+        {action}
       </div>
       {children}
     </div>
@@ -140,6 +198,7 @@ function Gauge({ percent }: { percent: number }) {
 
 /** Flash home: SharkBot-style KPI cards, daily revenue chart, lead log, next award and the partners' ranking. */
 export function ConversionOverview({ period, onPeriod }: { period: MetricsPeriod; onPeriod: (value: MetricsPeriod) => void }) {
+  const [showPlans, setShowPlans] = useState(false);
   const stats = useBotStats(period);
   const chart = useBotStats({ period: "30d", start: "", end: "" });
   const partners = usePartnerTotals(period);
@@ -170,7 +229,20 @@ export function ConversionOverview({ period, onPeriod }: { period: MetricsPeriod
 
       <div className="grid gap-3 xl:grid-cols-5">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:col-span-2">
-          <StatCard icon={<CircleDollarSign size={16} />} title="Vendas aprovadas">
+          <StatCard
+            icon={<CircleDollarSign size={16} />}
+            title="Vendas aprovadas"
+            action={
+              <button
+                className="grid size-8 place-items-center rounded-md text-muted hover:bg-surface-inset hover:text-fg touch-manipulation"
+                title="Ver por plano"
+                type="button"
+                onClick={() => setShowPlans(true)}
+              >
+                <Plus size={14} />
+              </button>
+            }
+          >
             <p className="text-2xl font-bold text-fg">{t ? money(t.revenue) : "—"}</p>
             <div className="mt-auto space-y-1 pt-3">
               <Bar percent={paidShare} />
@@ -179,6 +251,7 @@ export function ConversionOverview({ period, onPeriod }: { period: MetricsPeriod
               </p>
             </div>
           </StatCard>
+          {showPlans && <PlansBreakdownModal period={period} onClose={() => setShowPlans(false)} />}
 
           <StatCard icon={<TrendingUp size={16} />} title="Taxa de conversão">
             <Gauge percent={t?.conversion ?? 0} />

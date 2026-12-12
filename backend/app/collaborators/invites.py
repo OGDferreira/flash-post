@@ -220,12 +220,12 @@ async def register_with_invite(
         raise HTTPException(status_code=409, detail="Este e-mail já possui cadastro.")
     if await _nickname_in_use(db, payload.nickname):
         raise HTTPException(status_code=409, detail="Este apelido já está em uso.")
-
     user = User(
         email=str(payload.email),
         nickname=payload.nickname,
         nickname_normalized=nickname_key(payload.nickname),
-        full_name=payload.full_name,
+        full_name=payload.full_name or payload.nickname,
+        cpf=payload.cpf or None,
         password_hash=hash_password(payload.password),
         is_active=True,
         is_verified=True,

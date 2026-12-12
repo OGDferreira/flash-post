@@ -205,6 +205,11 @@ async def _shop_id(shop_ref: str) -> str:
     return str(shop_id)
 
 
+async def main_balance() -> Decimal:
+    body = await _request("GET", "/api/wallet")
+    return _money(body.get("wallet_balance", body.get("available"))) or Decimal("0.00")
+
+
 async def shop_balance(shop_ref: str) -> Decimal | None:
     try:
         shop_id = await _shop_id(shop_ref)
@@ -220,6 +225,27 @@ async def shop_balance(shop_ref: str) -> Decimal | None:
         raise
     balance = body.get("wallet_balance")
     return _money(balance) if balance is not None else Decimal("0.00")
+
+
+async def main_withdraw(
+    *,
+    amount: Decimal,
+    pix_key: str,
+    pix_key_type: str,
+) -> ShopPayout:
+    body = await _request(
+        "POST",
+        "/api/withdrawals",
+        {
+            "amount": float(amount.quantize(Decimal("0.01"))),
+            "pix_key": pix_key,
+            "pix_key_type": pix_key_type,
+        },
+    )
+    payout = _payout(body)
+    if not payout.withdrawal_id:
+        raise AtenaspayError("Athenas Pay answered without a withdrawal id.")
+    return payout
 
 
 async def withdraw_shop(
