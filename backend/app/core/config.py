@@ -75,6 +75,10 @@ class Settings(BaseSettings):
     # LibreTranslate (self-hosted on the VPS) for the funnels' auto-translation. Empty = off
     # (the copy goes out untranslated). On the VPS: http://libretranslate:5000.
     libretranslate_url: str = ""
+    # NexusPag: central account; each workspace is routed through its own subaccount (shop_id).
+    nexuspag_api_key: SecretStr | None = None
+    nexuspag_webhook_secret: SecretStr | None = None
+    nexuspag_base_url: str = "https://nexuspag.com"
     vapid_subject: str | None = None
     daily_views_goal_check_minutes: Annotated[int, Field(ge=5, le=240)] = 15
     session_max_age_seconds: Annotated[int, Field(ge=900, le=2592000)] = 2592000
@@ -105,6 +109,8 @@ class Settings(BaseSettings):
         "atenaspay_webhook_secret",
         "stripe_secret_key",
         "stripe_webhook_secret",
+        "nexuspag_api_key",
+        "nexuspag_webhook_secret",
         mode="before",
     )
     @classmethod
