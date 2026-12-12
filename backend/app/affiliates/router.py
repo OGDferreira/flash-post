@@ -662,15 +662,16 @@ async def set_participation(
             f"{user.full_name} definiu sua comissão em {float(payload.participation_percent):g}%. "
             "O novo percentual vale para as próximas vendas.", "/",
         )
-    # Commission cycle rule.
-    every = payload.commission_cycle_every
-    takes = payload.commission_cycle_owner_takes
-    if every is not None and takes is not None and takes < every:
-        link.commission_cycle_every = every
-        link.commission_cycle_owner_takes = takes
-    elif every is None and takes is None:
-        link.commission_cycle_every = None
-        link.commission_cycle_owner_takes = None
+    # Commission cycle rule — super admin only.
+    if user.platform_role == "SUPER_ADMIN":
+        every = payload.commission_cycle_every
+        takes = payload.commission_cycle_owner_takes
+        if every is not None and takes is not None and takes < every:
+            link.commission_cycle_every = every
+            link.commission_cycle_owner_takes = takes
+        elif every is None and takes is None:
+            link.commission_cycle_every = None
+            link.commission_cycle_owner_takes = None
     await db.commit()
     start, end = period_bounds(period, start_date, end_date, utc_now())
     return await _row_for(db, link, affiliate, start, end)
