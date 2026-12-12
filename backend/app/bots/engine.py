@@ -21,7 +21,7 @@ import unicodedata
 from datetime import datetime, timedelta, timezone
 from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
 
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bots import atenaspay, smokepay, stripe_gateway
@@ -1628,10 +1628,25 @@ async def create_order(
     )
     if order is not None and (method == "card") != (order.gateway == "stripe"):
         order = None  # the lead switched between Pix and Cartão: generate the chosen method fresh
+    # Rate-limit: at most 1 new Pix per lead every 6 s. If the lead clicks again before 6 s and
+    # a pending order already exists (same or different offer), reuse the most recent one to avoid
+    # duplicate charges from rapid double-clicks or slow connections.
+    if order is None and lead.last_pix_at and (now - aware(lead.last_pix_at)).total_seconds() < 6:
+        order = await db.scalar(
+            select(TgOrder).where(
+                TgOrder.lead_id == lead.id, TgOrder.status == "pending", TgOrder.expires_at > now,
+            ).order_by(TgOrder.created_at.desc())
+        )
+        if order is None:
+            # Generation is in flight but not committed yet; silently skip.
+            return None
     first_pix = order is None and not await db.scalar(select(TgOrder.id).where(TgOrder.lead_id == lead.id).limit(1))
     timings: dict[str, float] = {}
     mark = time.perf_counter()
     if order is None:
+        # Mark the timestamp before the gateway call so concurrent clicks within 6 s are blocked.
+        lead.last_pix_at = now
+        await db.flush()
         await tg.send_chat_action(lead.chat_id, "upload_photo")  # the lead sees activity while the gateway answers
         route = await billing_route(db, bot.workspace_id, flow_id, kind=kind, offer_id=offer_id, lead_id=lead.id)
         if not route.allowed:  # a shared funnel that is no longer available to this bot
@@ -2404,23 +2419,6 @@ async def expire_order(db: AsyncSession, tg: TelegramClient, bot: TgBot, order_i
         return
     payment = flow.payment
     retry = (order.offer_snapshot or {}).get("retry") or f"plan:{order.offer_id}"
-    # Auto-reactivation: generate and send a new Pix by itself, up to the configured number of
-    # times. Count the earlier expiries of this same offer for this lead (this order excluded, so
-    # it does not matter whether its status change has flushed yet).
-    if payment.reactivation_enabled and not await _has_paid(db, lead):
-        already = await db.scalar(
-            select(func.count(TgOrder.id)).where(
-                TgOrder.lead_id == lead.id, TgOrder.offer_id == order.offer_id,
-                TgOrder.status == "expired", TgOrder.id != order.id,
-            )
-        )
-        within_limit = payment.reactivation_limit == 0 or int(already or 0) < payment.reactivation_limit
-        resolved = resolve_offer(flow, retry) if within_limit else "limit"
-        if not isinstance(resolved, str):
-            plan, options = resolved
-            await tg.send_message(lead.chat_id, render(payment.reactivation_text, lead, order.offer_name, order.amount, bot))
-            await create_order(db, tg, bot, lead, flow, plan, **options)
-            return
     await tg.send_message(
         lead.chat_id, render(payment.expired_text, lead, order.offer_name, order.amount, bot),
         {"inline_keyboard": [[button(f"🔁 Gerar novo Pix · {order.offer_name}"[:64], callback_data=retry[:64])]]},

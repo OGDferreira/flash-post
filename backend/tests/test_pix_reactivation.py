@@ -1,9 +1,9 @@
-"""Pix expiration with automatic reactivation: the bot regenerates a new Pix on expiry."""
+"""Pix expiration: auto-reactivation is disabled; expiry always shows the manual-regen button."""
 
 from datetime import datetime, timedelta, timezone
 
 import pytest
-from sqlalchemy import func, select, update
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bots import engine
@@ -22,57 +22,42 @@ async def _expire_due(db: AsyncSession) -> None:
 
 
 def _payment(**over) -> dict:
-    base = {"expiration_minutes": 15, "reactivation_enabled": True, "reactivation_limit": 1,
-            "reactivation_text": "Venceu, gerei um novo pra você."}
+    base = {"expiration_minutes": 15}
     base.update(over)
     return base
 
 
-async def _pending(db: AsyncSession) -> TgOrder | None:
-    return await db.scalar(select(TgOrder).where(TgOrder.status == "pending").order_by(TgOrder.created_at.desc()))
-
-
 @pytest.mark.anyio
-async def test_expiry_reactivates_once_then_falls_back_to_manual(client, db_session: AsyncSession, owner, apis) -> None:
+async def test_expiry_always_shows_manual_button(client, db_session: AsyncSession, owner, apis) -> None:
+    """Pix expiry never auto-generates a new one; always shows the manual regen button."""
     headers = await _login(client)
-    bot, _ = await _setup(client, headers, _flow(welcome=[], payment=_payment(reactivation_limit=1)))
+    bot, _ = await _setup(client, headers, _flow(welcome=[], payment=_payment()))
     await _send(client, db_session, bot["id"], _start())
     await _send(client, db_session, bot["id"], _tap("plan:vip"))
     assert len(apis.methods("pix.create")) == 1
 
-    # First expiry: auto-reactivation sends the notice and a brand-new Pix (no manual button).
     await _expire_due(db_session)
-    assert any(b.get("text") == "Venceu, gerei um novo pra você." for _, b in apis.calls)
-    assert len(apis.methods("pix.create")) == 2
-    orders = list(await db_session.scalars(select(TgOrder).where(TgOrder.offer_id == "vip")))
-    assert len(orders) == 2
-    assert await db_session.scalar(select(func.count(TgOrder.id)).where(TgOrder.status == "pending")) == 1
-
-    # Second expiry: the limit (1) is reached -> the manual "Pix expirado" message with a button.
-    await _expire_due(db_session)
-    assert len(apis.methods("pix.create")) == 2  # no third Pix
+    assert len(apis.methods("pix.create")) == 1  # no auto-regeneration
     last = apis.methods("sendMessage")[-1]
     assert "Gerar novo Pix" in last["reply_markup"]["inline_keyboard"][0][0]["text"]
 
 
 @pytest.mark.anyio
-async def test_reactivation_off_keeps_manual_button(client, db_session: AsyncSession, owner, apis) -> None:
+async def test_expiry_twice_still_no_auto_regen(client, db_session: AsyncSession, owner, apis) -> None:
+    """Even with reactivation settings present, expiry never auto-generates."""
     headers = await _login(client)
-    bot, _ = await _setup(client, headers, _flow(welcome=[], payment=_payment(reactivation_enabled=False)))
+    bot, _ = await _setup(
+        client, headers,
+        _flow(welcome=[], payment=_payment(reactivation_enabled=True, reactivation_limit=0,
+                                           reactivation_text="Venceu.")),
+    )
     await _send(client, db_session, bot["id"], _start())
     await _send(client, db_session, bot["id"], _tap("plan:vip"))
-    await _expire_due(db_session)
-    assert len(apis.methods("pix.create")) == 1  # nothing regenerated
-    last = apis.methods("sendMessage")[-1]
-    assert "Gerar novo Pix" in last["reply_markup"]["inline_keyboard"][0][0]["text"]
 
-
-@pytest.mark.anyio
-async def test_unlimited_reactivates_every_time(client, db_session: AsyncSession, owner, apis) -> None:
-    headers = await _login(client)
-    bot, _ = await _setup(client, headers, _flow(welcome=[], payment=_payment(reactivation_limit=0)))
-    await _send(client, db_session, bot["id"], _start())
-    await _send(client, db_session, bot["id"], _tap("plan:vip"))
-    for expected in (2, 3, 4):
+    for _ in range(3):
         await _expire_due(db_session)
-        assert len(apis.methods("pix.create")) == expected
+        assert len(apis.methods("pix.create")) == 1  # stays at 1 every time
+        last = apis.methods("sendMessage")[-1]
+        assert "Gerar novo Pix" in last["reply_markup"]["inline_keyboard"][0][0]["text"]
+        # Manually generate a new Pix so the next expiry has something to expire.
+        await _send(client, db_session, bot["id"], _tap("plan:vip"))
