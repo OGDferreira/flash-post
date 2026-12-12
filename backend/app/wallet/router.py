@@ -768,6 +768,124 @@ async def remove_pix_key(favorite_id: str, user: AuthenticatedUser, db: DbSessio
     return {"items": items}
 
 
+# ------------------------------------------------------------------ Receber via PIX
+
+
+class PixReceiveRequest(BaseModel):
+    amount: Decimal = Field(gt=0, le=10000, max_digits=10, decimal_places=2)
+    gateway: Literal["smokepay", "snakepay", "atenaspay"] = "smokepay"
+    description: str = Field(default="Recarga de carteira", max_length=100)
+
+    @field_validator("description")
+    @classmethod
+    def _strip_desc(cls, v: str) -> str:
+        return v.strip() or "Recarga de carteira"
+
+
+PIX_RECEIVE_EXPIRY = 30 * 60  # 30 minutes
+
+
+@router.post("/pix-receive", status_code=201, dependencies=[Depends(require_csrf)])
+async def pix_receive(payload: PixReceiveRequest, user: AuthenticatedUser, db: DbSession) -> dict:
+    """Generate a PIX QR code so the user can receive money into their gateway wallet."""
+    workspace = await _workspace_for(db, user)
+    amount = payload.amount.quantize(CENT)
+    external_id = f"recv_{workspace.id}_{uuid.uuid4().hex[:12]}"
+    settings = get_settings()
+    base = settings.public_base_url.rstrip("/")
+
+    if payload.gateway == "smokepay":
+        shop = _shop_for(user, workspace)
+        try:
+            charge = await smokepay.create_pix(
+                amount=amount,
+                external_id=external_id,
+                description=payload.description[:120],
+                webhook_url=f"{base}/api/wallet/pix-receive/webhook/smokepay",
+                expiration_seconds=PIX_RECEIVE_EXPIRY,
+                shop_id=shop,
+            )
+        except smokepay.SmokepayNotConfigured:
+            raise HTTPException(status_code=503, detail="SmokePay não configurada no servidor.") from None
+        except smokepay.SmokepayError as exc:
+            raise HTTPException(
+                status_code=502 if exc.status not in (400, 422) else 422,
+                detail=f"SmokePay: {str(exc)[:200]}",
+            ) from None
+        return {
+            "gateway": "smokepay",
+            "transaction_id": charge.transaction_id,
+            "amount": float(amount),
+            "copy_paste": charge.copy_paste,
+            "qr_code_base64": charge.qr_code_base64,
+            "expires_at": charge.expires_at,
+        }
+
+    if payload.gateway == "atenaspay":
+        if not atenaspay.api_configured():
+            raise HTTPException(status_code=503, detail="Athenas Pay não configurada no servidor.")
+        shop = shop_ref(workspace.id)
+        try:
+            charge = await atenaspay.create_pix(
+                amount=amount,
+                external_id=external_id,
+                description=payload.description[:120],
+                webhook_url=f"{base}/api/wallet/pix-receive/webhook/atenaspay",
+                expiration_seconds=PIX_RECEIVE_EXPIRY,
+                shop_id=shop,
+            )
+        except atenaspay.AtenaspayError as exc:
+            raise HTTPException(
+                status_code=502 if exc.status not in (400, 422) else 422,
+                detail=f"Athenas Pay: {str(exc)[:200]}",
+            ) from None
+        return {
+            "gateway": "atenaspay",
+            "transaction_id": charge.transaction_id,
+            "amount": float(amount),
+            "copy_paste": charge.copy_paste,
+            "qr_code_base64": charge.qr_code_base64,
+            "expires_at": charge.expires_at,
+        }
+
+    # SnakePay: requires the user's own API key
+    api_key = await snake_withdrawals.api_key(db, workspace)
+    if not api_key:
+        raise HTTPException(
+            status_code=422,
+            detail="Para receber via SnakePay, cadastre a chave API da sua conta em Gateways.",
+        )
+    try:
+        charge = await snakepay.create_charge(
+            amount=amount,
+            external_reference=external_id,
+            api_key=api_key,
+        )
+    except snakepay.SnakepayError as exc:
+        raise HTTPException(
+            status_code=502 if exc.status not in (400, 422) else 422,
+            detail=f"SnakePay: {str(exc)[:200]}",
+        ) from None
+    return {
+        "gateway": "snakepay",
+        "transaction_id": charge.charge_id,
+        "amount": float(amount),
+        "copy_paste": charge.copy_paste,
+        "qr_code_base64": None,
+        "expires_at": None,
+    }
+
+
+@router.post("/pix-receive/webhook/smokepay", status_code=200)
+async def pix_receive_webhook_smokepay() -> dict:
+    return {"ok": True}
+
+
+@router.post("/pix-receive/webhook/atenaspay", status_code=200)
+async def pix_receive_webhook_atenaspay() -> dict:
+    return {"ok": True}
+
+
 @router.post("/withdrawals", status_code=201, dependencies=[Depends(require_csrf)])
 async def request_withdrawal(payload: WithdrawalRequest, user: AuthenticatedUser, db: DbSession) -> dict:
     # Partners withdraw their own subaccount too (owner's decision, 2026-10-19); the
