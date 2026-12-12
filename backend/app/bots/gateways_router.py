@@ -139,7 +139,7 @@ async def _state(db, user, workspace) -> dict:
                 "description": "Pix com repasse automático (split) para a sua conta SnakePay.",
             },
             {
-                "id": "atenaspay", "name": "Athenas Pay", "available": atenaspay.configured() and atenas_enabled,
+                "id": "atenaspay", "name": "Athenas Pay", "available": atenaspay.configured(),
                 "fee": "Taxas conforme seu contrato Atenas Pay",
                 "description": "Pix com subcontas e divisão automática das vendas.",
             },
@@ -257,8 +257,8 @@ async def save_priority(payload: PriorityRequest, access: OwnerAccess, user: Aut
                 raise HTTPException(status_code=409, detail="A SnakePay ainda não foi liberada pelo administrador.")
             if not _snake_ready(workspace, admin):
                 raise HTTPException(status_code=422, detail="Configure a SnakePay (ShopID ou credenciais) antes de ligá-la.")
-        if item.enabled and item.gateway == "atenaspay" and not await gateways.atenaspay_available(db):
-            raise HTTPException(status_code=409, detail="A Athenas Pay ainda não foi liberada pelo administrador.")
+        if item.enabled and item.gateway == "atenaspay" and not atenaspay.configured():
+            raise HTTPException(status_code=409, detail="A Athenas Pay não está configurada no servidor.")
         if item.enabled and item.gateway == "stripe" and not await gateways.stripe_available(db):
             raise HTTPException(status_code=409, detail="A Stripe ainda não foi liberada pelo administrador.")
         if item.enabled and item.gateway == "smokepay" and not _smokepay_configured():
@@ -293,7 +293,7 @@ async def _state_catalog(db) -> list[dict]:
     return [
         {"id": "smokepay", "available": _smokepay_configured()},
         {"id": "snakepay", "available": enabled and await gateways.snakepay_configured(db)},
-        {"id": "atenaspay", "available": atenaspay.configured() and await gateways.atenaspay_enabled(db)},
+        {"id": "atenaspay", "available": atenaspay.configured()},
         {"id": "stripe", "available": stripe_gateway.configured() and await gateways.stripe_enabled(db)},
     ]
 
@@ -386,8 +386,8 @@ async def choose_gateway(payload: GatewayChoice, access: OwnerAccess, user: Auth
             workspace.snakepay_api_key_encrypted and workspace.snakepay_webhook_secret_encrypted
         ):
             raise HTTPException(status_code=422, detail="Cole o seu ShopID da SnakePay para receber suas vendas.")
-    if payload.gateway == "atenaspay" and not await gateways.atenaspay_available(db):
-        raise HTTPException(status_code=409, detail="A Athenas Pay ainda não foi liberada pelo administrador.")
+    if payload.gateway == "atenaspay" and not atenaspay.configured():
+        raise HTTPException(status_code=409, detail="A Athenas Pay não está configurada no servidor.")
     if payload.gateway == "stripe" and not await gateways.stripe_available(db):
         raise HTTPException(status_code=409, detail="A Stripe ainda não foi liberada pelo administrador.")
     workspace.payment_gateway = payload.gateway
@@ -461,8 +461,8 @@ async def flow_gateway(
             or (workspace.snakepay_api_key_encrypted and workspace.snakepay_webhook_secret_encrypted)
         ):
             raise HTTPException(status_code=422, detail="Cadastre o seu ShopID da SnakePay antes de usar a SnakePay num fluxo.")
-    if payload.gateway == "atenaspay" and not await gateways.atenaspay_available(db):
-        raise HTTPException(status_code=409, detail="A Athenas Pay ainda não foi liberada pelo administrador.")
+    if payload.gateway == "atenaspay" and not atenaspay.configured():
+        raise HTTPException(status_code=409, detail="A Athenas Pay não está configurada no servidor.")
     if payload.gateway == "stripe" and not await gateways.stripe_available(db):
         raise HTTPException(status_code=409, detail="A Stripe ainda não foi liberada pelo administrador.")
     flow.payment_gateway = payload.gateway
