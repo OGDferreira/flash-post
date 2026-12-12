@@ -1859,7 +1859,7 @@ async def _charge_with_atenaspay(
 ) -> bool:
     from app.bots import atenaspay, gateways
 
-    if not await gateways.atenaspay_available(db):
+    if not atenaspay.configured():
         return False
     try:
         charge = await atenaspay.create_pix(
