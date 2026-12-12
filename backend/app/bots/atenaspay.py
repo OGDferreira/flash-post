@@ -147,6 +147,8 @@ async def create_pix(
     expiration_seconds: int,
     shop_id: str | None = None,
     splits: list[dict] | None = None,
+    customer: dict | None = None,
+    product: dict | None = None,
 ) -> PixCharge:
     payload: dict = {
         "amount": float(amount.quantize(Decimal("0.01"))),
@@ -159,6 +161,10 @@ async def create_pix(
         payload["shop_id"] = shop_id
         if splits:
             payload["splits"] = splits
+    if customer:
+        payload["customer"] = customer
+    if product:
+        payload["product"] = product
     charge = _charge(_payload(await _request("POST", "/api/pix/create", payload)))
     if not charge.transaction_id or not charge.copy_paste:
         raise AtenaspayError("Athenas Pay answered without a transaction id or Pix code.")
@@ -285,6 +291,64 @@ async def shop_withdrawals(shop_ref: str) -> list[ShopPayout]:
     if not isinstance(items, list):
         raise AtenaspayError("Athenas Pay returned an invalid withdrawals response.")
     return [_payout(item) for item in items if isinstance(item, dict)]
+
+
+@dataclass
+class PixAutoSubscription:
+    subscription_id: str
+    status: str
+    external_id: str | None
+    amount: Decimal | None
+    frequency: str | None
+    next_charge_at: str | None
+    cancelled_at: str | None = None
+
+
+def _pix_auto(data: dict) -> PixAutoSubscription:
+    sub = data.get("subscription") if isinstance(data.get("subscription"), dict) else data
+    return PixAutoSubscription(
+        subscription_id=str(sub.get("id") or sub.get("subscription_id") or ""),
+        status=str(sub.get("status") or "pending"),
+        external_id=sub.get("external_id"),
+        amount=_money(sub.get("amount")),
+        frequency=sub.get("frequency"),
+        next_charge_at=sub.get("next_charge_at"),
+        cancelled_at=sub.get("cancelled_at"),
+    )
+
+
+async def create_pix_auto_subscription(
+    *,
+    amount: Decimal,
+    external_id: str,
+    description: str,
+    webhook_url: str,
+    frequency: str = "monthly",
+    customer: dict | None = None,
+) -> PixAutoSubscription:
+    payload: dict = {
+        "amount": float(amount.quantize(Decimal("0.01"))),
+        "external_id": external_id,
+        "description": description[:120],
+        "webhook_url": webhook_url,
+        "frequency": frequency,
+    }
+    if customer:
+        payload["customer"] = customer
+    sub = _pix_auto(await _request("POST", "/api/pix-automatico/subscriptions", payload))
+    if not sub.subscription_id:
+        raise AtenaspayError("Athenas Pay answered without a subscription id.")
+    return sub
+
+
+async def get_pix_auto_subscription(subscription_id: str) -> PixAutoSubscription:
+    return _pix_auto(await _request("GET", f"/api/pix-automatico/subscriptions/{quote(subscription_id, safe='')}"))
+
+
+async def cancel_pix_auto_subscription(subscription_id: str) -> PixAutoSubscription:
+    return _pix_auto(
+        await _request("POST", f"/api/pix-automatico/subscriptions/{quote(subscription_id, safe='')}/cancel")
+    )
 
 
 def verify_signature(raw_body: bytes, header: str | None) -> bool:
