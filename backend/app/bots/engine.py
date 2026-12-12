@@ -24,7 +24,7 @@ from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
 from sqlalchemy import or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.bots import atenaspay, smokepay, stripe_gateway
+from app.bots import atenaspay, nexuspag, smokepay, stripe_gateway
 from app.bots.flow_schema import Block, CustomOffer, Delivery, DownsellStep, FlowDefinition, FollowUp, FollowUpStep, OrderBump, Plan, SmartReplies, SmartReplyRule, UpsellStep
 from app.bots.richtext import sanitize
 from app.bots.telegram import InputFile, TelegramClient, TelegramError, set_send_rate, translate_target
@@ -1855,6 +1855,10 @@ async def _charge(
             continue
         if name == "stripe":
             continue  # Stripe is the card option (chosen explicitly), never a silent Pix fallback
+        if name == "nexuspag":
+            if await _charge_with_nexuspag(db, bot, order, route, amount, description, expiration_minutes):
+                return None
+            continue
         try:
             net_estimate = await gateways.estimated_net(db, "smokepay", amount)
             return await _charge_with_smokepay(order, route, amount, description, expiration_minutes, net_estimate)
@@ -1867,6 +1871,10 @@ async def _charge(
 
 def atenaspay_webhook_url() -> str:
     return f"{get_settings().public_base_url.rstrip('/')}/api/bots/pay/atenaspay"
+
+
+def nexuspag_webhook_url() -> str:
+    return f"{get_settings().public_base_url.rstrip('/')}/api/bots/pay/nexuspag"
 
 
 async def _charge_with_atenaspay(
@@ -1967,6 +1975,58 @@ async def _charge_with_stripe(
     order.net_amount = amount
     # Reuse pix_copy_paste to carry the Checkout URL to the bot (Stripe has no Pix code).
     order.pix_copy_paste = session.url
+
+async def _charge_with_nexuspag(
+    db: AsyncSession, bot: TgBot, order: TgOrder, route, amount: Decimal, description: str, expiration_minutes: int,
+) -> bool:
+    from app.bots import gateways, nexuspag
+
+    if not await gateways.nexuspag_available(db):
+        return False
+    try:
+        charge = await nexuspag.create_pix(
+            amount=amount,
+            external_id=f"{ORDER_PREFIX}{order.id}",
+            description=description,
+            webhook_url=nexuspag_webhook_url(),
+            expiration_seconds=expiration_minutes * 60,
+            shop_id=route.shop_ref,
+            splits=route.gateway_splits(await gateways.estimated_net(db, "nexuspag", amount)),
+        )
+    except nexuspag.NexuspagError as exc:
+        logger.warning("NexusPag charge failed (%s) for order %s; trying the next gateway, if any.", exc, order.id)
+        bot.last_error = f"NexusPag: {exc}"[:500]
+        order.gateway_attempts = [*(order.gateway_attempts or []), "nexuspag"]
+        return False
+
+    order.gateway = "nexuspag"
+    order.shop_ref = route.shop_ref
+    order.gateway_transaction_id = charge.transaction_id[:64]
+    order.gateway_fee = charge.fee
+    order.net_amount = charge.net_amount
+    if route.owner_all:
+        order.partner_net = Decimal("0.00")
+        owner_net = charge.owner_net
+        if owner_net is None and charge.net_amount is not None:
+            owner_net = charge.net_amount - (charge.split_total or Decimal("0.00"))
+        order.split_amount = owner_net
+        if charge.net_amount is not None and owner_net is not None:
+            order.platform_fee = (charge.net_amount - owner_net).quantize(Decimal("0.01")) or None
+    elif route.percent is not None:
+        commission, partner = route.preview(charge.net_amount)
+        order.split_amount = (
+            charge.split_total - route.transaction_fee
+            if charge.split_total is not None else commission
+        )
+        order.partner_net = charge.owner_net if charge.owner_net is not None else partner
+        order.platform_fee = route.transaction_fee or None
+    elif route.splits:
+        order.platform_fee = charge.split_total if charge.split_total is not None else route.platform_fee(charge.net_amount)
+        if charge.owner_net is not None:
+            order.partner_net = charge.owner_net
+        elif order.platform_fee is not None and charge.net_amount is not None:
+            order.partner_net = charge.net_amount - order.platform_fee
+    order.pix_copy_paste = charge.copy_paste
     return True
 
 

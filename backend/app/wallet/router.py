@@ -20,12 +20,12 @@ from sqlalchemy import func, select
 from app.analytics.periods import AnalyticsPeriod, period_bounds, period_label
 from app.auth.dependencies import AuthenticatedUser, DbSession, SuperAdminUser, require_csrf
 from app.core.time import BRAZIL_TIME_ZONE, utc_now
-from app.bots import atenaspay, smokepay, snakepay
+from app.bots import atenaspay, nexuspag, smokepay, snakepay
 from app.core.config import get_settings
 from app.models import FinancialWithdrawal, ForwardedSale, TgBot, TgLead, TgOrder, User, Workspace
 from app.models import Affiliation
 from app.partners.service import owner_workspace, partner_link, shop_ref
-from app.wallet import atenas_withdrawals, snake_withdrawals
+from app.wallet import atenas_withdrawals, nexuspag_withdrawals, snake_withdrawals
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/wallet", tags=["Wallet"])
@@ -51,7 +51,7 @@ def _money(value: object) -> Decimal:
 class WithdrawalRequest(BaseModel):
     # None only with ``withdraw_all`` on SnakePay ("MAX": everything available).
     amount: Decimal | None = Field(default=None, gt=0, max_digits=12, decimal_places=2)
-    gateway: Literal["smokepay", "snakepay", "atenaspay"] = "smokepay"
+    gateway: Literal["smokepay", "snakepay", "atenaspay", "nexuspag"] = "smokepay"
     withdraw_all: bool = False
     pix_key_type: Literal["cpf", "cnpj", "email", "phone", "random"] | None = None
     pix_key: str | None = Field(default=None, max_length=140)
@@ -525,6 +525,24 @@ async def _wallet_numbers(db, user: User, workspace: Workspace, shop: str | None
             "estimated": atenas_estimated,
             "min": float(atenas_withdrawals.MIN_AMOUNT),
         })
+    if shop is not None and nexuspag.api_configured():
+        try:
+            await nexuspag_withdrawals.reconcile(db, workspace, shop)
+            nexus_balance = await nexuspag.shop_balance(shop)
+            nexus_estimated = False
+        except nexuspag.NexuspagError as exc:
+            logger.warning("NexusPag wallet lookup failed (HTTP %s).", exc.status)
+            nexus_balance = None
+            nexus_estimated = True
+        out["gateways"].append({
+            "gateway": "nexuspag",
+            "available": float(nexus_balance or Decimal("0.00")),
+            "withdrawable": float(nexus_balance or Decimal("0.00")),
+            "fee": None,
+            "ready": True,
+            "estimated": nexus_estimated,
+            "min": float(nexuspag_withdrawals.MIN_AMOUNT),
+        })
     out["withdrawals_blocked"] = await withdrawals_blocked_for(db, user)
     return out
 
@@ -845,6 +863,25 @@ async def _dispatch(db, actor: User, owner: User, workspace: Workspace, payload:
             pix_key=pix_key,
             key_type=payload.pix_key_type,
             kind=payload.kind,
+        )
+        await db.refresh(item)
+        return _withdrawal_out(item)
+    if payload.gateway == "nexuspag":
+        if payload.withdraw_all:
+            raise HTTPException(status_code=422, detail="Informe o valor do saque NexusPag.")
+        if payload.amount is None:
+            raise HTTPException(status_code=422, detail="Informe o valor do saque.")
+        if not payload.pix_key or not payload.pix_key_type:
+            raise HTTPException(status_code=422, detail="Informe a chave Pix que vai receber.")
+        pix_key = normalize_pix_key(payload.pix_key_type, payload.pix_key)
+        item = await nexuspag_withdrawals.withdraw(
+            db,
+            actor,
+            workspace,
+            amount=payload.amount.quantize(CENT),
+            shop_ref=shop_ref(workspace.id),
+            pix_key=pix_key,
+            key_type=payload.pix_key_type,
         )
         await db.refresh(item)
         return _withdrawal_out(item)
