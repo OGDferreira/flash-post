@@ -37,9 +37,6 @@ class AtenaspaySwitch(BaseModel):
 
 
 class StripeSwitch(BaseModel):
-
-
-class NexuspagSwitch(BaseModel):
     enabled: bool
 
 
