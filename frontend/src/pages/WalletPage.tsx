@@ -604,6 +604,13 @@ function AthenasWithdrawModal({ gateway, open, onClose, request, title }: {
                   placeholder="0,00"
                   value={amount}
                 />
+                <button
+                  className="shrink-0 rounded-lg bg-brand-soft px-3 py-2 text-xs font-semibold text-accent"
+                  onClick={() => setAmount(gateway.withdrawable.toFixed(2).replace(".", ","))}
+                  type="button"
+                >
+                  MAX
+                </button>
               </span>
               <span className="mt-1 block text-[11px] text-muted">
                 Mínimo {brl(gateway.min)} · máximo atual {brl(gateway.withdrawable)} (saldo da subconta).
