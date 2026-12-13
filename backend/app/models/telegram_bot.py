@@ -611,7 +611,7 @@ class TgGatewaySetting(Base):
     __tablename__ = "tg_gateway_settings"
     __table_args__ = (
         UniqueConstraint("workspace_id", "gateway", name="uq_tg_gateway_settings_workspace_gateway"),
-        CheckConstraint("gateway IN ('smokepay', 'snakepay', 'atenaspay', 'stripe')", name="ck_tg_gateway_settings_gateway"),
+        CheckConstraint("gateway IN ('smokepay', 'snakepay', 'atenaspay', 'stripe', 'nexuspag')", name="ck_tg_gateway_settings_gateway"),
         CheckConstraint("priority >= 1", name="ck_tg_gateway_settings_priority"),
     )
 
