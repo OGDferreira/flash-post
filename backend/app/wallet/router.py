@@ -721,6 +721,12 @@ def _gateway_message(exc: smokepay.SmokepayError) -> tuple[int, str]:
         return 422, "Saldo insuficiente: a SmokePay desconta a taxa de saque do saldo. Use o botão MAX, que já desconta a taxa."
     if exc.status == 400:
         return 422, f"A SmokePay recusou o saque: {exc.detail or 'dados inválidos'}."
+    detail = exc.detail or ""
+    if "4001001" in detail or ("invalid pix key" in detail.lower() and "pagsmile" in detail.lower()):
+        return 422, (
+            "Chave Pix não encontrada no sistema PIX. Verifique se a chave está registrada no seu banco "
+            "e se o tipo de chave (CPF, telefone, e-mail, chave aleatória) está correto."
+        )
     if exc.detail:  # say exactly what SmokePay answered (e.g. "Falha no gateway PIX")
         return 502, f"A SmokePay recusou o saque: {exc.detail}. Confira a chave Pix e tente de novo em 5 minutos."
     return 502, "A SmokePay não conseguiu processar o saque agora. Tente de novo em alguns minutos."
