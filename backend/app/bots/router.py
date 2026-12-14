@@ -26,7 +26,7 @@ from app.bots.telegram import TelegramClient, TelegramError
 from app.core.config import get_settings
 from app.core.crypto import decrypt_value, encrypt_value
 from app.core.database import get_session_factory
-from app.models import Affiliation, SystemSetting, TgAbTest, TgBot, TgCampaign, TgFlow, TgFlowFolder, TgFlowFolderItem, TgGroup, TgJob, TgLead, TgMedia, TgMessage, TgOrder, TgSubscription, TgUpdateSeen, User, Workspace
+from app.models import Affiliation, FinancialWithdrawal, SystemSetting, TgAbTest, TgBot, TgCampaign, TgFlow, TgFlowFolder, TgFlowFolderItem, TgGroup, TgJob, TgLead, TgMedia, TgMessage, TgOrder, TgSubscription, TgUpdateSeen, User, Workspace
 from app.partners.service import accepted, billing_route, flow_offered_to, notify_user, owner_workspace, partner_link, shared_funnel_access
 from app.analytics.periods import AnalyticsPeriod, period_bounds, period_label, user_time_zone
 from app.bots.stats import conversion_stats, partners_ranking_of, recent_activity
@@ -2008,8 +2008,42 @@ async def atenaspay_webhook(request: Request, db: DbSession) -> dict:
         raise HTTPException(status_code=400, detail="Invalid webhook payload.") from exc
     if not isinstance(event, dict):
         raise HTTPException(status_code=400, detail="Invalid webhook payload.")
+
+    event_type = str(event.get("event") or "")
     external_id = str(event.get("external_id") or "")
-    if event.get("event") != "payment.confirmed" or event.get("status") != "paid":
+
+    # Cashout (withdrawal) result — update FinancialWithdrawal directly instead of polling.
+    if event_type in ("cashout.success", "cashout.failed"):
+        withdrawal_id = str(event.get("withdrawal_id") or "")
+        if withdrawal_id:
+            withdrawal = await db.scalar(
+                select(FinancialWithdrawal).where(
+                    FinancialWithdrawal.gateway_withdrawal_id == withdrawal_id[:64],
+                    FinancialWithdrawal.gateway == "atenaspay",
+                )
+            )
+            if withdrawal is not None and withdrawal.status == "PROCESSING":
+                if event_type == "cashout.success":
+                    withdrawal.status = "PAID"
+                    withdrawal.gateway_e2e_id = str(event.get("e2e_id") or "")[:64] or None
+                    withdrawal.processed_at = utc_now()
+                else:
+                    withdrawal.status = "FAILED"
+                    withdrawal.processed_at = utc_now()
+                try:
+                    await db.commit()
+                except SQLAlchemyError:
+                    await db.rollback()
+                    raise HTTPException(status_code=500, detail="Retry.") from None
+        return {"ok": True}
+
+    # Pix Automático events — acknowledged; recurring subscription logic handled
+    # by the subscription service webhook (/api/subscription/pay/atenaspay).
+    if event_type.startswith("pix_automatico."):
+        return {"ok": True}
+
+    # Payment confirmed for a bot funnel order.
+    if event_type != "payment.confirmed" or event.get("status") != "paid":
         return {"ok": True}
     if not external_id.startswith(engine.ORDER_PREFIX):
         return {"ok": True}
