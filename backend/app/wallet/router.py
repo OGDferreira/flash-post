@@ -525,10 +525,13 @@ async def _wallet_numbers(db, user: User, workspace: Workspace, shop: str | None
             "estimated": atenas_estimated,
             "min": float(atenas_withdrawals.MIN_AMOUNT),
         })
-    if shop is not None and nexuspag.api_configured():
+    if nexuspag.api_configured() and (shop is not None or user.platform_role == "SUPER_ADMIN"):
         try:
-            await nexuspag_withdrawals.reconcile(db, workspace, shop)
-            nexus_balance = await nexuspag.shop_balance(shop)
+            if shop is not None:
+                await nexuspag_withdrawals.reconcile(db, workspace, shop)
+                nexus_balance = await nexuspag.shop_balance(shop)
+            else:
+                nexus_balance = await nexuspag.main_balance()
             nexus_estimated = False
         except nexuspag.NexuspagError as exc:
             logger.warning("NexusPag wallet lookup failed (HTTP %s).", exc.status)
@@ -722,6 +725,12 @@ def _gateway_message(exc: smokepay.SmokepayError) -> tuple[int, str]:
     if exc.status == 400:
         return 422, f"A SmokePay recusou o saque: {exc.detail or 'dados inválidos'}."
     detail = exc.detail or ""
+    if "4004029" in detail or "limit for invalid" in detail.lower():
+        return 422, (
+            "A adquirente bloqueou os saques desta conta por 24h depois de várias chaves Pix inválidas "
+            "seguidas. Pare de tentar com a mesma chave, confira uma chave Pix válida e tente de novo "
+            "mais tarde."
+        )
     if "4001001" in detail or ("invalid pix key" in detail.lower() and "pagsmile" in detail.lower()):
         return 422, (
             "Chave Pix não encontrada no sistema PIX. Verifique se a chave está registrada no seu banco "
@@ -885,7 +894,7 @@ async def _dispatch(db, actor: User, owner: User, workspace: Workspace, payload:
             actor,
             workspace,
             amount=payload.amount.quantize(CENT),
-            shop_ref=shop_ref(workspace.id),
+            shop_ref=_shop_for(owner, workspace),  # None = Super Admin main wallet
             pix_key=pix_key,
             key_type=payload.pix_key_type,
         )

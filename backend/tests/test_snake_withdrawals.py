@@ -43,7 +43,8 @@ class FakeCashout:
                 return httpx.Response(404, json={"error": "not found"})
             return self.smoke.handler(request)
         if request.url.path == "/api/wallet":
-            key = request.headers.get("x-api-key", "")
+            auth = request.headers.get("authorization", "")
+            key = auth[7:].strip() if auth.lower().startswith("bearer ") else request.headers.get("x-api-key", "")
             self.wallet_keys.append(key)
             if key in self.wallets:
                 return httpx.Response(200, json=self.wallets[key])

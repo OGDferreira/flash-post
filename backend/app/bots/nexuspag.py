@@ -240,6 +240,29 @@ async def shop_balance(shop_ref: str) -> Decimal | None:
     return _money(balance) if balance is not None else Decimal("0.00")
 
 
+async def withdraw_main(
+    *,
+    amount: Decimal,
+    pix_key: str,
+    pix_key_type: str,
+) -> ShopPayout:
+    """Pix withdrawal from the platform's main NexusPag wallet (Super Admin own sales,
+    charged without a subaccount). Mirrors the SmokePay/Atenas ``POST /api/withdrawals``."""
+    body = await _request(
+        "POST",
+        "/api/withdrawals",
+        {
+            "amount": float(amount.quantize(Decimal("0.01"))),
+            "pix_key": pix_key,
+            "pix_key_type": pix_key_type,
+        },
+    )
+    payout = _payout(body)
+    if not payout.withdrawal_id:
+        raise NexuspagError("NexusPag answered without a withdrawal id.")
+    return payout
+
+
 async def withdraw_shop(
     *,
     shop_ref: str,
