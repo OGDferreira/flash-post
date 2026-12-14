@@ -228,6 +228,29 @@ async def main_balance() -> Decimal:
     return _money(body.get("wallet_balance", body.get("available"))) or Decimal("0.00")
 
 
+async def main_withdraw(
+    *,
+    amount: Decimal,
+    pix_key: str,
+    pix_key_type: str,
+    correlation_id: str,
+) -> ShopPayout:
+    body = await _request(
+        "POST",
+        "/api/withdraw",
+        {
+            "amount": float(amount.quantize(Decimal("0.01"))),
+            "pix_key": pix_key,
+            "pix_key_type": pix_key_type,
+            "correlation_id": correlation_id,
+        },
+    )
+    payout = _payout(body)
+    if not payout.withdrawal_id:
+        raise NexuspagError("NexusPag answered without a withdrawal id.")
+    return payout
+
+
 async def shop_balance(shop_ref: str) -> Decimal | None:
     """Available balance of a subaccount; None when it was never created (no sale yet)."""
     try:

@@ -525,10 +525,13 @@ async def _wallet_numbers(db, user: User, workspace: Workspace, shop: str | None
             "estimated": atenas_estimated,
             "min": float(atenas_withdrawals.MIN_AMOUNT),
         })
-    if shop is not None and nexuspag.api_configured():
+    if nexuspag.api_configured() and (shop is not None or user.platform_role == "SUPER_ADMIN"):
         try:
-            await nexuspag_withdrawals.reconcile(db, workspace, shop)
-            nexus_balance = await nexuspag.shop_balance(shop)
+            if shop is not None:
+                await nexuspag_withdrawals.reconcile(db, workspace, shop)
+                nexus_balance = await nexuspag.shop_balance(shop)
+            else:
+                nexus_balance = await nexuspag.main_balance()
             nexus_estimated = False
         except nexuspag.NexuspagError as exc:
             logger.warning("NexusPag wallet lookup failed (HTTP %s).", exc.status)
@@ -885,7 +888,7 @@ async def _dispatch(db, actor: User, owner: User, workspace: Workspace, payload:
             actor,
             workspace,
             amount=payload.amount.quantize(CENT),
-            shop_ref=shop_ref(workspace.id),
+            shop_ref=_shop_for(owner, workspace),
             pix_key=pix_key,
             key_type=payload.pix_key_type,
         )
