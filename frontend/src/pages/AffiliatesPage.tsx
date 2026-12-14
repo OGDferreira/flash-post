@@ -15,6 +15,7 @@ import {
   todayInput,
   type MetricsPeriod,
 } from "@/features/analytics/period";
+import { useAuth } from "@/features/auth/AuthProvider";
 import { ApiError, apiRequest } from "@/services/api";
 import { brl, useAffiliateSales, useSendCommissionToAffiliate, type AffiliateSaleItem, type Operations } from "@/features/partners/api";
 import { NoticesCard, SalesTable, TotalsGrid } from "@/features/partners/PartnerPanel";
@@ -641,6 +642,8 @@ function PartnerOperations({ id, period }: { id: string; period: MetricsPeriod }
 
 export function AffiliatesPage() {
   const queryClient = useQueryClient();
+  const { user: authUser } = useAuth();
+  const isSuperAdmin = authUser?.role === "SUPER_ADMIN";
   const [period, setPeriod] = useState<MetricsPeriod>({ period: "30d", start: todayInput(), end: todayInput() });
   const [open, setOpen] = useState<{ id: string; accounts: AccountFilter } | null>(null);
   const [only, setOnly] = useState<string>("");
@@ -806,7 +809,7 @@ export function AffiliatesPage() {
                         <p className="mt-1 text-right text-[10px] text-muted">
                           Vale automaticamente nas próximas vendas
                         </p>
-                        <CycleEditor key={`${row.id}-cycle`} period={period} row={row} />
+                        {isSuperAdmin && <CycleEditor key={`${row.id}-cycle`} period={period} row={row} />}
                       </td>
                       <td className="px-4 py-3 text-right">
                         <button
