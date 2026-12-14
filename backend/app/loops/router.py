@@ -1434,6 +1434,17 @@ async def delete_loop(
             status_code=status.HTTP_409_CONFLICT,
             detail="Este loop é compartilhado pelo seu sócio e só sai daqui quando ele parar de compartilhar. Você pode pausá-lo.",
         )
+    # Fail publishing jobs that have been stuck for more than 2 hours before checking.
+    stuck_threshold = utc_now() - timedelta(hours=2)
+    await db.execute(
+        InstagramPublicationJob.__table__.update()
+        .where(
+            InstagramPublicationJob.loop_id == loop.id,
+            InstagramPublicationJob.status == "publishing",
+            InstagramPublicationJob.updated_at < stuck_threshold,
+        )
+        .values(status="failed", last_error="Publicação interrompida: o loop foi excluído.")
+    )
     active_publication = await db.scalar(
         select(InstagramPublicationJob.id)
         .where(
@@ -1445,7 +1456,7 @@ async def delete_loop(
     if active_publication is not None:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="A publication is already in progress for this loop.",
+            detail="Há uma publicação em andamento neste loop. Aguarde alguns minutos e tente novamente.",
         )
 
     # Gather the loop's media before deleting it: the pool items and any Reels covers.
