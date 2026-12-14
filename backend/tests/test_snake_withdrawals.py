@@ -43,7 +43,8 @@ class FakeCashout:
                 return httpx.Response(404, json={"error": "not found"})
             return self.smoke.handler(request)
         if request.url.path == "/api/wallet":
-            key = request.headers.get("x-api-key", "")
+            auth = request.headers.get("authorization", "")
+            key = auth[7:].strip() if auth.lower().startswith("bearer ") else request.headers.get("x-api-key", "")
             self.wallet_keys.append(key)
             if key in self.wallets:
                 return httpx.Response(200, json=self.wallets[key])
@@ -89,6 +90,12 @@ def cash(monkeypatch):
 
 
 async def _snake_sale(db, workspace, net: str) -> None:
+    # The wallet only shows the SnakePay card while SnakePay is enabled platform-wide.
+    from app.bots.gateways import SNAKEPAY_ENABLED_KEY
+    from app.models import SystemSetting
+
+    if await db.get(SystemSetting, SNAKEPAY_ENABLED_KEY) is None:
+        db.add(SystemSetting(key=SNAKEPAY_ENABLED_KEY, value={"enabled": True}))
     await _paid(db, workspace, partner_net=net)
     order = (await db.scalars(select(TgOrder).order_by(TgOrder.created_at.desc()))).first()
     order.gateway = "snakepay"
