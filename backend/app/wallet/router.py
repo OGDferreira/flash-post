@@ -492,18 +492,23 @@ async def _wallet_numbers(db, user: User, workspace: Workspace, shop: str | None
     out["withdrawable"] = float(max(Decimal("0.00"), Decimal(str(out["available"])) - fee))
     out["balance_source"] = "smokepay" if gateway is not None else "estimate"
     # One card per gateway in the "Sacar" pop-up.
-    snake_received = sum((await snakepay_breakdown(db, user, workspace.id)).values(), Decimal("0.00"))
-    snake_balance, snake_estimated = await _snake_balance(db, workspace, snake_received)
-    snake_ready = await snake_withdrawals.credentials(db, workspace) is not None
     out["gateways"] = [
         {"gateway": "smokepay", "available": out["available"], "withdrawable": out["withdrawable"], "fee": float(fee),
          "ready": True, "estimated": gateway is None, "min": float(MIN_WITHDRAWAL)},
     ]
-    if snake_received > 0 or snake_ready or not snake_estimated:
-        out["gateways"].append({
-            "gateway": "snakepay", "available": float(snake_balance), "withdrawable": float(snake_balance), "fee": None,
-            "ready": snake_ready, "estimated": snake_estimated, "min": float(snake_withdrawals.cashout.MIN_AMOUNT),
-        })
+    # SnakePay can be turned off platform-wide (Super Admin, Gateways). When off it disappears
+    # from the wallet entirely — no card, no (slow, often unreachable) balance lookup. Flip it
+    # back on in Gateways to restore it.
+    from app.bots import gateways as _gateways
+    if await _gateways.snakepay_enabled(db):
+        snake_received = sum((await snakepay_breakdown(db, user, workspace.id)).values(), Decimal("0.00"))
+        snake_balance, snake_estimated = await _snake_balance(db, workspace, snake_received)
+        snake_ready = await snake_withdrawals.credentials(db, workspace) is not None
+        if snake_received > 0 or snake_ready or not snake_estimated:
+            out["gateways"].append({
+                "gateway": "snakepay", "available": float(snake_balance), "withdrawable": float(snake_balance), "fee": None,
+                "ready": snake_ready, "estimated": snake_estimated, "min": float(snake_withdrawals.cashout.MIN_AMOUNT),
+            })
     if atenaspay.api_configured() and (shop is not None or user.platform_role == "SUPER_ADMIN"):
         try:
             if shop is not None:
