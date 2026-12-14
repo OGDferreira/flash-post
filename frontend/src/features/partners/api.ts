@@ -92,6 +92,10 @@ export type FlowShare = {
   owner_shop_id: string | null;
   /** The owner keeps 100% of this partner's sales; the partner is never told. */
   owner_takes_all?: boolean;
+  /** Per-offer-kind variant: only these kinds go 100% to the owner. */
+  owner_takes_all_kinds?: string[];
+  /** Per-offer variant: only these specific offers go 100% to the owner. */
+  owner_takes_all_offers?: string[];
   loop_id: string | null;
   status: "ACTIVE" | "REVOKED";
   rule: "share" | "partnership";
@@ -100,6 +104,7 @@ export type FlowShare = {
 };
 
 export type FlowShareInput = {
+  share_id?: string;
   flow_id: string;
   partner_id: string;
   gateway: GatewayId;
@@ -111,6 +116,10 @@ export type FlowShareInput = {
   /** undefined keeps the paired loop; null removes it. */
   loop_id?: string | null;
   owner_takes_all?: boolean;
+  /** Per-offer-kind variant: only these kinds go 100% to the owner. Ignored when owner_takes_all=true. */
+  owner_takes_all_kinds?: string[] | null;
+  /** Per-offer variant: specific offer selectors (plan:{id}, up:{idx}, down:{idx}, remarketing). Ignored when owner_takes_all=true. */
+  owner_takes_all_offers?: string[] | null;
 };
 
 export type ShareHistoryItem = { action: string; details: Record<string, unknown>; created_at: string | null };
@@ -135,7 +144,7 @@ export type Operations = {
   sales: Sale[];
 };
 
-export type Notice = { id: string; kind: string; title: string; body: string; url: string | null; read: boolean; created_at: string };
+export type Notice = { id: string; kind: string; title: string; body: string; url: string | null; order_id: string | null; is_cycle_sale?: boolean; read: boolean; created_at: string };
 
 export const brl = (value: number | null | undefined) =>
   (value ?? 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -260,6 +269,54 @@ export function useMarkNoticesRead() {
   return useMutation({
     mutationFn: () => apiRequest("/api/partners/notifications/read", { method: "POST" }),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["partners", "notifications"] }),
+  });
+}
+
+export function useSendSaleToPartner() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (orderId: string) => apiRequest(`/api/partners/sales/${orderId}/send-to-partner`, { method: "POST" }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["partners"] });
+    },
+  });
+}
+
+export type AffiliateSaleItem = {
+  id: string;
+  offer_name: string;
+  gross: number;
+  fee: number;
+  split_percent: number | null;
+  chief_amount: number;
+  paid_at: string | null;
+  lead_name: string;
+  is_cycle_owner: boolean;
+};
+
+export type AffiliateSalesTotals = {
+  commission_sales: number;
+  commission_total: number;
+  cycle_sales: number;
+  cycle_total: number;
+};
+
+export function useAffiliateSales(id: string, params: Record<string, string> = {}) {
+  return useQuery({
+    queryKey: ["affiliates", "sales", id, params],
+    queryFn: () => apiRequest<{ items: AffiliateSaleItem[]; totals: AffiliateSalesTotals }>(`/api/affiliates/${id}/sales?${new URLSearchParams(params)}`),
+    staleTime: 30_000,
+  });
+}
+
+export function useSendCommissionToAffiliate(affiliationId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ orderId, percent }: { orderId: string; percent: string }) =>
+      apiRequest(`/api/affiliates/${affiliationId}/sales/${orderId}/send-commission`, { method: "POST", body: { percent } }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["affiliates", "sales", affiliationId] });
+    },
   });
 }
 

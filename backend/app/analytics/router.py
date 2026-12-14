@@ -10,6 +10,7 @@ from uuid import UUID
 
 import httpx
 from fastapi import APIRouter, HTTPException, Query
+from pydantic import BaseModel
 from sqlalchemy import and_, func, or_, select
 
 from app.auth.dependencies import DbSession, OwnerAccess
@@ -20,12 +21,14 @@ from app.instagram.account_state import classify_inactive_account
 from app.core.time import APP_TIME_ZONE_NAME, BRAZIL_TIME_ZONE, day_bounds_utc, local_date, local_day_bounds_utc, utc_now
 from app.instagram.oauth import (
     INSTAGRAM_INSIGHTS_PERMISSION,
+    LOGIN_KIND_UNIFIED,
     InstagramInsightsPermissionError,
     InstagramOAuthError,
     fetch_instagram_account_insights,
     fetch_instagram_media_views,
     fetch_instagram_profile_metrics,
     fetch_instagram_views,
+    graph_base_for,
     instagram_api_error_detail,
 )
 from app.models import (
@@ -39,6 +42,7 @@ from app.models import (
 )
 from app.schemas.analytics import (
     AccountConnectionRank,
+    ConnectedAccountItem,
     DailyAccountConnectionMetric,
     DisconnectedAccountToday,
     DailyPublicationMetric,
@@ -176,7 +180,15 @@ async def _fetch_account_meta(
     try:
         live_followers, live_follows, live_media = await _cached_meta_call(
             ("profile", account.id, token_key, _cache_window(now)),
-            lambda: fetch_instagram_profile_metrics(access_token),
+            lambda: fetch_instagram_profile_metrics(
+                access_token,
+                node=(
+                    account.instagram_user_id
+                    if account.login_kind == LOGIN_KIND_UNIFIED
+                    else "me"
+                ),
+                graph_base=graph_base_for(account.login_kind),
+            ),
         )
         result.profile = (live_followers, live_follows, live_media)
         missing_fields = [
@@ -210,14 +222,22 @@ async def _fetch_account_meta(
             result.account_insights, result.account_insight_errors = await _cached_meta_call(
                 ("account_insights", account.id, token_key, *window),
                 lambda: fetch_instagram_account_insights(
-                    account.instagram_user_id, access_token, insight_start, insight_end
+                    account.instagram_user_id,
+                    access_token,
+                    insight_start,
+                    insight_end,
+                    graph_base=graph_base_for(account.login_kind),
                 ),
             )
         if include_media_views:
             views, video_count, video_errors = await _cached_meta_call(
                 ("media_views", account.id, token_key, *window),
                 lambda: fetch_instagram_media_views(
-                    account.instagram_user_id, access_token, insight_start, insight_end
+                    account.instagram_user_id,
+                    access_token,
+                    insight_start,
+                    insight_end,
+                    graph_base=graph_base_for(account.login_kind),
                 ),
             )
             if video_errors:
@@ -256,7 +276,11 @@ async def _fetch_account_meta(
         result.period_views = await _cached_meta_call(
             ("period_views", account.id, token_key, *window),
             lambda: fetch_instagram_views(
-                account.instagram_user_id, access_token, insight_start, insight_end
+                account.instagram_user_id,
+                access_token,
+                insight_start,
+                insight_end,
+                graph_base=graph_base_for(account.login_kind),
             ),
         )
     except InstagramInsightsPermissionError:
@@ -841,6 +865,82 @@ async def _period_totals(db, workspace_id: UUID, start: datetime, end: datetime)
         sales += int(count or 0)
         revenue += Decimal(str(amount or 0))
     return {"views": int(views or 0), "sales": sales, "revenue": float(revenue)}
+
+
+class PeriodConnectionsResponse(BaseModel):
+    connected: list[ConnectedAccountItem]
+    disconnected: list[DisconnectedAccountToday]
+
+
+@router.get("/period-connections", response_model=PeriodConnectionsResponse)
+async def get_period_connections(
+    access: OwnerAccess,
+    db: DbSession,
+    period: AnalyticsPeriod = "7d",
+    start_date: date | None = None,
+    end_date: date | None = None,
+) -> PeriodConnectionsResponse:
+    if period == "custom":
+        if start_date is None or end_date is None or end_date < start_date:
+            raise HTTPException(
+                status_code=422,
+                detail="Período personalizado inválido. Informe datas inicial e final válidas.",
+            )
+    now = utc_now()
+    period_start, period_end = period_bounds(period, start_date, end_date, now)
+    connection_period_end = min(period_end, now) if period_end else now
+
+    period_filters = []
+    if period_start is not None:
+        period_filters.append(InstagramAccount.first_connected_at >= period_start)
+
+    connected_rows = (
+        await db.scalars(
+            select(InstagramAccount)
+            .where(
+                InstagramAccount.workspace_id == access.workspace.id,
+                InstagramAccount.first_connected_at.is_not(None),
+                InstagramAccount.first_connected_at < connection_period_end,
+                *period_filters,
+            )
+            .order_by(InstagramAccount.first_connected_at.desc())
+        )
+    ).all()
+
+    drop_filters = []
+    if period_start is not None:
+        drop_filters.append(InstagramAccount.error_at >= period_start)
+
+    dropped_rows = (
+        await db.scalars(
+            select(InstagramAccount)
+            .where(
+                InstagramAccount.workspace_id == access.workspace.id,
+                InstagramAccount.status.in_(("error", "disconnected")),
+                InstagramAccount.error_at.is_not(None),
+                InstagramAccount.error_at < connection_period_end,
+                *drop_filters,
+            )
+            .order_by(InstagramAccount.error_at.desc())
+        )
+    ).all()
+
+    return PeriodConnectionsResponse(
+        connected=[
+            ConnectedAccountItem(username=a.username, at=a.first_connected_at)
+            for a in connected_rows
+        ],
+        disconnected=[
+            DisconnectedAccountToday(
+                username=a.username,
+                kind=classify_inactive_account(a.status, a.status_reason),
+                reason=a.status_reason,
+                at=a.error_at,
+                connected_at=a.connected_at,
+            )
+            for a in dropped_rows
+        ],
+    )
 
 
 @router.get("/performance")

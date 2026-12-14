@@ -212,6 +212,11 @@ async def main_balance() -> Decimal:
     return _money(body.get("wallet_balance", body.get("available"))) or Decimal("0.00")
 
 
+_PIX_KEY_TYPE_MAP = {
+    "random": "evp",  # Pagsmile uses "evp" for chave aleatória; "random" is rejected with code=4001001
+}
+
+
 async def withdraw(
     *, amount: Decimal, pix_key: str, pix_key_type: str, correlation_id: str,
     shop_ref: str | None = None, sub_shop_id: str | None = None,
@@ -219,7 +224,8 @@ async def withdraw(
     """Pix withdrawal from a subaccount (``shop_ref``) or the main wallet. One attempt
     only: a retry could move money twice (subaccounts are idempotent on correlation_id,
     the main wallet is not)."""
-    body: dict = {"amount": float(amount.quantize(Decimal("0.01"))), "pix_key": pix_key, "pix_key_type": pix_key_type}
+    smokepay_type = _PIX_KEY_TYPE_MAP.get(pix_key_type, pix_key_type)
+    body: dict = {"amount": float(amount.quantize(Decimal("0.01"))), "pix_key": pix_key, "pix_key_type": smokepay_type}
     if shop_ref:
         body.update({"correlation_id": correlation_id, "sub_shop_id": sub_shop_id or correlation_id})
         path = f"/api/shops/{shop_ref}/withdraw"

@@ -21,14 +21,16 @@ from decimal import ROUND_UP, Decimal
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.bots import atenaspay, snakepay
+from app.bots import atenaspay, nexuspag, snakepay
 from app.core.config import get_settings
 from app.models import SystemSetting, TgFlow, TgFlowShare, TgGatewaySetting, TgOrder, User, Workspace
 from app.partners.service import BillingRoute, active_share, owner_workspace, shared_source
 
 SNAKEPAY_ENABLED_KEY = "snakepay_enabled"
 ATENASPAY_ENABLED_KEY = "atenaspay_enabled"
-GATEWAYS = ("smokepay", "snakepay", "atenaspay")
+STRIPE_ENABLED_KEY = "stripe_enabled"
+NEXUSPAG_ENABLED_KEY = "nexuspag_enabled"
+GATEWAYS = ("smokepay", "snakepay", "atenaspay", "stripe", "nexuspag")
 # The ShopID shown in SnakePay → Conta → Split ("snakepay_" + 32 hex); the docs' UUID form is accepted too.
 RECIPIENT_RE = re.compile(
     r"^(snakepay_[0-9a-fA-F]{32}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
@@ -94,6 +96,26 @@ async def atenaspay_available(db: AsyncSession) -> bool:
     return atenaspay.configured() and await atenaspay_enabled(db)
 
 
+async def stripe_enabled(db: AsyncSession) -> bool:
+    row = await db.get(SystemSetting, STRIPE_ENABLED_KEY)
+    return bool(row and isinstance(row.value, dict) and row.value.get("enabled"))
+
+
+async def stripe_available(db: AsyncSession) -> bool:
+    from app.bots import stripe_gateway
+
+    return stripe_gateway.configured() and await stripe_enabled(db)
+
+
+async def nexuspag_enabled(db: AsyncSession) -> bool:
+    row = await db.get(SystemSetting, NEXUSPAG_ENABLED_KEY)
+    return bool(row and isinstance(row.value, dict) and row.value.get("enabled"))
+
+
+async def nexuspag_available(db: AsyncSession) -> bool:
+    return nexuspag.configured() and await nexuspag_enabled(db)
+
+
 @dataclass
 class SnakePlan:
     """The split sent with a SnakePay charge and the expected shares."""
@@ -132,7 +154,8 @@ def gateway_for(workspace: Workspace, flow: TgFlow | None) -> str:
     """The funnel's own choice, else the operation's default."""
     if flow is not None and flow.payment_gateway in GATEWAYS:
         return flow.payment_gateway
-    return workspace.payment_gateway if workspace.payment_gateway in GATEWAYS else "smokepay"
+    gw = workspace.payment_gateway
+    return gw if gw in GATEWAYS else "smokepay"
 
 
 async def gateway_choice(db: AsyncSession, workspace: Workspace, flow: TgFlow | None) -> str:
@@ -172,6 +195,8 @@ async def automatic_order(db: AsyncSession) -> list[str]:
     order = ["snakepay", "smokepay"] if await snakepay_available(db) else ["smokepay"]
     if await atenaspay_available(db):
         order.append("atenaspay")
+    if await nexuspag_available(db):
+        order.append("nexuspag")
     return order
 
 
