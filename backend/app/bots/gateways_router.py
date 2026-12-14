@@ -242,8 +242,12 @@ async def _priority(db, workspace, catalog: list[dict], admin: bool) -> list[dic
             status = "pausado"
         else:
             status = "ativo" if item["enabled"] else "desligado"
+        # Force-disable gateways that are not available (admin disabled or not configured).
+        # This prevents the frontend from including them as enabled in a priority save, which
+        # would cause a 409 from save_priority's availability check and freeze the whole panel.
+        enabled_out = item["enabled"] and status != "indisponivel"
         out.append({
-            "gateway": name, "enabled": item["enabled"], "priority": index,
+            "gateway": name, "enabled": enabled_out, "priority": index,
             "flow_ids": [str(v) for v in item["flow_ids"]] if item["flow_ids"] is not None else None, "status": status,
         })
     return out
