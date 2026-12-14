@@ -24,6 +24,10 @@ class Settings(BaseSettings):
     # the fixed pool (10) and the Supabase pooler's 15-client cap bound the *connections*, not
     # this number. Raise it to lift publishing throughput (each worker ≈ 90 Reels/hour).
     publication_workers: Annotated[int, Field(ge=1, le=32)] = 16
+    # Parallel workers for one-off scheduled posts and stories (same reasoning as above).
+    # Video stories each take ~40 s for Meta to transcode; with 1 worker that's ~1/min.
+    # Set via SCHEDULED_POST_WORKERS env var.
+    scheduled_post_workers: Annotated[int, Field(ge=1, le=32)] = 20
     # Default per-bot outbound send rate (messages/second) for the Telegram sales bots, smoothing
     # bursts to avoid a mass-send ban. 0 = unlimited (off). The Super Admin can override it live in
     # the panel (system_settings key "bot_send_rate"); this is only the fallback/default.
