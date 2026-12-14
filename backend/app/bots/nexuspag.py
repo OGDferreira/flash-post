@@ -235,9 +235,12 @@ async def main_withdraw(
     pix_key_type: str,
     correlation_id: str,
 ) -> ShopPayout:
+    # Main wallet payout: SmokePay and Atenas (same API family) both use the plural
+    # ``/api/withdrawals`` for the main account; the singular ``/api/withdraw`` is not a
+    # real endpoint (only ``/api/shops/{id}/withdraw`` exists), so it would 404.
     body = await _request(
         "POST",
-        "/api/withdraw",
+        "/api/withdrawals",
         {
             "amount": float(amount.quantize(Decimal("0.01"))),
             "pix_key": pix_key,
