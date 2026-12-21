@@ -6,14 +6,18 @@ import { PushPrompt } from "@/components/PushPrompt";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeftRight,
+  Bell,
   Bot,
   ChevronDown,
+  Palette,
   Plus,
   LogOut,
   MessageCircle,
   Pin,
   PinOff,
+  Settings,
   Share,
+  UserRound,
   X,
 } from "lucide-react";
 import { buildNavigation, partnerCanOpen } from "./navigation";
@@ -64,6 +68,110 @@ function snoozeInstallPrompt() {
 /** Flash Adm: the platform admin area, same Flash mark. */
 function AdminEmblem({ className = "" }: { className?: string }) {
   return <img alt="Flash Adm" className={`${className} object-contain`} draggable={false} src="/brand/flash-emblem.svg" />;
+}
+
+type ProfileHeaderPillProps = {
+  user: { full_name?: string; nickname?: string; avatar_url?: string | null; role?: string } | null | undefined;
+  onLogout: () => void;
+  logoutPending: boolean;
+};
+
+function ProfileHeaderPill({ user, onLogout, logoutPending }: ProfileHeaderPillProps) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    function close(e: MouseEvent) {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    }
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, [open]);
+
+  const initials = (user?.full_name || user?.nickname || "F").slice(0, 1).toUpperCase();
+
+  return (
+    <div className="relative ml-auto shrink-0" ref={ref}>
+      <button
+        aria-expanded={open}
+        aria-haspopup="true"
+        aria-label="Perfil e configurações"
+        className="flex items-center gap-2 rounded-full border border-glass-edge bg-glass-fill px-2 py-1.5 transition hover:bg-well"
+        onClick={() => setOpen((v) => !v)}
+        type="button"
+      >
+        {user?.avatar_url ? (
+          <img alt="" className="size-7 rounded-full object-cover" src={user.avatar_url} />
+        ) : (
+          <span className="grid size-7 place-items-center rounded-full bg-brand-soft text-xs font-semibold text-accent">
+            {initials}
+          </span>
+        )}
+        <span className="hidden max-w-[100px] truncate text-sm font-medium text-fg lg:block">
+          {user?.full_name ?? user?.nickname}
+        </span>
+        <ChevronDown className={`hidden text-muted transition-transform lg:block ${open ? "rotate-180" : ""}`} size={14} />
+      </button>
+
+      {open && (
+        <div className="dashboard-card absolute right-0 top-full z-50 mt-2 w-56 rounded-2xl p-2 shadow-2xl">
+          {/* User info */}
+          <div className="flex items-center gap-3 px-3 py-2.5">
+            {user?.avatar_url ? (
+              <img alt="" className="size-10 rounded-full object-cover" src={user.avatar_url} />
+            ) : (
+              <span className="grid size-10 shrink-0 place-items-center rounded-full bg-brand-soft text-sm font-semibold text-accent">
+                {initials}
+              </span>
+            )}
+            <div className="min-w-0">
+              <p className="truncate text-sm font-semibold text-fg">{user?.full_name}</p>
+              <p className="truncate text-[11px] text-muted">@{user?.nickname}</p>
+            </div>
+          </div>
+          <div className="my-1 h-px bg-line-soft" />
+          <Link
+            className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-fg hover:bg-well"
+            to="/profile"
+            onClick={() => setOpen(false)}
+          >
+            <UserRound size={15} className="text-muted" /> Perfil
+          </Link>
+          <Link
+            className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-fg hover:bg-well"
+            to="/feature/notifications"
+            onClick={() => setOpen(false)}
+          >
+            <Bell size={15} className="text-muted" /> Notificações
+          </Link>
+          <Link
+            className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-fg hover:bg-well"
+            to="/profile#aparencia"
+            onClick={() => setOpen(false)}
+          >
+            <Palette size={15} className="text-muted" /> Temas e cores
+          </Link>
+          <Link
+            className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-fg hover:bg-well"
+            to="/feature/settings"
+            onClick={() => setOpen(false)}
+          >
+            <Settings size={15} className="text-muted" /> Configurações
+          </Link>
+          <div className="my-1 h-px bg-line-soft" />
+          <button
+            className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-danger hover:bg-danger-soft disabled:opacity-50"
+            disabled={logoutPending}
+            onClick={onLogout}
+            type="button"
+          >
+            <LogOut size={15} /> Sair
+          </button>
+        </div>
+      )}
+    </div>
+  );
 }
 
 export function AppShell() {
@@ -625,6 +733,9 @@ export function AppShell() {
               </span>
             </Link>
           )}
+
+          {/* Right: profile pill */}
+          <ProfileHeaderPill user={user} onLogout={() => logout.mutate()} logoutPending={logout.isPending} />
         </header>
         <main className="app-shell-content min-h-[calc(100dvh-72px)] w-full px-4 py-4 sm:px-6 sm:py-6">
           <PushPrompt />

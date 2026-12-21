@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { Activity, CalendarDays, CircleDollarSign, Handshake, Plus, Receipt, TrendingUp, X, Zap } from "lucide-react";
+import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Activity, CalendarDays, CircleDollarSign, Clock, Handshake, Plus, Receipt, TrendingUp, X, Zap } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { PeriodFilter, isPeriodReady, periodParams, type MetricsPeriod } from "@/features/analytics/period";
@@ -163,7 +163,7 @@ function StatCard({ icon, title, action, children }: { icon: ReactNode; title: s
   );
 }
 
-function Bar({ percent }: { percent: number }) {
+function ProgressBar({ percent }: { percent: number }) {
   return (
     <div className="h-1 overflow-hidden rounded-full bg-well">
       <div className="h-full rounded-full bg-accent transition-[width] duration-700" style={{ width: `${Math.min(100, Math.max(0, percent))}%` }} />
@@ -192,6 +192,114 @@ function Gauge({ percent }: { percent: number }) {
       <span className="absolute inset-x-0 bottom-0 text-center text-xl font-bold text-fg">
         {percent.toLocaleString("pt-BR", { maximumFractionDigits: 2 })}%
       </span>
+    </div>
+  );
+}
+
+type HourlyRow = { hour: number; sales: number; revenue: number };
+type RecentSale = { id: string; plan_name: string; amount: number; payer_name: string | null; created_at: string };
+
+function useHourlySales(period: MetricsPeriod) {
+  return useQuery({
+    queryKey: ["bots", "stats", "hourly", periodParams(period)],
+    queryFn: () => apiRequest<{ rows: HourlyRow[] }>(`/api/bots/stats/hourly?${new URLSearchParams(periodParams(period))}`),
+    enabled: isPeriodReady(period),
+    staleTime: 60_000,
+    retry: false,
+  });
+}
+
+function useRecentSales() {
+  return useQuery({
+    queryKey: ["bots", "sales", "recent"],
+    queryFn: () => apiRequest<{ rows: RecentSale[] }>("/api/bots/sales/recent?limit=8"),
+    staleTime: 30_000,
+    retry: false,
+  });
+}
+
+function SalesByHourCard({ period }: { period: MetricsPeriod }) {
+  const { data, isLoading } = useHourlySales(period);
+  const rows: HourlyRow[] = data?.rows ?? [];
+  const filled: HourlyRow[] = Array.from({ length: 24 }, (_, h) => rows.find((r) => r.hour === h) ?? { hour: h, sales: 0, revenue: 0 });
+  const peak = Math.max(1, ...filled.map((r) => r.sales));
+
+  return (
+    <StatCard icon={<Clock size={16} />} title="Vendas por horário">
+      {isLoading ? (
+        <p className="text-sm text-muted">Carregando…</p>
+      ) : rows.length === 0 ? (
+        <p className="text-xs text-muted mt-auto pt-3">Nenhuma venda no período.</p>
+      ) : (
+        <div className="mt-auto min-h-[100px] flex-1 pt-2">
+          <ResponsiveContainer height={100} width="100%">
+            <BarChart data={filled} margin={{ left: 0, right: 0, top: 4, bottom: 0 }}>
+              <XAxis
+                axisLine={false}
+                dataKey="hour"
+                fontSize={8}
+                stroke="var(--color-muted)"
+                tickLine={false}
+                tickFormatter={(h: number) => h % 6 === 0 ? `${h}h` : ""}
+              />
+              <Tooltip
+                contentStyle={{ background: "var(--nm-bg)", border: "1px solid var(--color-line)", borderRadius: 10, fontSize: 11 }}
+                formatter={(v, name) => name === "sales" ? [`${v} vendas`, "Vendas"] : [money(Number(v)), "Faturamento"]}
+                labelFormatter={(h) => `${h}:00–${h}:59`}
+              />
+              <Bar dataKey="sales" fill="var(--grad-a)" maxBarSize={14} radius={[3, 3, 0, 0]}>
+                {filled.map((entry, i) => (
+                  <Cell
+                    key={i}
+                    fill={entry.sales === peak ? "var(--color-brand)" : "var(--grad-a)"}
+                    opacity={0.75 + 0.25 * (entry.sales / peak)}
+                  />
+                ))}
+              </Bar>
+            </BarChart>
+          </ResponsiveContainer>
+          <p className="mt-1 text-right text-[10px] text-muted">
+            Pico: {filled.reduce((best, r) => r.sales > best.sales ? r : best, filled[0])?.hour ?? 0}h
+          </p>
+        </div>
+      )}
+    </StatCard>
+  );
+}
+
+function fmt(iso: string): string {
+  return new Date(iso).toLocaleString("pt-BR", {
+    day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit",
+  });
+}
+
+function RecentTransactionsCard() {
+  const { data, isLoading } = useRecentSales();
+  const rows = data?.rows ?? [];
+
+  return (
+    <div className="dashboard-card flex flex-col rounded-2xl p-4 xl:col-span-3">
+      <div className="mb-3 flex items-center gap-2">
+        <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-surface-inset text-accent">
+          <Receipt size={16} />
+        </span>
+        <h3 className="text-sm font-semibold text-fg">Transações recentes</h3>
+      </div>
+      {isLoading && <p className="text-sm text-muted">Carregando…</p>}
+      {!isLoading && rows.length === 0 && <p className="text-sm text-muted">Nenhuma venda recente.</p>}
+      {rows.length > 0 && (
+        <ul className="divide-y divide-line/40 text-sm">
+          {rows.map((sale) => (
+            <li key={sale.id} className="flex items-center justify-between gap-3 py-2">
+              <div className="min-w-0 flex-1">
+                <p className="truncate font-medium text-fg">{sale.plan_name || "Plano"}</p>
+                <p className="text-[11px] text-muted">{sale.payer_name ?? "—"} · {fmt(sale.created_at)}</p>
+              </div>
+              <span className="shrink-0 text-sm font-semibold text-success">{money(sale.amount)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }
@@ -245,7 +353,7 @@ export function ConversionOverview({ period, onPeriod }: { period: MetricsPeriod
           >
             <p className="text-2xl font-bold text-fg">{t ? money(t.revenue) : "—"}</p>
             <div className="mt-auto space-y-1 pt-3">
-              <Bar percent={paidShare} />
+              <ProgressBar percent={paidShare} />
               <p className="text-right text-[10px] text-muted">
                 {t ? `${count(t.sales)} vendas · ${paidShare.toLocaleString("pt-BR", { maximumFractionDigits: 0 })}% aprov.` : ""}
               </p>
@@ -277,7 +385,7 @@ export function ConversionOverview({ period, onPeriod }: { period: MetricsPeriod
                 <span>Pix pagos</span>
                 <span className="font-semibold text-fg">{t ? count(t.sales) : "—"}</span>
               </p>
-              <Bar percent={paidShare} />
+              <ProgressBar percent={paidShare} />
               <p className="text-right text-[10px] text-muted">de {count(pix)} Pix gerados</p>
             </div>
           </StatCard>
@@ -357,6 +465,14 @@ export function ConversionOverview({ period, onPeriod }: { period: MetricsPeriod
           </StatCard>
         </div>
       )}
+
+      {/* Sales by hour + Recent transactions */}
+      <div className="grid gap-3 xl:grid-cols-5">
+        <div className="xl:col-span-2">
+          <SalesByHourCard period={period} />
+        </div>
+        <RecentTransactionsCard />
+      </div>
 
       <div className="grid gap-3 lg:grid-cols-2 xl:grid-cols-3">
         <ActivityLog />

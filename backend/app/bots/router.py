@@ -1013,6 +1013,66 @@ async def bot_stats(
     return data
 
 
+@router.get("/stats/hourly")
+async def bot_stats_hourly(
+    access: OwnerAccess, db: DbSession, period: AnalyticsPeriod = "today",
+    start_date: date | None = None, end_date: date | None = None,
+) -> dict:
+    """Sales grouped by hour-of-day (Brazil timezone) in the requested period."""
+    zone = await user_time_zone(db, access.workspace.id, access.membership.user_id)
+    start, end = period_bounds(period, start_date, end_date, utc_now(), zone)
+    if start is None or end is None:
+        return {"rows": []}
+    rows = (
+        await db.execute(
+            select(TgOrder.paid_at, TgOrder.amount).where(
+                TgOrder.workspace_id == access.workspace.id,
+                TgOrder.status == "paid",
+                TgOrder.paid_at >= start,
+                TgOrder.paid_at < end,
+                *(() if admin_view() else (not_hidden_bot(TgOrder.bot_id),)),
+            )
+        )
+    ).all()
+    buckets: dict[int, dict] = {}
+    for paid_at, amount in rows:
+        moment = paid_at if paid_at.tzinfo else paid_at.replace(tzinfo=timezone.utc)
+        hour = moment.astimezone(zone).hour
+        b = buckets.setdefault(hour, {"hour": hour, "sales": 0, "revenue": 0.0})
+        b["sales"] += 1
+        b["revenue"] = round(b["revenue"] + float(amount or 0), 2)
+    return {"rows": sorted(buckets.values(), key=lambda r: r["hour"])}
+
+
+@router.get("/sales/recent")
+async def bot_sales_recent(
+    access: OwnerAccess, db: DbSession, limit: int = Query(default=8, ge=1, le=50),
+) -> dict:
+    """Most recent paid orders for the workspace dashboard."""
+    rows = (
+        await db.execute(
+            select(TgOrder.id, TgOrder.offer_name, TgOrder.amount, TgOrder.payer_name, TgOrder.paid_at).where(
+                TgOrder.workspace_id == access.workspace.id,
+                TgOrder.status == "paid",
+                TgOrder.paid_at.is_not(None),
+                *(() if admin_view() else (not_hidden_bot(TgOrder.bot_id),)),
+            ).order_by(TgOrder.paid_at.desc()).limit(limit)
+        )
+    ).all()
+    return {
+        "rows": [
+            {
+                "id": str(order_id),
+                "plan_name": offer_name or "",
+                "amount": float(amount or 0),
+                "payer_name": payer_name,
+                "created_at": paid_at.isoformat() if paid_at else "",
+            }
+            for order_id, offer_name, amount, payer_name, paid_at in rows
+        ]
+    }
+
+
 @router.get("/analytics")
 async def bot_analytics(
     access: OwnerAccess, db: DbSession, period: AnalyticsPeriod = "today",
