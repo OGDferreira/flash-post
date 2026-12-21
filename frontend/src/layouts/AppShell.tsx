@@ -639,7 +639,7 @@ export function AppShell() {
       <a
         aria-label="Suporte Flash"
         className="support-fab [body[data-flow-editor]_&]:hidden"
-        href="https://wa.me/5519983218454"
+        href="https://wa.me/5527999384259"
         rel="noopener noreferrer"
         target="_blank"
         title="Suporte"
