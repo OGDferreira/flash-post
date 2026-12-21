@@ -20,7 +20,7 @@ export function RevenueBadge({ enabled }: { enabled: boolean }) {
       </span>
       <span className="min-w-[96px] leading-none">
         <span className="flex items-center justify-between gap-2 text-[9px] font-semibold uppercase tracking-[0.12em] text-muted">
-          Faturamento <span className="text-fg-2">{percent.toLocaleString("pt-BR", { maximumFractionDigits: 0 })}%</span>
+          Flash Wallet <span className="text-fg-2">{percent.toLocaleString("pt-BR", { maximumFractionDigits: 0 })}%</span>
         </span>
         <span className="mt-1 block h-1 overflow-hidden rounded-full bg-well">
           <span className="block h-full rounded-full bg-success" style={{ width: `${percent}%` }} />
