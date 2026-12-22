@@ -96,6 +96,7 @@ function MetricCard({
   icon: Icon,
   color,
   trend,
+  gradient,
 }: {
   title: string;
   target: number | null;
@@ -105,9 +106,10 @@ function MetricCard({
   icon: LucideIcon;
   color: string;
   trend?: ReactNode;
+  gradient?: string;
 }) {
   return (
-    <article className="dashboard-card dashboard-metric-card">
+    <article className="dashboard-card dashboard-metric-card relative overflow-hidden" style={gradient ? { background: gradient } : undefined}>
       <div className="dashboard-metric-heading">
         <span className={`dashboard-metric-icon ${color}`}>
           <Icon aria-hidden="true" size={18} strokeWidth={1.8} />
@@ -441,6 +443,7 @@ export function DashboardPage({ partner = false, belowTop, showAccounts = true, 
       trend: trend("revenue"),
       icon: CircleDollarSign,
       color: "text-success",
+      gradient: "linear-gradient(135deg, hsl(214 100% 60% / 0.12) 0%, transparent 60%)",
     },
     {
       title: "Vendas",
