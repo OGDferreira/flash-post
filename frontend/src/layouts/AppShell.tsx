@@ -76,8 +76,7 @@ type ProfileHeaderPillProps = {
   app?: "post" | "bot";
 };
 
-function ProfileHeaderPill({ user, onLogout, logoutPending, app }: ProfileHeaderPillProps) {
-  const nameColor = app === "bot" ? "hsl(275 100% 65%)" : "var(--accent)";
+function ProfileHeaderPill({ user, onLogout, logoutPending }: ProfileHeaderPillProps) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -98,7 +97,7 @@ function ProfileHeaderPill({ user, onLogout, logoutPending, app }: ProfileHeader
         aria-expanded={open}
         aria-haspopup="true"
         aria-label="Perfil e configurações"
-        className="flex items-center gap-2 rounded-full border border-glass-edge bg-glass-fill px-2 py-1.5 transition hover:bg-well"
+        className="flex items-center gap-1.5 rounded-full border border-glass-edge bg-glass-fill px-1.5 py-1.5 transition hover:bg-well"
         onClick={() => setOpen((v) => !v)}
         type="button"
       >
@@ -109,10 +108,7 @@ function ProfileHeaderPill({ user, onLogout, logoutPending, app }: ProfileHeader
             {initials}
           </span>
         )}
-        <span className="hidden max-w-[100px] truncate text-sm font-medium lg:block" style={{ color: nameColor }}>
-          {user?.full_name ?? user?.nickname}
-        </span>
-        <ChevronDown className={`hidden text-muted transition-transform lg:block ${open ? "rotate-180" : ""}`} size={14} />
+        <ChevronDown className={`text-muted transition-transform ${open ? "rotate-180" : ""}`} size={13} />
       </button>
 
       {open && (
@@ -502,24 +498,47 @@ export function AppShell() {
     }
     dismissInstallGuide();
   };
+  // Sidebar nav: group accordion state (desktop)
+  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
+  const toggleSidebarGroup = (id: string) =>
+    setExpandedGroups((prev) => ({ ...prev, [id]: !prev[id] }));
+  // Auto-expand the group that contains the active route
+  useEffect(() => {
+    const activeGroup = navigation.groups.find((g) =>
+      g.items.some(({ to }) => location.pathname === to || location.pathname.startsWith(`${to}/`))
+    );
+    if (activeGroup)
+      setExpandedGroups((prev) => (prev[activeGroup.id] ? prev : { ...prev, [activeGroup.id]: true }));
+  }, [location.pathname, navigation.groups]);
+
   const sidebar = (
     <div className="flex h-full flex-col">
-      <div className="flex h-[72px] items-center justify-between border-b border-line-soft px-4 lg:px-3 lg:group-data-[open=true]:px-5">
+      {/* Mobile header — logo + close (desktop logo is a separate floating element) */}
+      <div className="flex h-[60px] items-center justify-between border-b border-line-soft px-4 lg:hidden">
         <Link
-          className="flex items-center gap-3 lg:gap-0 lg:group-data-[open=true]:gap-3"
-          to={
-            hasWorkspaceOwnerAccess
-              ? APPS[app].home
-              : workspaceRole === "COLLABORATOR"
-                ? "/feature/accounts"
-                : isSuperAdmin
-                  ? "/admin"
-                  : "/dashboard"
-          }
+          className="flex items-center gap-3"
+          to={hasWorkspaceOwnerAccess ? APPS[app].home : isSuperAdmin ? "/admin" : "/dashboard"}
+          onClick={() => setMobileOpen(false)}
+        >
+          {isAdminRoute ? <AdminEmblem className="size-8 shrink-0" /> : <BrandLogo app={app} className="size-8 shrink-0" />}
+          <span className={`font-display text-base font-semibold ${isAdminRoute ? "falcon-adm-text" : "text-fg"}`}>
+            {isAdminRoute ? "Flash Adm" : APPS[app].name}
+          </span>
+        </Link>
+        <button className="grid size-9 place-items-center rounded-lg text-muted hover:bg-well" onClick={() => setMobileOpen(false)} aria-label="Fechar menu">
+          <X size={18} />
+        </button>
+      </div>
+
+      {/* Desktop logo above nav — always visible outside pill */}
+      <div className="hidden h-[68px] shrink-0 items-center justify-between px-3 lg:flex">
+        <Link
+          className="flex items-center gap-2.5 overflow-hidden"
+          to={hasWorkspaceOwnerAccess ? APPS[app].home : isSuperAdmin ? "/admin" : "/dashboard"}
           onClick={() => setMobileOpen(false)}
         >
           {isAdminRoute ? <AdminEmblem className="size-9 shrink-0" /> : <BrandLogo app={app} className="size-9 shrink-0" />}
-          <span className="max-w-[160px] overflow-hidden whitespace-nowrap opacity-100 transition-[max-width,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] lg:max-w-0 lg:opacity-0 lg:group-data-[open=true]:max-w-[160px] lg:group-data-[open=true]:opacity-100">
+          <span className="max-w-0 overflow-hidden whitespace-nowrap opacity-0 transition-[max-width,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-data-[open=true]:max-w-[160px] group-data-[open=true]:opacity-100">
             <span className={`block font-display text-base font-semibold leading-tight ${isAdminRoute ? "falcon-adm-text" : "text-fg"}`}>
               {isAdminRoute ? "Flash Adm" : APPS[app].name}
             </span>
@@ -527,16 +546,9 @@ export function AppShell() {
           </span>
         </Link>
         <button
-          className="grid size-9 place-items-center rounded-lg text-muted hover:bg-well lg:hidden"
-          onClick={() => setMobileOpen(false)}
-          aria-label="Fechar menu"
-        >
-          <X size={18} />
-        </button>
-        <button
           aria-label={pinned ? "Desafixar menu" : "Fixar menu aberto"}
           aria-pressed={pinned}
-          className={`hidden size-8 shrink-0 place-items-center rounded-lg transition-opacity duration-200 hover:bg-well lg:group-data-[open=true]:grid ${pinned ? "text-accent" : "text-muted"}`}
+          className={`size-8 shrink-0 place-items-center rounded-lg transition-opacity duration-200 hover:bg-well group-data-[open=true]:grid hidden ${pinned ? "text-accent" : "text-muted"}`}
           onClick={togglePin}
           title={pinned ? "Desafixar menu" : "Fixar menu aberto"}
           type="button"
@@ -545,46 +557,19 @@ export function AppShell() {
         </button>
       </div>
 
-      <nav className="app-sidebar-nav flex-1 space-y-1 overflow-y-auto px-3 py-5">
-        {/* Administração (Super Admin) comes last, after the product's own sections. */}
+      {/* Nav — desktop: category accordion, mobile: flat list */}
+      <nav className="app-sidebar-nav flex-1 overflow-y-auto px-2 py-2">
+        {/* Direct links (admin panel / flat) */}
         {[sidebarDirect, navigation.flat].filter((links) => links.length > 0).map((links, index) => (
-        <div className={index ? "mt-4 space-y-1 border-t border-line-soft pt-3" : "space-y-1"} key={index}>
-          {links.map(({ label, to, icon: Icon }) => (
-            <NavLink
-              end={to === "/admin" || to === "/dashboard" || to === "/bot"}
-              key={to}
-              to={to}
-              title={label}
-              className={({ isActive }) =>
-                `flex min-h-10 items-center gap-3 rounded-xl px-3 text-sm transition-[color,box-shadow] ${
-                  isActive ? "nm-active font-medium" : "nm-hover text-muted"
-                }`
-              }
-            >
-              <Icon className="shrink-0" size={17} strokeWidth={1.8} />
-              <span className="max-w-[170px] flex-1 overflow-hidden whitespace-nowrap lg:max-w-0 lg:opacity-0 lg:transition-[max-width,opacity] lg:duration-300 lg:group-data-[open=true]:max-w-[170px] lg:group-data-[open=true]:opacity-100">
-                {label}
-              </span>
-            </NavLink>
-          ))}
-        </div>
-        ))}
-        {navigation.groups.map((group, index) => (
-          <section
-            className={index ? "mt-4 space-y-1 border-t border-line-soft pt-3" : "space-y-1"}
-            key={group.id}
-          >
-            <p className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted lg:opacity-0 lg:group-data-[open=true]:opacity-100">
-              {group.title}
-            </p>
-            {group.items.map(({ label, to, icon: Icon }) => (
+          <div className={index ? "mt-2 border-t border-line-soft pt-2" : ""} key={index}>
+            {links.map(({ label, to, icon: Icon }) => (
               <NavLink
-                end={to === "/dashboard" || to === "/bot"}
+                end={to === "/admin" || to === "/dashboard" || to === "/bot"}
                 key={to}
                 to={to}
                 title={label}
                 className={({ isActive }) =>
-                  `flex min-h-10 items-center gap-3 rounded-xl px-3 text-sm transition-[color,box-shadow] ${
+                  `relative flex min-h-10 items-center gap-3 rounded-xl px-3 text-sm transition-[color,box-shadow] ${
                     isActive ? "nm-active font-medium" : "nm-hover text-muted"
                   }`
                 }
@@ -593,20 +578,98 @@ export function AppShell() {
                 <span className="max-w-[170px] flex-1 overflow-hidden whitespace-nowrap lg:max-w-0 lg:opacity-0 lg:transition-[max-width,opacity] lg:duration-300 lg:group-data-[open=true]:max-w-[170px] lg:group-data-[open=true]:opacity-100">
                   {label}
                 </span>
-                {(to === "/avisos" || to === "/feature/notifications") && unreadNotices > 0 && (
-                  <span
-                    aria-label={`${unreadNotices} notificações não lidas`}
-                    className="grid min-w-5 shrink-0 place-items-center rounded-full bg-brand px-1.5 text-[10px] font-semibold text-white"
-                  >
-                    {unreadNotices > 99 ? "99+" : unreadNotices}
-                  </span>
-                )}
               </NavLink>
             ))}
-          </section>
+          </div>
         ))}
+
+        {/* Category groups */}
+        {navigation.groups.map((group, groupIndex) => {
+          const GroupIcon = group.icon;
+          const isGroupExpanded = Boolean(expandedGroups[group.id]);
+          const isGroupActive = group.items.some(({ to }) => location.pathname === to || location.pathname.startsWith(`${to}/`));
+          return (
+            <section key={group.id} className={groupIndex || sidebarDirect.length > 0 || navigation.flat.length > 0 ? "mt-1" : ""}>
+              {/* Desktop: category header button (always visible) */}
+              <button
+                type="button"
+                onClick={() => toggleSidebarGroup(group.id)}
+                className={`hidden lg:flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-colors ${
+                  isGroupActive && !isGroupExpanded ? "text-accent font-medium" : "text-muted hover:text-fg hover:bg-well/50"
+                }`}
+                title={group.title}
+              >
+                <GroupIcon className="shrink-0" size={17} strokeWidth={1.8} />
+                <span className="max-w-0 flex-1 overflow-hidden whitespace-nowrap text-left opacity-0 transition-[max-width,opacity] duration-300 group-data-[open=true]:max-w-[150px] group-data-[open=true]:opacity-100">
+                  {group.title}
+                </span>
+                <ChevronDown
+                  size={13}
+                  className={`hidden shrink-0 text-muted transition-transform duration-200 group-data-[open=true]:block ${isGroupExpanded ? "rotate-180" : ""}`}
+                />
+              </button>
+
+              {/* Desktop: items — visible when expanded */}
+              <div className={`hidden lg:block overflow-hidden transition-all duration-200 ${isGroupExpanded ? "max-h-[400px] opacity-100" : "max-h-0 opacity-0"}`}>
+                <div className="ml-2 border-l border-line-soft pl-2 py-1 space-y-0.5">
+                  {group.items.map(({ label, to, icon: Icon }) => (
+                    <NavLink
+                      end={to === "/dashboard" || to === "/bot"}
+                      key={to}
+                      to={to}
+                      title={label}
+                      className={({ isActive }) =>
+                        `relative flex min-h-9 items-center gap-2.5 rounded-lg px-2.5 text-sm transition-[color,box-shadow] ${
+                          isActive ? "nm-active font-medium" : "nm-hover text-muted"
+                        }`
+                      }
+                    >
+                      <Icon className="shrink-0" size={15} strokeWidth={1.8} />
+                      <span className="max-w-0 flex-1 overflow-hidden whitespace-nowrap opacity-0 transition-[max-width,opacity] duration-300 group-data-[open=true]:max-w-[150px] group-data-[open=true]:opacity-100">
+                        {label}
+                      </span>
+                      {(to === "/avisos" || to === "/feature/notifications") && unreadNotices > 0 && (
+                        <span aria-label={`${unreadNotices} notificações não lidas`} className="grid min-w-5 shrink-0 place-items-center rounded-full bg-brand px-1.5 text-[10px] font-semibold text-white">
+                          {unreadNotices > 99 ? "99+" : unreadNotices}
+                        </span>
+                      )}
+                    </NavLink>
+                  ))}
+                </div>
+              </div>
+
+              {/* Mobile: show all items directly */}
+              <div className="lg:hidden space-y-0.5">
+                <p className="px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">{group.title}</p>
+                {group.items.map(({ label, to, icon: Icon }) => (
+                  <NavLink
+                    end={to === "/dashboard" || to === "/bot"}
+                    key={to}
+                    to={to}
+                    title={label}
+                    className={({ isActive }) =>
+                      `relative flex min-h-10 items-center gap-3 rounded-xl px-3 text-sm transition-[color,box-shadow] ${
+                        isActive ? "nm-active font-medium" : "nm-hover text-muted"
+                      }`
+                    }
+                  >
+                    <Icon className="shrink-0" size={17} strokeWidth={1.8} />
+                    <span>{label}</span>
+                    {(to === "/avisos" || to === "/feature/notifications") && unreadNotices > 0 && (
+                      <span aria-label={`${unreadNotices} notificações não lidas`} className="grid min-w-5 shrink-0 place-items-center rounded-full bg-brand px-1.5 text-[10px] font-semibold text-white">
+                        {unreadNotices > 99 ? "99+" : unreadNotices}
+                      </span>
+                    )}
+                  </NavLink>
+                ))}
+              </div>
+            </section>
+          );
+        })}
+
+        {/* Admin links */}
         {navigation.admin.length > 0 && (
-          <div className="mt-4 space-y-1 border-t border-line-soft pt-3">
+          <div className="mt-2 border-t border-line-soft pt-2">
             <p className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted lg:opacity-0 lg:group-data-[open=true]:opacity-100">
               Administração
             </p>
@@ -617,7 +680,7 @@ export function AppShell() {
                 to={to}
                 title={label}
                 className={({ isActive }) =>
-                  `flex min-h-10 items-center gap-3 rounded-xl px-3 text-sm transition-[color,box-shadow] ${
+                  `relative flex min-h-10 items-center gap-3 rounded-xl px-3 text-sm transition-[color,box-shadow] ${
                     isActive ? "nm-active font-medium" : "nm-hover text-muted"
                   }`
                 }
@@ -632,7 +695,8 @@ export function AppShell() {
         )}
       </nav>
 
-      <div className="border-t border-line-soft p-3">
+      {/* Bottom: app switch + user */}
+      <div className="border-t border-line-soft p-2">
         {switchApps.length > 0 && (
           <div className="mb-2 space-y-1 border-b border-line-soft pb-2">
             {switchApps.map((target) => (
@@ -657,33 +721,24 @@ export function AppShell() {
         <Link
           to="/profile"
           onClick={() => setMobileOpen(false)}
-          className="flex items-center justify-center gap-3 rounded-lg px-3 py-3 hover:bg-well lg:px-0 lg:group-data-[open=true]:justify-start lg:group-data-[open=true]:px-3"
+          className="flex items-center justify-center gap-3 rounded-lg px-3 py-2.5 hover:bg-well lg:px-0 lg:group-data-[open=true]:justify-start lg:group-data-[open=true]:px-3"
         >
-          {user?.avatar_url ? (
-            <img
-              src={user.avatar_url}
-              alt=""
-              className="size-9 rounded-full border border-line object-cover"
-            />
+          {/* Super admin: initials only in sidebar, never photo */}
+          {!isSuperAdmin && user?.avatar_url ? (
+            <img src={user.avatar_url} alt="" className="size-9 rounded-full border border-line object-cover" />
           ) : (
             <span className="grid size-9 shrink-0 place-items-center rounded-full bg-brand-soft text-sm font-semibold text-accent">
               {(user?.full_name || user?.nickname || "F").slice(0, 1).toUpperCase()}
             </span>
           )}
           <span className="min-w-0 max-w-[145px] flex-1 overflow-hidden whitespace-nowrap opacity-100 transition-[max-width,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] lg:max-w-0 lg:opacity-0 lg:group-data-[open=true]:max-w-[145px] lg:group-data-[open=true]:opacity-100">
-            <span className="block truncate text-sm font-medium text-fg">
-              {user?.full_name}
-            </span>
-            <span className="block truncate text-xs text-muted">
-              {user?.role}
-            </span>
+            <span className="block truncate text-sm font-medium text-fg">{user?.full_name}</span>
+            <span className="block truncate text-xs text-muted">{user?.role}</span>
           </span>
           <ChevronDown size={15} className="hidden shrink-0 text-muted lg:group-data-[open=true]:block" />
         </Link>
         <button
-          onClick={() => {
-            logout.mutate();
-          }}
+          onClick={() => { logout.mutate(); }}
           disabled={logout.isPending}
           className="mt-1 flex min-h-10 w-full items-center justify-center gap-3 rounded-lg px-3 text-sm text-muted hover:bg-danger-soft hover:text-danger disabled:opacity-50 lg:px-0 lg:group-data-[open=true]:justify-start lg:group-data-[open=true]:px-3"
         >

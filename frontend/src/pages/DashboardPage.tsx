@@ -552,8 +552,7 @@ export function DashboardPage({ partner = false, belowTop, showAccounts = true, 
         </p>
       )}
 
-      <div className={`grid gap-4 ${showAccounts ? "xl:grid-cols-[320px_minmax(0,1fr)]" : ""}`}>
-        {showAccounts && <ConnectedAccountsCard summary={summary.data} />}
+      <div className={`grid gap-4 ${showAccounts ? "xl:grid-cols-[minmax(0,1fr)_320px]" : ""}`}>
         <section
           aria-label="Indicadores numéricos do workspace"
           className="grid auto-rows-fr grid-cols-2 gap-3 md:grid-cols-4"
@@ -610,6 +609,7 @@ export function DashboardPage({ partner = false, belowTop, showAccounts = true, 
           />
           <EngagementCards />
         </section>
+        {showAccounts && <ConnectedAccountsCard summary={summary.data} />}
       </div>
       {belowTop}
       <div className={`grid gap-4 ${showRanking ? "lg:grid-cols-2" : ""}`}>

@@ -172,6 +172,7 @@ aside.glass-bar {
 
 /* Navigation: the current item is pressed in, hover lifts. */
 .nm-active {
+  position: relative;
   color: var(--tx-accent);
   background: var(--nm-bg);
   box-shadow: var(--nm-inset-sm);
@@ -1174,6 +1175,39 @@ html[data-theme="light"] body::before {
   body::before { animation: none; will-change: auto; }
 }
 
+/* Prism shards — distant, slow, subtle; not shown in galaxy theme (it has its own stars) */
+html:not([data-galaxy]) body::after {
+  content: "";
+  position: fixed;
+  inset: -5%;
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0.45;
+  background-image:
+    linear-gradient(132deg, rgb(var(--brand-rgb) / 0.12) 0%, transparent 42%),
+    linear-gradient(228deg, rgb(var(--brand-rgb) / 0.08) 0%, transparent 38%),
+    linear-gradient(316deg, rgb(var(--brand-rgb) / 0.06) 0%, transparent 35%);
+  clip-path: polygon(
+    6% 1%, 22% 0%, 26% 12%, 10% 16%,
+    80% 3%, 96% 8%, 92% 24%, 74% 20%,
+    63% 76%, 80% 80%, 74% 96%, 58% 92%,
+    16% 68%, 2% 76%, 0% 62%, 12% 58%
+  );
+  animation: bg-prisms 34s ease-in-out infinite alternate;
+}
+html[data-theme="light"]:not([data-galaxy]) body::after { opacity: 0.2; }
+
+@keyframes bg-prisms {
+  0%   { transform: translate(0%, 0%) rotate(0deg) scale(1); }
+  25%  { transform: translate(1.2%, -0.8%) rotate(1.2deg) scale(1.02); }
+  60%  { transform: translate(-0.8%, 1.2%) rotate(-0.8deg) scale(0.98); }
+  100% { transform: translate(0.4%, 0.6%) rotate(1.8deg) scale(1.015); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body::after { animation: none; }
+}
+
 .glass-panel,
 .glass-modal,
 .glass-bar,
@@ -1226,7 +1260,7 @@ html[data-theme="light"] .bg-surface-raised { background: rgb(255 255 255 / 0.55
 
 .btn-secondary { background: var(--well); border: 1px solid var(--glass-edge); }
 .btn-ghost:hover:not(:disabled) { background: var(--well); }
-.nm-active { background: var(--well); border: 1px solid var(--glass-edge); }
+.nm-active { position: relative; background: var(--well); border: 1px solid var(--glass-edge); }
 
 .btn-primary { box-shadow: 0 8px 22px rgb(var(--brand-rgb) / 0.38), inset 0 1px 0 rgb(255 255 255 / 0.25); }
 .btn-primary:hover:not(:disabled) { box-shadow: 0 10px 28px rgb(var(--brand-rgb) / 0.5), inset 0 1px 0 rgb(255 255 255 / 0.3); }
