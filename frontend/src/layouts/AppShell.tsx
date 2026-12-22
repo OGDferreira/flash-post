@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useCallback } from "react";
+import { AnimatedBackground } from "@/components/AnimatedBackground";
 import { ProfileMenu } from "@/components/ProfileMenu";
 import { useNotices, usePartnerMe } from "@/features/partners/api";
 import { playCashSound, unlockCashSound } from "@/lib/cashSound";
@@ -262,7 +263,6 @@ export function AppShell() {
   const scheduleClose = () => { panelTimer.current = setTimeout(() => { setHoveredGroupId(null); setSidebarHovered(false); }, 200); };
   const keepPanel = () => clearTimeout(panelTimer.current);
 
-  const canvasRef = useRef<HTMLCanvasElement>(null);
   const sidebarRef = useRef<HTMLElement>(null);
   const [sidebarHovered, setSidebarHovered] = useState(false);
   const [sidebarMouseY, setSidebarMouseY] = useState(0);
@@ -275,104 +275,6 @@ export function AppShell() {
     if (dist > R) return 1;
     return 1 + 0.35 * Math.cos((dist / R) * (Math.PI / 2));
   };
-
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-
-    let w = 0, h = 0, dpr = 1;
-    type Path = { y: number; amp: number; phase: number; speed: number; freq: number; alpha: number; width: number };
-    type Particle = { x: number; y: number; speed: number; size: number; phase: number; alpha: number };
-    let paths: Path[] = [];
-    let particles: Particle[] = [];
-    let raf = 0;
-    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const rnd = (min: number, max: number) => min + Math.random() * (max - min);
-    let brand = { r: 30, g: 156, b: 253 };
-
-    function readBrand() {
-      const v = getComputedStyle(document.documentElement).getPropertyValue("--brand-rgb").trim();
-      const p = v.split(" ").map(Number);
-      brand = { r: p[0] ?? 30, g: p[1] ?? 156, b: p[2] ?? 253 };
-    }
-
-    function resize() {
-      readBrand();
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
-      w = window.innerWidth; h = window.innerHeight;
-      canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
-      canvas.style.width = `${w}px`; canvas.style.height = `${h}px`;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      paths = Array.from({ length: 9 }, () => ({
-        y: rnd(h * 0.1, h * 0.92), amp: rnd(14, 72), phase: rnd(0, Math.PI * 2),
-        speed: rnd(0.00012, 0.00032), freq: rnd(0.004, 0.009),
-        alpha: rnd(0.08, 0.28), width: rnd(0.45, 1.1),
-      }));
-      particles = Array.from({ length: Math.max(25, Math.round(w / 32)) }, () => ({
-        x: rnd(0, w), y: rnd(h * 0.08, h * 0.95),
-        speed: rnd(0.1, 0.5), size: rnd(0.5, 1.4), phase: rnd(0, 7), alpha: rnd(0.2, 0.7),
-      }));
-    }
-
-    function curve(p: Path, x: number, t: number) {
-      return p.y
-        + Math.sin(x * p.freq + p.phase + t * p.speed) * p.amp
-        + Math.sin(x * p.freq * 0.43 - p.phase * 0.7 + t * p.speed * 0.62) * p.amp * 0.42;
-    }
-
-    function draw(time: number) {
-      const { r, g, b } = brand;
-      ctx.clearRect(0, 0, w, h);
-      const ambient = ctx.createRadialGradient(w * 0.55, h * 0.55, 0, w * 0.55, h * 0.55, Math.max(w, h) * 0.65);
-      ambient.addColorStop(0, `rgba(${r * 0.4 | 0},${g * 0.08 | 0},${b * 0.1 | 0},0.055)`);
-      ambient.addColorStop(1, "rgba(0,0,0,0)");
-      ctx.fillStyle = ambient; ctx.fillRect(0, 0, w, h);
-      for (const path of paths) {
-        ctx.beginPath();
-        for (let x = -10; x <= w + 10; x += 12) {
-          const y = curve(path, x, time);
-          if (x === -10) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-        }
-        ctx.lineWidth = path.width;
-        ctx.strokeStyle = `rgba(${r},${g},${b},${path.alpha})`;
-        ctx.shadowColor = `rgba(${r},${g},${b},0.55)`;
-        ctx.shadowBlur = 7; ctx.stroke(); ctx.shadowBlur = 0;
-        const gx = ((time * path.speed * 0.08 + path.phase * 90) % (w + 160)) - 80;
-        const gy = curve(path, gx, time);
-        const glow = ctx.createRadialGradient(gx, gy, 0, gx, gy, 12);
-        glow.addColorStop(0, `rgba(${Math.min(r + 100, 255)},${Math.min(g + 60, 255)},${Math.min(b + 60, 255)},0.78)`);
-        glow.addColorStop(0.18, `rgba(${r},${g},${b},0.36)`);
-        glow.addColorStop(1, `rgba(${r},${g},${b},0)`);
-        ctx.fillStyle = glow;
-        ctx.beginPath(); ctx.arc(gx, gy, 12, 0, Math.PI * 2); ctx.fill();
-      }
-      for (const p of particles) {
-        p.x += p.speed; p.phase += 0.012;
-        if (p.x > w + 3) { p.x = -3; p.y = rnd(h * 0.08, h * 0.95); }
-        const alpha = p.alpha * (0.55 + 0.45 * Math.sin(p.phase)) * 0.4;
-        ctx.fillStyle = `rgba(${r},${g},${b},${alpha})`;
-        ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2); ctx.fill();
-      }
-      if (!reducedMotion) raf = requestAnimationFrame(draw);
-    }
-
-    const onResize = () => resize();
-    const onVisibility = () => {
-      if (document.hidden) cancelAnimationFrame(raf);
-      else if (!reducedMotion) raf = requestAnimationFrame(draw);
-    };
-    window.addEventListener("resize", onResize, { passive: true });
-    document.addEventListener("visibilitychange", onVisibility);
-    resize();
-    if (reducedMotion) draw(0); else raf = requestAnimationFrame(draw);
-    return () => {
-      cancelAnimationFrame(raf);
-      window.removeEventListener("resize", onResize);
-      document.removeEventListener("visibilitychange", onVisibility);
-    };
-  }, []);
   useEffect(() => {
     const showToast = (event: Event) => {
       const message = (event as CustomEvent<string>).detail;
@@ -554,6 +456,7 @@ export function AppShell() {
                 to={group.items[0]?.to ?? "/dashboard"}
                 title={group.title}
                 onMouseEnter={() => openPanel(group.id)}
+                onMouseLeave={scheduleClose}
                 className={({ isActive }) =>
                   `hidden lg:flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-all duration-150 ${
                     sidebarHovered ? "justify-start" : "justify-center"
@@ -709,8 +612,8 @@ export function AppShell() {
 
   return (
     <div className="min-h-screen bg-transparent text-fg">
-      {/* Plexus canvas background */}
-      <canvas ref={canvasRef} className="canvas-lightflow" aria-hidden="true" />
+      {/* Animated plexus background: flowing curved lines + particles, themed */}
+      <AnimatedBackground />
       <aside
         ref={sidebarRef}
         className={`glass-bar edge-orbit fixed bottom-3 left-3 top-3 z-30 hidden overflow-hidden rounded-2xl lg:block transition-all duration-200 ease-out ${sidebarHovered ? "w-[220px]" : "w-[68px]"}`}
@@ -793,8 +696,8 @@ export function AppShell() {
           </div>
         </main>
       </div>
-      {/* Mobile: person icon FAB bottom-left — opens the user menu (tema/conta/notificações) */}
-      <div className="fixed bottom-[calc(env(safe-area-inset-bottom)+92px)] left-4 z-30 lg:hidden [body[data-flow-editor]_&]:hidden [body[data-bottom-tabs]_&]:hidden [body[data-chat-open]_&]:hidden">
+      {/* Person icon FAB bottom-left — opens the user menu (tema/conta/notificações). Mobile and desktop. */}
+      <div className="fixed bottom-[calc(env(safe-area-inset-bottom)+92px)] left-4 z-40 lg:bottom-5 lg:left-[88px] [body[data-flow-editor]_&]:hidden [body[data-bottom-tabs]_&]:hidden [body[data-chat-open]_&]:hidden">
         <ProfileMenu
           menuPlacement="top"
           triggerClassName="glass-bar grid size-12 place-items-center rounded-full text-accent shadow-lg transition-transform hover:-translate-y-0.5 active:scale-95"

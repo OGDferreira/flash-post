@@ -6,10 +6,12 @@ import {
   accentPresets,
   defaultAccentFor,
   getAccent,
+  getFlashBotLogo,
   getGalaxy,
   getMono,
   getMotionOff,
   setAccent,
+  setFlashBotLogo,
   setGalaxy,
   setMono,
   setMotionOff,
@@ -70,6 +72,7 @@ type ThemeMode = "standard" | "galaxy" | "mono";
 export function AppearanceCard() {
   const galaxy = useSyncExternalStore(subscribeAppearance, getGalaxy);
   const mono = useSyncExternalStore(subscribeAppearance, getMono);
+  const logo = useSyncExternalStore(subscribeAppearance, getFlashBotLogo);
   const activeTheme: ThemeMode = galaxy ? "galaxy" : mono ? "mono" : "standard";
 
   // Per-panel accent: track both so the pickers update when you switch panel
@@ -176,6 +179,32 @@ export function AppearanceCard() {
             Padrão
           </button>
         </div>
+      </div>
+
+      <div className="mt-5 border-t border-line-soft pt-4">
+        <p className="text-sm font-medium text-fg-2">Logo do Flash Bot</p>
+        <div className="mt-2 flex flex-wrap gap-2">
+          {([
+            { key: "clean", label: "Clássica" },
+            { key: "galaxy", label: "Galáxia" },
+          ] as const).map((opt) => {
+            const active = logo === opt.key;
+            return (
+              <button
+                key={opt.key}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setFlashBotLogo(opt.key)}
+                className={`rounded-lg border px-3 py-2 text-sm transition ${active ? "border-accent bg-brand/15 text-fg" : "border-line-soft text-muted hover:border-accent/60 hover:text-fg"}`}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
+        </div>
+        <p className="mt-2 text-xs text-muted">
+          Para atualizar o ícone do app já instalado na tela inicial, reinstale o app (remova e instale de novo).
+        </p>
       </div>
 
       <label className="mt-5 flex cursor-pointer items-center justify-between gap-4 border-t border-line-soft pt-4">
