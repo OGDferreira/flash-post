@@ -6,9 +6,11 @@ import {
   accentPresets,
   getAccent,
   getGalaxy,
+  getMono,
   getMotionOff,
   setAccent,
   setGalaxy,
+  setMono,
   setMotionOff,
   subscribeAppearance,
 } from "@/lib/appearance";
@@ -48,24 +50,55 @@ const standardPreview = (
     style={{ background: "radial-gradient(70% 80% at 10% 0%, rgb(83 109 254 / .55), transparent 70%), radial-gradient(60% 70% at 90% 90%, rgb(150 70 255 / .3), transparent 70%), #05070f" }}
   />
 );
+const monoPreview = (
+  <span
+    className="block h-full w-full"
+    style={{ background: "linear-gradient(135deg, #1a1a1a 0%, #2e2e2e 50%, #111 100%)" }}
+  >
+    <span className="flex h-full items-center justify-center gap-1.5">
+      <span className="block size-4 rounded-full bg-white/80" />
+      <span className="block size-4 rounded-full bg-white/40" />
+      <span className="block size-4 rounded-full bg-white/15" />
+    </span>
+  </span>
+);
+
+type ThemeMode = "standard" | "galaxy" | "mono";
 
 /** Profile > Aparência: main color and "remover animações". Saved in this browser. */
 export function AppearanceCard() {
-  const [accent, setAccentState] = useState(getAccent);
-  const [motionOff, setMotionState] = useState(getMotionOff);
   const galaxy = useSyncExternalStore(subscribeAppearance, getGalaxy);
+  const mono = useSyncExternalStore(subscribeAppearance, getMono);
+  const activeTheme: ThemeMode = galaxy ? "galaxy" : mono ? "mono" : "standard";
 
-  const chooseGalaxy = (on: boolean) => {
-    // The galaxy theme is a dark theme: turning it on leaves the light mode.
-    if (on && getTheme() === "light") applyTheme("dark", true);
-    setGalaxy(on, getTheme());
-    if (!on) setAccent(getAccent(), getTheme());
+  // Per-panel accent: track both so the pickers update when you switch panel
+  const [panel, setPanel] = useState<"post" | "bot">("post");
+  const [accentPost, setAccentPost] = useState(() => getAccent("post"));
+  const [accentBot, setAccentBot] = useState(() => getAccent("bot"));
+  const accent = panel === "bot" ? accentBot : accentPost;
+
+  const [motionOff, setMotionState] = useState(getMotionOff);
+
+  const chooseTheme = (mode: ThemeMode) => {
+    if (mode === "galaxy") {
+      if (getTheme() === "light") applyTheme("dark", true);
+      setGalaxy(true, getTheme());
+      setMono(false, getTheme());
+    } else if (mode === "mono") {
+      setMono(true, getTheme());
+    } else {
+      setGalaxy(false, getTheme());
+      setMono(false, getTheme());
+    }
   };
 
   const choose = (hex: string) => {
-    setAccent(hex, getTheme());
-    setAccentState(hex);
+    setAccent(hex, getTheme(), panel);
+    if (panel === "bot") setAccentBot(hex);
+    else setAccentPost(hex);
   };
+
+  const colorPickerDisabled = activeTheme !== "standard";
 
   return (
     <section aria-label="Aparência" className="rounded-xl border border-line-soft bg-surface p-4 sm:p-5">
@@ -77,15 +110,39 @@ export function AppearanceCard() {
 
       <div className="mt-4">
         <p className="text-sm font-medium text-fg-2">Tema</p>
-        <div className="mt-2 grid grid-cols-2 gap-3 sm:max-w-md">
-          <Choice active={!galaxy} hint="Escuro ou claro, com a cor que você escolher" onClick={() => chooseGalaxy(false)} preview={standardPreview} title="Padrão" />
-          <Choice active={galaxy} hint="Escuro com nebulosa e neon azul, violeta e rosa" onClick={() => chooseGalaxy(true)} preview={galaxyPreview} title="Galáxia" />
+        <div className="mt-2 grid grid-cols-3 gap-3 sm:max-w-xl">
+          <Choice active={activeTheme === "standard"} hint="Com a cor que você escolher" onClick={() => chooseTheme("standard")} preview={standardPreview} title="Padrão" />
+          <Choice active={activeTheme === "galaxy"} hint="Nebulosa com neon azul, violeta e rosa" onClick={() => chooseTheme("galaxy")} preview={galaxyPreview} title="Galáxia" />
+          <Choice active={activeTheme === "mono"} hint="Preto e branco, sem cor de destaque" onClick={() => chooseTheme("mono")} preview={monoPreview} title="P&B" />
         </div>
       </div>
 
       <div className="mt-5 border-t border-line-soft pt-4">
-        <p className="text-sm font-medium text-fg-2">Cor do site {galaxy && <span className="text-xs font-normal text-muted">(o tema Galáxia usa as próprias cores)</span>}</p>
-        <div className={`mt-2 flex-wrap items-center gap-2.5 ${galaxy ? "hidden" : "flex"}`}>
+        <div className="mb-3 flex items-center justify-between">
+          <p className="text-sm font-medium text-fg-2">
+            Cor do site
+            {colorPickerDisabled && <span className="ml-1 text-xs font-normal text-muted">(o tema escolhido usa cores próprias)</span>}
+          </p>
+          {!colorPickerDisabled && (
+            <div className="flex rounded-lg border border-line-soft text-xs overflow-hidden">
+              <button
+                className={`px-3 py-1 transition ${panel === "post" ? "bg-brand/20 text-fg font-medium" : "text-muted hover:text-fg"}`}
+                onClick={() => setPanel("post")}
+                type="button"
+              >
+                FlashPost
+              </button>
+              <button
+                className={`px-3 py-1 transition ${panel === "bot" ? "bg-brand/20 text-fg font-medium" : "text-muted hover:text-fg"}`}
+                onClick={() => setPanel("bot")}
+                type="button"
+              >
+                FlashBot
+              </button>
+            </div>
+          )}
+        </div>
+        <div className={`flex-wrap items-center gap-2.5 ${colorPickerDisabled ? "hidden" : "flex"}`}>
           {accentPresets.map((preset) => {
             const active = accent.toLowerCase() === preset.hex;
             return (

@@ -342,6 +342,19 @@ aside.glass-bar {
 .app-shell-header {
   height: calc(72px + env(safe-area-inset-top));
   padding-top: env(safe-area-inset-top);
+  overflow: visible;
+}
+
+/* Profile dropdown escapes the header's clip context on mobile */
+@media (max-width: 1024px) {
+  .profile-dropdown {
+    position: fixed;
+    top: calc(72px + env(safe-area-inset-top) + 4px);
+    right: 12px;
+    left: auto;
+    width: min(224px, calc(100vw - 24px));
+    max-width: none;
+  }
 }
 
 .app-shell-content {
@@ -557,9 +570,9 @@ html:not([data-theme="light"]) .dashboard-date-range input { color-scheme: dark;
   height: 34px;
   flex: 0 0 auto;
   place-items: center;
-  border: 1px solid rgba(130, 149, 255, 0.16);
+  border: 1px solid rgb(var(--brand-rgb) / 0.18);
   border-radius: 10px;
-  background: rgba(83, 109, 254, 0.08);
+  background: rgb(var(--brand-rgb) / 0.08);
 }
 
 .dashboard-metric-value {
@@ -931,11 +944,9 @@ html:not([data-theme="light"]) .dashboard-date-range input { color-scheme: dark;
   .dashboard-periods button {
     flex: 1 1 0;
     min-width: 0;
-    padding: 0 8px;
-    font-size: 11px;
+    padding: 0 4px;
+    font-size: 10px;
     white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
 }
 
@@ -1270,16 +1281,16 @@ aside.glass-bar { box-shadow: 0 8px 32px rgb(0 0 0 / 0.38), var(--glass-hi); }
 
 /* Dashboard cards: GhostX reference design */
 .dashboard-card {
-  background: linear-gradient(145deg, rgba(18,13,30,0.87) 0%, rgba(8,6,14,0.92) 100%);
-  border: 1px solid rgba(100,60,160,0.20);
-  box-shadow: 0 17px 45px rgba(0,0,0,0.30), inset 0 1px 0 rgba(255,255,255,0.05);
+  background: linear-gradient(145deg, rgb(var(--brand-rgb) / 0.13) 0%, rgba(8,6,14,0.94) 65%);
+  border: 1px solid rgb(var(--brand-rgb) / 0.18);
+  box-shadow: 0 17px 45px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.05);
   -webkit-backdrop-filter: blur(22px) saturate(150%);
   backdrop-filter: blur(22px) saturate(150%);
   transition: transform .25s ease, box-shadow .25s ease;
 }
 .dashboard-card:hover {
-  border-color: rgba(130,80,200,0.38);
-  box-shadow: 0 20px 55px rgba(0,0,0,0.40), 0 0 24px rgba(160,91,226,0.12);
+  border-color: rgb(var(--brand-rgb) / 0.38);
+  box-shadow: 0 20px 55px rgba(0,0,0,0.44), 0 0 24px rgb(var(--brand-rgb) / 0.12);
 }
 
 /* edgeOrbit: arc always orbiting the card border (reference technique) */
@@ -1300,18 +1311,18 @@ aside.glass-bar { box-shadow: 0 8px 32px rgb(0 0 0 / 0.38), var(--glass-hi); }
   background: conic-gradient(
     from var(--edge-angle, 0deg),
     transparent 0 72%,
-    rgb(var(--brand-rgb) / 0.85) 78%,
-    rgba(168, 107, 255, 0.90) 82%,
-    transparent 88% 100%
+    rgb(var(--brand-rgb) / 0.90) 78%,
+    rgb(var(--brand-rgb) / 0.70) 84%,
+    transparent 90% 100%
   );
   padding: 1.4px;
   border-radius: inherit;
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
   mask-composite: exclude;
-  animation: edgeOrbit 5s linear infinite;
+  animation: edgeOrbit 10s linear infinite;
 }
-html[data-app="bot"] .dashboard-card::after {
+html[data-galaxy] .dashboard-card::after {
   background: conic-gradient(
     from var(--edge-angle, 0deg),
     transparent 0 72%,
@@ -1891,6 +1902,37 @@ html[data-galaxy]:not([data-theme="light"]) .btn-primary {
   box-shadow: 0 8px 24px rgb(192 38 211 / 0.35), 0 0 18px rgb(34 184 240 / 0.25), inset 0 1px 0 rgb(255 255 255 / 0.25);
 }
 
+
+/* ============================================================
+   Mono (black & white) theme — overrides all brand colors with grays.
+   ============================================================ */
+html[data-mono]:not([data-theme="light"]) {
+  --brand-c: #c0c0c0;
+  --brand-strong-c: #e0e0e0;
+  --grad-a: #a0a0a0;
+  --grad-b: #707070;
+  --brand-rgb: 192 192 192;
+  --accent: #d4d4d4;
+  --tx-accent: #d4d4d4;
+}
+html[data-mono][data-theme="light"] {
+  --brand-c: #505050;
+  --brand-strong-c: #303030;
+  --grad-a: #606060;
+  --grad-b: #404040;
+  --brand-rgb: 80 80 80;
+  --accent: #404040;
+  --tx-accent: #404040;
+}
+html[data-mono] .dashboard-card::after {
+  background: conic-gradient(
+    from var(--edge-angle, 0deg),
+    transparent 0 72%,
+    rgb(var(--brand-rgb) / 0.70) 78%,
+    rgb(var(--brand-rgb) / 0.50) 84%,
+    transparent 90% 100%
+  );
+}
 
 /* Awards: the new card slides in from the side it was swiped towards. */
 @keyframes award-enter-right {

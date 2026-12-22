@@ -20,7 +20,6 @@ import {
   X,
 } from "lucide-react";
 import { buildNavigation, partnerCanOpen } from "./navigation";
-import { RefreshFab } from "@/components/RefreshFab";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { BrandLogo } from "@/components/BrandLogo";
 import { APPS, appForPath, lastPath, otherApp, rememberPath, type AppId } from "@/lib/brand";
@@ -29,6 +28,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-do
 import type { ShellContext } from "./shellContext";
 import { forgetCache } from "@/lib/queryCache";
 import { useWarmup } from "@/lib/warmup";
+import { reapplyAccentForPanel } from "@/lib/appearance";
 import { useAuth } from "@/features/auth/AuthProvider";
 import { setCsrfToken, apiRequest, reportClientError } from "@/services/api";
 import type { InstagramAnalyticsSummary } from "@/features/analytics/types";
@@ -112,7 +112,7 @@ function ProfileHeaderPill({ user, onLogout, logoutPending }: ProfileHeaderPillP
       </button>
 
       {open && (
-        <div className="dashboard-card absolute right-0 top-full z-50 mt-2 w-56 max-w-[calc(100vw-1.5rem)] rounded-2xl p-2 shadow-2xl">
+        <div className="profile-dropdown dashboard-card absolute right-0 top-full z-50 mt-2 w-56 max-w-[calc(100vw-1.5rem)] rounded-2xl p-2 shadow-2xl">
           {/* User info */}
           <div className="flex items-center gap-3 px-3 py-2.5">
             {user?.avatar_url ? (
@@ -221,6 +221,7 @@ export function AppShell() {
   const isPartner = partnerMe.data?.role === "partner";
   useEffect(() => {
     document.documentElement.dataset.app = app;
+    reapplyAccentForPanel();
     rememberPath(app, location.pathname + location.search);
   }, [app, location.pathname, location.search]);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -831,7 +832,6 @@ export function AppShell() {
       >
         <UserRound size={19} />
       </Link>
-      <RefreshFab />
       {hasWorkspaceOwnerAccess && !isAdminRoute && (
         // Phones: the other tool is one tap away in the bottom-right corner (refresh sits on the left).
         <Link

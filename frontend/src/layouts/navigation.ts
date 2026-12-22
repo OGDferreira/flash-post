@@ -103,7 +103,6 @@ const postDirect: NavItem[] = [
   { label: "Contas", to: "/feature/accounts", icon: Users },
   { label: "Pastas", to: "/feature/profile-folders", icon: Folder },
   { label: "Loops", to: "/feature/loops", icon: InfinityIcon },
-  { label: "Métricas", to: "/feature/analytics", icon: ChartNoAxesCombined },
 ];
 
 const postGroups: NavGroup[] = [
