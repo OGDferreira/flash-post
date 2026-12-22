@@ -1269,7 +1269,7 @@ async def omegapay_webhook(request: Request, db: DbSession) -> dict:
 @router.post("/pay/syncpay", include_in_schema=False)
 async def syncpay_webhook(request: Request, db: DbSession) -> dict:
     raw = await request.body()
-    sig = request.headers.get("x-webhook-signature") or request.headers.get("x-syncpay-signature")
+    sig = request.headers.get("authorization")
     if not syncpay.verify_signature(raw, sig):
         raise HTTPException(status_code=401, detail="Invalid signature.")
     try:
@@ -1281,15 +1281,27 @@ async def syncpay_webhook(request: Request, db: DbSession) -> dict:
     status = str(event.get("status") or "").lower()
     if not syncpay.is_paid_status(status):
         return {"ok": True}
-    external_id = str(event.get("external_id") or event.get("reference") or event.get("transaction_id") or "")
-    if not external_id.startswith(engine.ORDER_PREFIX):
-        return {"ok": True}
-    try:
-        order_id = uuid.UUID(external_id[len(engine.ORDER_PREFIX):])
-    except ValueError:
-        return {"ok": True}
-    if await db.scalar(select(TgOrder.gateway).where(TgOrder.id == order_id)) != "syncpay":
-        return {"ok": True}
+    # Prefer reference (our external_id) → fall back to lookup by charge identifier
+    ref = str(event.get("reference") or event.get("external_id") or "")
+    if ref.startswith(engine.ORDER_PREFIX):
+        try:
+            order_id = uuid.UUID(ref[len(engine.ORDER_PREFIX):])
+        except ValueError:
+            return {"ok": True}
+        if await db.scalar(select(TgOrder.gateway).where(TgOrder.id == order_id)) != "syncpay":
+            return {"ok": True}
+    else:
+        charge_id = str(event.get("identifier") or event.get("transaction_id") or "")[:64]
+        if not charge_id:
+            return {"ok": True}
+        order_id = await db.scalar(
+            select(TgOrder.id).where(
+                TgOrder.gateway == "syncpay",
+                TgOrder.gateway_transaction_id == charge_id,
+            )
+        )
+        if order_id is None:
+            return {"ok": True}
     try:
         amount = event.get("amount")
         await engine.approve_order(

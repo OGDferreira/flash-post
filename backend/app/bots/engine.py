@@ -1302,7 +1302,7 @@ async def _charge_with_syncpay(
         return False
 
     order.gateway = "syncpay"
-    order.gateway_transaction_id = charge.transaction_id[:64]
+    order.gateway_transaction_id = charge.charge_id[:64]
     order.pix_copy_paste = charge.copy_paste
     return True
 

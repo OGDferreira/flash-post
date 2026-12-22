@@ -16,7 +16,6 @@ API (docs: https://syncpay.apidog.io/):
 """
 
 import asyncio
-import hashlib
 import hmac
 import time
 from dataclasses import dataclass, field
@@ -164,6 +163,7 @@ async def create_pix(
     payload: dict = {
         "amount": float(amount.quantize(CENT)),
         "description": description[:200] if description else f"Pagamento {external_id}",
+        "reference": external_id,
     }
     if webhook_url:
         payload["webhook_url"] = webhook_url
@@ -217,7 +217,7 @@ async def account_balance() -> Decimal:
 
 
 def verify_signature(raw_body: bytes, header: str | None) -> bool:
-    """HMAC-SHA256 of raw body with SYNCPAY_WEBHOOK_SECRET when configured."""
+    """SyncPay sends SYNCPAY_WEBHOOK_SECRET as Authorization: Bearer <secret>."""
     secret_field = getattr(get_settings(), "syncpay_webhook_secret", None)
     if secret_field is None:
         return True
@@ -226,11 +226,10 @@ def verify_signature(raw_body: bytes, header: str | None) -> bool:
         return True
     if not header:
         return False
-    received = header.strip()
-    if received.lower().startswith("sha256="):
-        received = received[7:]
-    expected = hmac.new(secret.encode(), raw_body, hashlib.sha256).hexdigest()
-    return hmac.compare_digest(expected, received.lower())
+    bearer = header.strip()
+    if bearer.lower().startswith("bearer "):
+        bearer = bearer[7:]
+    return hmac.compare_digest(secret.encode(), bearer.encode())
 
 
 def is_paid_status(status: str) -> bool:
