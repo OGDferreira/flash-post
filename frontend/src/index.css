@@ -2075,13 +2075,30 @@ aside.glass-bar { background: var(--glass-fill-strong); box-shadow: none; }
 /* Cards: translucent frosted glass tinted with the panel's brand color. */
 .dashboard-card {
   background:
-    linear-gradient(150deg, rgb(var(--brand-rgb) / 0.10), rgb(var(--brand-rgb) / 0.02) 62%),
-    rgb(10 10 14 / 0.42);
-  border: 1px solid rgb(var(--brand-rgb) / 0.14);
+    linear-gradient(150deg, rgb(var(--brand-rgb) / 0.14), rgb(var(--brand-rgb) / 0.04) 62%),
+    rgb(9 10 15 / 0.48);
+  border: 1px solid rgb(var(--brand-rgb) / 0.18);
   -webkit-backdrop-filter: blur(20px) saturate(150%);
   backdrop-filter: blur(20px) saturate(150%);
 }
-.dashboard-card:hover { border-color: rgb(var(--brand-rgb) / 0.26); }
+.dashboard-card:hover { border-color: rgb(var(--brand-rgb) / 0.30); }
+
+/* Flash Bot: darker, deeper purple. */
+html[data-app="bot"] .dashboard-card {
+  background:
+    linear-gradient(150deg, rgb(var(--brand-rgb) / 0.20), rgb(var(--brand-rgb) / 0.05) 60%),
+    rgb(6 4 11 / 0.64);
+  border-color: rgb(var(--brand-rgb) / 0.22);
+}
+
+/* Flash Post: brighter, more visible blue. */
+html:not([data-app="bot"]) .dashboard-card {
+  background:
+    linear-gradient(150deg, rgb(var(--brand-rgb) / 0.20), rgb(var(--brand-rgb) / 0.05) 62%),
+    rgb(8 11 18 / 0.44);
+  border-color: rgb(var(--brand-rgb) / 0.24);
+}
+
 html[data-theme="light"] .dashboard-card {
   background:
     linear-gradient(150deg, rgb(var(--brand-rgb) / 0.08), rgb(var(--brand-rgb) / 0.015) 62%),

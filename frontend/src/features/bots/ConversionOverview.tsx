@@ -358,19 +358,17 @@ function ConversaoCard({ t, pix }: { t: BotStats["totals"] | undefined; pix: num
         <h3 className="text-[13px] font-semibold leading-tight text-fg">Taxa de conversão</h3>
       </div>
 
-      <div className="flex flex-1 items-center justify-around gap-1">
-        <div className="text-center">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">Pagos</p>
-          <p className="text-xl font-bold text-fg">{t ? count(t.pix_paid) : "—"}</p>
-        </div>
-
-        <div className="flex-1">
-          <Gauge percent={t?.conversion ?? 0} />
-        </div>
-
-        <div className="text-center">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">Gerados</p>
-          <p className="text-xl font-bold text-fg">{t ? count(pix) : "—"}</p>
+      <div className="flex flex-1 flex-col items-center justify-center gap-2">
+        <Gauge percent={t?.conversion ?? 0} />
+        <div className="flex items-center justify-center gap-8 text-center">
+          <div>
+            <p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-muted">Pagos</p>
+            <p className="text-base font-bold text-fg">{t ? count(t.pix_paid) : "—"}</p>
+          </div>
+          <div>
+            <p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-muted">Gerados</p>
+            <p className="text-base font-bold text-fg">{t ? count(pix) : "—"}</p>
+          </div>
         </div>
       </div>
     </div>
