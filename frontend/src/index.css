@@ -1361,7 +1361,8 @@ html[data-galaxy] .edge-orbit::after {
   .sidebar-panel-enter { animation: none; }
 }
 
-.dashboard-card::after {
+.dashboard-card::after,
+.glass-panel::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -1369,25 +1370,27 @@ html[data-galaxy] .edge-orbit::after {
   pointer-events: none;
   background: conic-gradient(
     from var(--edge-angle, 0deg),
-    transparent 0 72%,
-    rgb(var(--brand-rgb) / 0.90) 78%,
-    rgb(var(--brand-rgb) / 0.70) 84%,
-    transparent 90% 100%
+    transparent 0 68%,
+    rgb(var(--brand-rgb) / 1) 76%,
+    rgb(var(--brand-rgb) / 0.95) 84%,
+    transparent 92% 100%
   );
-  padding: 1.4px;
+  padding: 1.6px;
   border-radius: inherit;
+  filter: drop-shadow(0 0 5px rgb(var(--brand-rgb) / 0.6));
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
   mask-composite: exclude;
   animation: edgeOrbit 10s linear infinite;
 }
-html[data-galaxy] .dashboard-card::after {
+html[data-galaxy] .dashboard-card::after,
+html[data-galaxy] .glass-panel::after {
   background: conic-gradient(
     from var(--edge-angle, 0deg),
-    transparent 0 72%,
-    rgba(101, 202, 255, 0.85) 78%,
-    rgba(168, 107, 255, 0.90) 82%,
-    transparent 88% 100%
+    transparent 0 68%,
+    rgba(101, 202, 255, 1) 76%,
+    rgba(168, 107, 255, 1) 82%,
+    transparent 90% 100%
   );
 }
 @media (prefers-reduced-motion: reduce) {
@@ -2182,10 +2185,13 @@ html[data-theme="light"] .dashboard-card {
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.6), 0 12px 30px rgb(15 22 40 / 0.12);
 }
 
-/* Legacy panels/cards built from surface tokens now match the frosted-glass
-   look of the dashboard cards: translucent, brand-tinted, blurred. */
+/* Legacy panels/cards built from surface tokens, and .glass-panel containers,
+   now match the frosted-glass look of the dashboard cards: translucent,
+   brand-tinted, blurred. */
 .bg-surface,
-.bg-surface-raised {
+.bg-surface-raised,
+.glass-panel {
+  position: relative;
   background:
     linear-gradient(150deg, rgb(var(--brand-rgb) / 0.13), rgb(var(--brand-rgb) / 0.03) 60%),
     rgb(12 13 20 / 0.34);
@@ -2197,13 +2203,15 @@ html[data-theme="light"] .dashboard-card {
     0 16px 40px rgb(0 0 0 / 0.40);
 }
 html[data-app="bot"] .bg-surface,
-html[data-app="bot"] .bg-surface-raised {
+html[data-app="bot"] .bg-surface-raised,
+html[data-app="bot"] .glass-panel {
   background:
     linear-gradient(150deg, rgb(var(--brand-rgb) / 0.18), rgb(var(--brand-rgb) / 0.05) 60%),
     rgb(8 5 14 / 0.40);
 }
 html[data-theme="light"] .bg-surface,
-html[data-theme="light"] .bg-surface-raised {
+html[data-theme="light"] .bg-surface-raised,
+html[data-theme="light"] .glass-panel {
   background:
     linear-gradient(150deg, rgb(var(--brand-rgb) / 0.08), rgb(var(--brand-rgb) / 0.015) 62%),
     rgb(255 255 255 / 0.55);
@@ -2216,6 +2224,7 @@ html[data-theme="light"] .bg-surface-raised {
 .dashboard-card .bg-surface-raised,
 .glass-panel .bg-surface,
 .glass-panel .bg-surface-raised,
+.glass-panel .glass-panel,
 .bg-surface .bg-surface,
 .bg-surface .bg-surface-raised,
 .bg-surface-raised .bg-surface,
@@ -2228,6 +2237,7 @@ html[data-theme="light"] .bg-surface-raised {
 }
 html[data-theme="light"] .dashboard-card .bg-surface,
 html[data-theme="light"] .glass-panel .bg-surface,
+html[data-theme="light"] .glass-panel .glass-panel,
 html[data-theme="light"] .bg-surface .bg-surface { background: #fafafb; }
 
 .btn-primary {
@@ -2391,3 +2401,34 @@ html[data-motion="off"] .panel-swap { display: none; }
 }
 .sidebar-glow:hover::before { opacity: 1; }
 html[data-motion="off"] .sidebar-glow::before { display: none; }
+
+/* Flash Adm: blend both panels' theme colors (Flash Post blue + Flash Bot purple). */
+html[data-adm] .dashboard-card,
+html[data-adm] .glass-panel,
+html[data-adm] .bg-surface,
+html[data-adm] .bg-surface-raised {
+  background:
+    linear-gradient(140deg, rgb(30 156 253 / 0.16), rgb(160 32 240 / 0.13) 55%, rgb(79 107 255 / 0.05) 100%),
+    rgb(10 10 18 / 0.40);
+  border: 1px solid rgb(120 90 240 / 0.26);
+}
+html[data-adm][data-theme="light"] .dashboard-card,
+html[data-adm][data-theme="light"] .glass-panel,
+html[data-adm][data-theme="light"] .bg-surface,
+html[data-adm][data-theme="light"] .bg-surface-raised {
+  background:
+    linear-gradient(140deg, rgb(30 156 253 / 0.10), rgb(160 32 240 / 0.08) 55%, transparent 100%),
+    rgb(255 255 255 / 0.6);
+  border: 1px solid rgb(120 90 240 / 0.18);
+}
+html[data-adm] .dashboard-card::after,
+html[data-adm] .glass-panel::after {
+  background: conic-gradient(
+    from var(--edge-angle, 0deg),
+    transparent 0 66%,
+    #1e9cfd 74%,
+    #7a5bf0 80%,
+    #a020f0 86%,
+    transparent 92% 100%
+  );
+}

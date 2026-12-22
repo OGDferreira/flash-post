@@ -93,9 +93,11 @@ export function AppShell() {
   const isPartner = partnerMe.data?.role === "partner";
   useEffect(() => {
     document.documentElement.dataset.app = app;
+    if (isAdminRoute) document.documentElement.dataset.adm = "";
+    else delete document.documentElement.dataset.adm;
     reapplyAccentForPanel();
     rememberPath(app, location.pathname + location.search);
-  }, [app, location.pathname, location.search]);
+  }, [app, isAdminRoute, location.pathname, location.search]);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [installGuideOpen, setInstallGuideOpen] = useState(false);
