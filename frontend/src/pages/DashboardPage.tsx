@@ -8,9 +8,18 @@ import { Modal } from "@/components/ui/Modal";
 import { ConnectInstagramButton } from "@/components/ConnectAccountModal";
 import { useQuery } from "@tanstack/react-query";
 import {
+  Bar,
+  BarChart,
+  Cell,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+} from "recharts";
+import {
   ChartNoAxesCombined,
   CircleCheck,
   CircleDollarSign,
+  Clock,
   Link2,
   Pencil,
   Plus,
@@ -40,6 +49,74 @@ const periodOptions: { value: AnalyticsPeriod; label: string }[] = [
 
 function formatCount(value: number | null | undefined): string {
   return new Intl.NumberFormat("pt-BR").format(value ?? 0);
+}
+
+type HourlyRow = { hour: number; sales: number; revenue: number };
+
+function useHourlySales(period: AnalyticsPeriod, startDate?: string, endDate?: string) {
+  const params: Record<string, string> = period === "custom" && startDate && endDate
+    ? { period, start_date: startDate, end_date: endDate }
+    : { period };
+  return useQuery({
+    queryKey: ["analytics", "hourly", period, startDate, endDate],
+    queryFn: () => apiRequest<{ rows: HourlyRow[] }>(`/api/bots/stats/hourly?${new URLSearchParams(params)}`),
+    staleTime: 60_000,
+    retry: false,
+  });
+}
+
+function HourlySalesCard({ period, startDate, endDate }: { period: AnalyticsPeriod; startDate?: string; endDate?: string }) {
+  const { data, isLoading } = useHourlySales(period, startDate, endDate);
+  const rows: HourlyRow[] = data?.rows ?? [];
+  const filled: HourlyRow[] = Array.from({ length: 24 }, (_, h) => rows.find((r) => r.hour === h) ?? { hour: h, sales: 0, revenue: 0 });
+  const peak = Math.max(1, ...filled.map((r) => r.sales));
+
+  return (
+    <article className="dashboard-card dashboard-metric-card col-span-2 md:col-span-2 lg:col-span-2 !aspect-auto p-4 flex flex-col gap-2 min-h-[160px]">
+      <div className="dashboard-metric-heading">
+        <span className="dashboard-metric-icon" style={{ color: "var(--accent)" }}>
+          <Clock size={16} strokeWidth={1.8} />
+        </span>
+        <h2 className="dashboard-metric-title">Vendas por horário</h2>
+      </div>
+      {isLoading ? (
+        <p className="text-xs text-muted">Carregando…</p>
+      ) : rows.length === 0 ? (
+        <p className="text-xs text-muted mt-auto">Nenhuma venda no período.</p>
+      ) : (
+        <div className="mt-auto flex-1 pt-1" style={{ minHeight: 90 }}>
+          <ResponsiveContainer height={90} width="100%">
+            <BarChart data={filled} margin={{ left: 0, right: 0, top: 2, bottom: 0 }}>
+              <XAxis
+                axisLine={false}
+                dataKey="hour"
+                fontSize={8}
+                stroke="var(--muted)"
+                tickLine={false}
+                tickFormatter={(h: number) => h % 6 === 0 ? `${h}h` : ""}
+              />
+              <Tooltip
+                contentStyle={{ background: "var(--nm-bg)", border: "1px solid color-mix(in srgb, var(--fg) 12%, transparent)", borderRadius: 10, fontSize: 11 }}
+                formatter={(v, name) => name === "sales" ? [`${v} venda${Number(v) !== 1 ? "s" : ""}`, "Vendas"] : [new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(Number(v)), "Faturamento"]}
+                labelFormatter={(h) => `${h}:00–${h}:59`}
+              />
+              <Bar dataKey="sales" maxBarSize={14} radius={[3, 3, 0, 0]}>
+                {filled.map((entry, i) => (
+                  <Cell
+                    key={i}
+                    fill={entry.sales === peak ? "rgb(var(--brand-rgb))" : "rgb(var(--brand-rgb) / 0.45)"}
+                  />
+                ))}
+              </Bar>
+            </BarChart>
+          </ResponsiveContainer>
+          <p className="mt-0.5 text-right text-[10px] text-muted">
+            Pico: {filled.reduce((best, r) => r.sales > best.sales ? r : best, filled[0])?.hour ?? 0}h
+          </p>
+        </div>
+      )}
+    </article>
+  );
 }
 
 function localDateInputValue() {
@@ -261,8 +338,8 @@ function DailyGoalCard({ currentRevenue, loading }: { currentRevenue: number | n
     setEditing(false);
   }
 
-  const progress = currentRevenue !== null && goal > 0 ? Math.min(currentRevenue / goal, 1) : 0;
-  const pct = Math.round(progress * 100);
+  const rawProgress = currentRevenue !== null && goal > 0 ? currentRevenue / goal : 0;
+  const pct = Math.round(rawProgress * 100);
   const reached = pct >= 100;
 
   return (
@@ -313,7 +390,7 @@ function DailyGoalCard({ currentRevenue, loading }: { currentRevenue: number | n
           <div className="mt-2 h-1.5 w-full rounded-full bg-surface-raised overflow-hidden">
             <div
               className={`h-full rounded-full goal-progress-bar transition-all duration-700 ${reached ? "bg-success" : "bg-brand"}`}
-              style={{ width: `${pct}%` }}
+              style={{ width: `${Math.min(pct, 100)}%` }}
             />
           </div>
           <p className="dashboard-metric-detail">
@@ -443,7 +520,6 @@ export function DashboardPage({ partner = false, belowTop, showAccounts = true, 
       trend: trend("revenue"),
       icon: CircleDollarSign,
       color: "text-success",
-      gradient: "linear-gradient(135deg, hsl(214 100% 60% / 0.12) 0%, transparent 60%)",
     },
     {
       title: "Vendas",
@@ -499,12 +575,12 @@ export function DashboardPage({ partner = false, belowTop, showAccounts = true, 
 
   return (
     <div className="dashboard-ambient min-h-[calc(100vh-144px)] w-full space-y-4">
-      <GreetingClock nickname={user?.nickname} />
+      <div className="flex items-center justify-between gap-3">
+        <GreetingClock nickname={user?.nickname} />
+        <ConnectInstagramButton returnTo="/dashboard" className="btn-primary btn-sm shrink-0" />
+      </div>
       <AlertsBanner />
       <header className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <ConnectInstagramButton returnTo="/dashboard" />
-        </div>
         <div aria-label="Filtrar por período" className="dashboard-periods" role="group">
           {periodOptions.map(({ value, label }) => (
             <button
@@ -608,6 +684,7 @@ export function DashboardPage({ partner = false, belowTop, showAccounts = true, 
             loading={fastLoading}
           />
           <EngagementCards />
+          <HourlySalesCard period={period} startDate={startDate} endDate={endDate} />
         </section>
         {showAccounts && <ConnectedAccountsCard summary={summary.data} />}
       </div>

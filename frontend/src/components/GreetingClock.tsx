@@ -28,10 +28,10 @@ export function GreetingClock({ nickname }: { nickname: string | undefined }) {
   const greeting = hour < 12 ? "Bom dia" : hour < 18 ? "Boa tarde" : "Boa noite";
   return (
     <div className="min-w-0">
-      <h2 className="truncate text-xl font-semibold tracking-[-0.02em] text-fg sm:text-2xl">
+      <h2 className="truncate text-base font-semibold tracking-[-0.02em] text-fg sm:text-2xl">
         {greeting}, {nickname ?? "bem-vindo"}
       </h2>
-      <p className="mt-0.5 text-sm text-muted">
+      <p className="mt-0.5 text-xs text-muted sm:text-sm">
         <time dateTime={now.toISOString()}>{capitalize(dateFormat.format(now))}</time>
       </p>
     </div>

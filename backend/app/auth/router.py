@@ -8,7 +8,7 @@ from urllib.parse import urlencode
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import RedirectResponse, Response
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from app.auth.dependencies import (
@@ -582,11 +582,12 @@ async def delete_profile_avatar(
     db: DbSession,
 ) -> UserResponse:
     previous_path = user.avatar_url
-    user.avatar_url = None
-    user.avatar_data = None
-    user.avatar_content_type = None
     try:
-        db.add(user)
+        await db.execute(
+            update(User)
+            .where(User.id == user.id)
+            .values(avatar_url=None, avatar_data=None, avatar_content_type=None)
+        )
         await db.commit()
         await db.refresh(user)
     except Exception:
