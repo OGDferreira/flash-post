@@ -402,7 +402,7 @@ export function AppShell() {
   }, [profileOpen]);
 
   const sidebar = (
-    <div className="flex h-full flex-col lg:h-auto">
+    <div className="relative z-[1] flex h-full flex-col lg:h-auto">
       {/* Mobile header — logo + close (desktop logo is a separate floating element) */}
       <div className="flex h-[60px] items-center justify-between border-b border-line-soft px-4 lg:hidden">
         <Link
@@ -459,7 +459,6 @@ export function AppShell() {
                 to={group.items[0]?.to ?? "/dashboard"}
                 title={group.title}
                 onMouseEnter={() => openPanel(group.id)}
-                onMouseLeave={scheduleClose}
                 className={({ isActive }) =>
                   `hidden lg:flex w-full items-center justify-center rounded-xl px-3 py-2.5 transition-colors duration-150 ${
                     isActive || isGroupActive || isHovered ? "text-accent bg-well/50" : "text-muted hover:text-fg hover:bg-well/50"
@@ -588,9 +587,14 @@ export function AppShell() {
       {/* Wave sweep when switching FlashPost <-> FlashBot */}
       <PanelSwapTransition app={app} />
       <aside
-        className="glass-bar fixed left-3 top-1/2 z-30 hidden w-[68px] max-h-[calc(100dvh-24px)] -translate-y-1/2 overflow-y-auto rounded-2xl lg:block"
-        onMouseEnter={() => clearTimeout(panelTimer.current)}
+        className="sidebar-glow glass-bar fixed left-3 top-1/2 z-30 hidden w-[68px] max-h-[calc(100dvh-24px)] -translate-y-1/2 overflow-y-auto rounded-2xl lg:block"
+        onMouseEnter={keepPanel}
         onMouseLeave={scheduleClose}
+        onMouseMove={(e) => {
+          const r = e.currentTarget.getBoundingClientRect();
+          e.currentTarget.style.setProperty("--gx", `${e.clientX - r.left}px`);
+          e.currentTarget.style.setProperty("--gy", `${e.clientY - r.top}px`);
+        }}
       >
         {sidebar}
       </aside>

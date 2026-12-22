@@ -182,11 +182,12 @@ export function AppearanceCard() {
       </div>
 
       <div className="mt-5 border-t border-line-soft pt-4">
-        <p className="text-sm font-medium text-fg-2">Logo do Flash Bot</p>
-        <div className="mt-2 flex flex-wrap gap-2">
+        <p className="text-sm font-medium text-fg-2">Logo</p>
+        <p className="mt-0.5 text-[11px] text-muted">Segue a cor escolhida no tema deste painel ({panel === "bot" ? "Flash Bot" : "Flash Post"}).</p>
+        <div className="mt-2 grid grid-cols-2 gap-2">
           {([
-            { key: "clean", label: "Clássica" },
-            { key: "galaxy", label: "Galáxia" },
+            { key: "clean", label: "Clássica", hint: "Marca na cor do tema" },
+            { key: "galaxy", label: "Galáxia", hint: "Com brilho estelar" },
           ] as const).map((opt) => {
             const active = logo === opt.key;
             return (
@@ -195,9 +196,29 @@ export function AppearanceCard() {
                 type="button"
                 aria-pressed={active}
                 onClick={() => setFlashBotLogo(opt.key)}
-                className={`rounded-lg border px-3 py-2 text-sm transition ${active ? "border-accent bg-brand/15 text-fg" : "border-line-soft text-muted hover:border-accent/60 hover:text-fg"}`}
+                className={`relative flex flex-col overflow-hidden rounded-xl border text-left transition ${active ? "border-accent ring-2 ring-accent/40" : "border-line-soft hover:border-accent/60"}`}
               >
-                {opt.label}
+                <span
+                  className="grid h-24 place-items-center"
+                  style={opt.key === "galaxy"
+                    ? { background: `radial-gradient(70% 80% at 50% 45%, ${accent}2e, transparent 70%), #05030d` }
+                    : { background: `radial-gradient(70% 80% at 50% 40%, ${accent}1f, transparent 70%)` }}
+                >
+                  <span
+                    className="logo-mark size-14"
+                    style={{
+                      background: opt.key === "galaxy"
+                        ? `linear-gradient(140deg, ${accent}, #d946ef 55%, #22d3ee)`
+                        : accent,
+                      filter: opt.key === "galaxy" ? `drop-shadow(0 0 10px ${accent})` : undefined,
+                    }}
+                  />
+                </span>
+                <span className="border-t border-line-soft px-3 py-2">
+                  <span className="block text-sm font-semibold text-fg">{opt.label}</span>
+                  <span className="block text-[11px] text-muted">{opt.hint}</span>
+                </span>
+                {active && <span className="absolute right-2 top-2 grid size-5 place-items-center rounded-full bg-brand text-white"><Check size={12} /></span>}
               </button>
             );
           })}
