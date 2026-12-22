@@ -257,6 +257,11 @@ export function AppShell() {
   }, [activeGroupId]);
   useEffect(() => setMobileOpen(false), [location.pathname]);
   const toggleGroup = (id: string) => setOpenGroups((current) => ({ ...current, [id]: !current[id] }));
+  const [hoveredGroupId, setHoveredGroupId] = useState<string | null>(null);
+  const panelTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const openPanel = (id: string) => { clearTimeout(panelTimer.current); setHoveredGroupId(id); };
+  const scheduleClose = () => { panelTimer.current = setTimeout(() => setHoveredGroupId(null), 200); };
+  const keepPanel = () => clearTimeout(panelTimer.current);
   useEffect(() => {
     const showToast = (event: Event) => {
       const message = (event as CustomEvent<string>).detail;
@@ -433,12 +438,14 @@ export function AppShell() {
           const isGroupActive = group.items.some(({ to }) => location.pathname === to || location.pathname.startsWith(`${to}/`));
           return (
             <section key={group.id} className={groupIndex || sidebarDirect.length > 0 || navigation.flat.length > 0 ? "mt-1" : ""}>
-              {/* Desktop: single icon NavLink to first item in group */}
+              {/* Desktop: single icon NavLink — hover opens the floating panel */}
               <NavLink
                 to={group.items[0]?.to ?? "/dashboard"}
                 title={group.title}
+                onMouseEnter={() => openPanel(group.id)}
+                onMouseLeave={scheduleClose}
                 className={({ isActive }) =>
-                  `hidden lg:flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-colors ${
+                  `hidden lg:flex w-full items-center justify-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-colors ${
                     isActive || isGroupActive ? "text-accent font-medium" : "text-muted hover:text-fg hover:bg-well/50"
                   }`
                 }
@@ -588,11 +595,44 @@ export function AppShell() {
     <div className="min-h-screen bg-transparent text-fg">
       {/* Animated plexus background: flowing curved lines + particles, themed */}
       <AnimatedBackground />
-      <aside className="glass-bar group fixed bottom-3 left-3 top-3 z-30 hidden w-[68px] overflow-hidden rounded-2xl lg:block"
+      <aside className="glass-bar edge-orbit group fixed bottom-3 left-3 top-3 z-30 hidden w-[68px] overflow-hidden rounded-2xl lg:block"
         data-open={false}
+        onMouseLeave={scheduleClose}
       >
         {sidebar}
       </aside>
+      {hoveredGroupId && navigation.groups.find(g => g.id === hoveredGroupId) && (
+        <div
+          className="sidebar-panel-enter glass-bar fixed bottom-3 left-[84px] top-3 z-[29] hidden w-[200px] overflow-y-auto rounded-2xl p-2 lg:block"
+          onMouseEnter={keepPanel}
+          onMouseLeave={scheduleClose}
+        >
+          {(() => {
+            const group = navigation.groups.find(g => g.id === hoveredGroupId)!;
+            return (
+              <>
+                <p className="px-3 pb-1.5 pt-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">{group.title}</p>
+                {group.items.map(({ label, to, icon: Icon }) => (
+                  <NavLink
+                    end={to === "/dashboard" || to === "/bot"}
+                    key={to}
+                    to={to}
+                    className={({ isActive }) =>
+                      `flex min-h-9 items-center gap-2.5 rounded-xl px-3 text-sm transition-colors ${
+                        isActive ? "nm-active font-medium" : "nm-hover text-muted"
+                      }`
+                    }
+                    onClick={() => setHoveredGroupId(null)}
+                  >
+                    <Icon size={15} strokeWidth={1.8} className="shrink-0" />
+                    <span>{label}</span>
+                  </NavLink>
+                ))}
+              </>
+            );
+          })()}
+        </div>
+      )}
       <div className="lg:pl-[84px]">
         <header className="app-shell-header sticky top-0 z-20 flex items-center px-4 sm:px-6">
           {/* Left: logo + name on mobile (desktop uses sidebar) */}
@@ -600,7 +640,7 @@ export function AppShell() {
             {hasWorkspaceOwnerAccess && !isAdminRoute ? (
               <Link
                 aria-label="Ir ao painel"
-                className="flex items-center gap-2 lg:hidden"
+                className="flex items-center gap-2"
                 to={APPS[app].home}
               >
                 <BrandLogo app={app} className="size-7 shrink-0" />
@@ -613,8 +653,8 @@ export function AppShell() {
               </Link>
             ) : (
               <Link aria-label={isAdminRoute ? "Flash Adm" : APPS[app].name} className="flex items-center gap-2" to={isAdminRoute ? "/admin" : APPS[app].home}>
-                {isAdminRoute ? <AdminEmblem className="size-8 shrink-0 lg:hidden" /> : <BrandLogo app={app} className="size-8 shrink-0 lg:hidden" />}
-                <span className={`font-display text-base font-semibold ${isAdminRoute ? "falcon-adm-text" : "text-fg"} lg:hidden`}>{isAdminRoute ? "Flash Adm" : APPS[app].name}</span>
+                {isAdminRoute ? <AdminEmblem className="size-8 shrink-0" /> : <BrandLogo app={app} className="size-8 shrink-0" />}
+                <span className={`font-display text-base font-semibold ${isAdminRoute ? "falcon-adm-text" : "text-fg"}`}>{isAdminRoute ? "Flash Adm" : APPS[app].name}</span>
               </Link>
             )}
           </div>
