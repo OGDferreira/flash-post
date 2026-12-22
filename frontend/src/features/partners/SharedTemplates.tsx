@@ -363,7 +363,7 @@ export function SharedLoopsSection({ loops }: { loops: InstagramLoop[] }) {
         <div className="grid gap-2 sm:grid-cols-2">
           {linked.map((loop) => (
             <button
-              className="flex items-center justify-between gap-3 rounded-xl border border-line-soft bg-surface-inset p-3 text-left transition-colors hover:border-line disabled:cursor-not-allowed disabled:opacity-60"
+              className="dashboard-card flex items-center justify-between gap-3 rounded-xl p-3 text-left transition disabled:cursor-not-allowed disabled:opacity-60"
               disabled={!data.accepted || !loop.linked_available}
               key={loop.id}
               onClick={() => setOpened(loop)}
