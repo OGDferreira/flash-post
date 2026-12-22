@@ -43,7 +43,7 @@ function RankingRows({ rows, icon: Icon }: { rows: Row[]; icon: LucideIcon }) {
     <ol className="space-y-3">
       {rows.map(({ user, value, label, detail }) => (
         <li className="flex items-center gap-3" key={user.user_id}>
-          <span className={`w-5 shrink-0 text-center text-xs font-semibold ${user.position <= 3 ? "text-warning" : "text-muted"}`}>
+          <span className={`w-5 shrink-0 text-center text-xs font-semibold ${user.position <= 3 ? "text-accent" : "text-muted"}`}>
             {user.position}
           </span>
           <Avatar className="size-8" name={user.full_name} src={user.avatar_url} />
@@ -114,12 +114,34 @@ export function RevenueRankingList({ period, limit = 20 }: { period: MetricsPeri
 
 /** Dashboard side card: top users by views in the dashboard's period. */
 export function ViewsRankingCard({ period }: { period: MetricsPeriod }) {
+  const ranking = useViewsRanking(period, 5);
+  const count = ranking.data?.ranking.length ?? 0;
   return (
     <article className="dashboard-card h-full rounded-xl p-4">
-      <p className="text-xs font-medium uppercase tracking-[0.12em] text-accent">Flash</p>
-      <h2 className="mt-1 text-base font-semibold text-fg">Ranking de visualizações</h2>
+      <div className="flex items-start justify-between">
+        <div>
+          <p className="text-xs font-medium uppercase tracking-[0.12em] text-accent">Flash</p>
+          <h2 className="mt-1 text-base font-semibold text-fg">Ranking de visualizações</h2>
+        </div>
+        {count > 0 && (
+          <span className="rounded-full bg-brand-soft px-2.5 py-0.5 text-xs font-semibold text-accent tabular-nums">
+            {count} conta{count !== 1 ? "s" : ""}
+          </span>
+        )}
+      </div>
       <p className="mb-4 mt-1 text-xs text-muted">Usuários com mais visualizações no período</p>
-      <ViewsRankingList limit={5} period={period} />
+      {ranking.isLoading ? (
+        <p className="text-sm text-muted">Carregando…</p>
+      ) : ranking.error || !ranking.data ? (
+        <p className="text-sm text-muted">Não foi possível carregar o ranking.</p>
+      ) : ranking.data.ranking.length === 0 ? (
+        <p className="text-sm text-muted">Nenhuma visualização registrada no período.</p>
+      ) : (
+        <RankingRows
+          icon={Eye}
+          rows={ranking.data.ranking.map((user) => ({ user, value: user.views, label: new Intl.NumberFormat("pt-BR").format(user.views) }))}
+        />
+      )}
     </article>
   );
 }

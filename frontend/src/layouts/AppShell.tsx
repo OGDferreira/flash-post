@@ -73,9 +73,11 @@ type ProfileHeaderPillProps = {
   user: { full_name?: string; nickname?: string; avatar_url?: string | null; role?: string } | null | undefined;
   onLogout: () => void;
   logoutPending: boolean;
+  app?: "post" | "bot";
 };
 
-function ProfileHeaderPill({ user, onLogout, logoutPending }: ProfileHeaderPillProps) {
+function ProfileHeaderPill({ user, onLogout, logoutPending, app }: ProfileHeaderPillProps) {
+  const nameColor = app === "bot" ? "hsl(275 100% 65%)" : "var(--accent)";
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -107,7 +109,7 @@ function ProfileHeaderPill({ user, onLogout, logoutPending }: ProfileHeaderPillP
             {initials}
           </span>
         )}
-        <span className="hidden max-w-[100px] truncate text-sm font-medium text-fg lg:block">
+        <span className="hidden max-w-[100px] truncate text-sm font-medium lg:block" style={{ color: nameColor }}>
           {user?.full_name ?? user?.nickname}
         </span>
         <ChevronDown className={`hidden text-muted transition-transform lg:block ${open ? "rotate-180" : ""}`} size={14} />
@@ -704,7 +706,7 @@ export function AppShell() {
         {sidebar}
       </aside>
       <div className={`transition-[padding] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${pinned ? "lg:pl-[252px]" : "lg:pl-[68px]"}`}>
-        <header className="app-shell-header glass-bar sticky top-0 z-20 flex items-center !border-x-0 !border-t-0 px-4 sm:px-6">
+        <header className="app-shell-header sticky top-0 z-20 flex items-center px-4 sm:px-6">
           {/* Left: logo + name on mobile (desktop uses sidebar) */}
           <div className="flex shrink-0 items-center">
             {hasWorkspaceOwnerAccess && !isAdminRoute ? (
@@ -732,7 +734,7 @@ export function AppShell() {
           {/* Right: Flash Wallet pill + profile pill */}
           <div className="ml-auto flex shrink-0 items-center gap-2">
             <RevenueBadge enabled={hasWorkspaceOwnerAccess && !isAdminRoute} />
-            <ProfileHeaderPill user={user} onLogout={() => logout.mutate()} logoutPending={logout.isPending} />
+            <ProfileHeaderPill user={user} onLogout={() => logout.mutate()} logoutPending={logout.isPending} app={app} />
           </div>
         </header>
         <main className="app-shell-content min-h-[calc(100dvh-72px)] w-full px-4 py-4 sm:px-6 sm:py-6">

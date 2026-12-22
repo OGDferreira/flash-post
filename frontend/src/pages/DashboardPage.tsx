@@ -32,10 +32,10 @@ type AnalyticsPeriod = InstagramAnalyticsSummary["period"];
 const periodOptions: { value: AnalyticsPeriod; label: string }[] = [
   { value: "today", label: "Hoje" },
   { value: "yesterday", label: "Ontem" },
-  { value: "7d", label: "7 dias" },
-  { value: "30d", label: "30 dias" },
+  { value: "7d", label: "7d" },
+  { value: "30d", label: "30d" },
   { value: "all", label: "Total" },
-  { value: "custom", label: "Datas" },
+  { value: "custom", label: "+" },
 ];
 
 function formatCount(value: number | null | undefined): string {
