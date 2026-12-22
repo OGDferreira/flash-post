@@ -84,6 +84,16 @@ export function ProfilePage() {
       setAvatarError(null);
     },
   });
+  const removeAvatar = useMutation({
+    mutationFn: () =>
+      apiRequest<User>("/api/profile/avatar", { method: "DELETE" }),
+    onSuccess: (updatedUser) => {
+      queryClient.setQueryData(["profile"], updatedUser);
+      queryClient.setQueryData(["auth", "me"], updatedUser);
+      setAvatarFile(null);
+      setAvatarPreview(null);
+    },
+  });
   useEffect(() => {
     if (!avatarFile) {
       setAvatarPreview(null);
@@ -275,6 +285,23 @@ export function ProfilePage() {
             )}
             {avatarFile && !avatarError && (
               <p className="mt-1.5 text-xs text-muted">Enviando…</p>
+            )}
+            {profile.data.avatar_url && !avatarFile && (
+              <button
+                type="button"
+                onClick={() => removeAvatar.mutate()}
+                disabled={removeAvatar.isPending}
+                className="mt-2 text-xs text-danger hover:underline disabled:opacity-50"
+              >
+                {removeAvatar.isPending ? "Removendo…" : "Remover foto de perfil"}
+              </button>
+            )}
+            {removeAvatar.isError && (
+              <p className="mt-1.5 text-xs text-danger">
+                {removeAvatar.error instanceof ApiError
+                  ? removeAvatar.error.message
+                  : "Não foi possível remover a foto."}
+              </p>
             )}
           </div>
           <div className="grid gap-3 border-t border-line-soft pt-5 sm:grid-cols-2">

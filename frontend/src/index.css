@@ -10,9 +10,9 @@
   --grad-a: #1e9cfd;
   --grad-b: #1577c9;
   --brand-rgb: 30 156 253;
-  --nm-bg: #1b1e26;
-  --nm-sl: #252a34;
-  --nm-sd: #101217;
+  --nm-bg: #060409;
+  --nm-sl: #0f0c18;
+  --nm-sd: #030206;
   --tx: #f5f7fb;
   --tx-2: #d3dae8;
   --tx-mute: #a3aec2;
@@ -36,7 +36,7 @@
   --danger-soft: rgb(241 111 130 / 0.12);
   --warning-soft: rgb(242 212 138 / 0.11);
   --success-soft: rgb(126 226 189 / 0.1);
-  --well: #161920;
+  --well: #0d0b16;
 }
 
 html[data-theme="light"] {
@@ -380,23 +380,22 @@ aside.glass-bar {
   }
 }
 
-/* ---------- Animated background orbs ---------- */
+/* ---------- Animated background aurora — purple + blue blobs ---------- */
 body::before {
   content: "";
   position: fixed;
-  inset: 0;
+  inset: -25%;
   pointer-events: none;
   z-index: -1;
   background:
-    radial-gradient(ellipse 60% 40% at 15% 60%, rgb(var(--brand-rgb) / 0.045) 0%, transparent 70%),
-    radial-gradient(ellipse 50% 35% at 85% 25%, rgb(var(--brand-rgb) / 0.03) 0%, transparent 65%);
-  animation: bg-orbs 10s ease-in-out infinite alternate;
+    radial-gradient(ellipse at 18% 18%, rgba(111, 48, 170, 0.22) 0%, transparent 32%),
+    radial-gradient(ellipse at 82% 74%, rgba(62, 37, 133, 0.18) 0%, transparent 34%),
+    radial-gradient(ellipse at 68% 8%,  rgba(32, 111, 170, 0.09) 0%, transparent 25%);
+  animation: aurora 22s ease-in-out infinite alternate;
 }
 
-@keyframes bg-orbs {
-  0%   { opacity: 1; transform: scale(1) translate(0, 0); }
-  50%  { opacity: 0.7; transform: scale(1.06) translate(1%, -1%); }
-  100% { opacity: 1; transform: scale(1.1) translate(-1%, 1%); }
+@keyframes aurora {
+  to { transform: translate(3%, -2%) scale(1.07); filter: hue-rotate(25deg); }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1269,23 +1268,93 @@ html[data-theme="light"]:not([data-galaxy]) body::after { opacity: 0.14; }
 .glass-bar { box-shadow: 0 8px 26px rgb(0 0 0 / 0.22), var(--glass-hi); }
 aside.glass-bar { box-shadow: 0 8px 32px rgb(0 0 0 / 0.38), var(--glass-hi); }
 
-/* Dashboard cards: GhostX-inspired — dark base, brand tint, glowing edge, blur */
+/* Dashboard cards: GhostX reference design */
 .dashboard-card {
-  background: linear-gradient(145deg, rgba(14,22,38,.88) 0%, rgba(5,8,16,.92) 100%);
-  border: 1px solid rgb(var(--brand-rgb) / 0.21);
-  box-shadow: 0 18px 48px rgb(0 0 0 / 0.38), 0 0 0 1px rgb(var(--brand-rgb) / 0.07), inset 0 1px 0 rgb(255 255 255 / 0.05);
+  background: linear-gradient(145deg, rgba(18,13,30,0.87) 0%, rgba(8,6,14,0.92) 100%);
+  border: 1px solid rgba(100,60,160,0.20);
+  box-shadow: 0 17px 45px rgba(0,0,0,0.30), inset 0 1px 0 rgba(255,255,255,0.05);
+  -webkit-backdrop-filter: blur(22px) saturate(150%);
+  backdrop-filter: blur(22px) saturate(150%);
+  transition: transform .25s ease, box-shadow .25s ease;
+}
+.dashboard-card:hover {
+  border-color: rgba(130,80,200,0.38);
+  box-shadow: 0 20px 55px rgba(0,0,0,0.40), 0 0 24px rgba(160,91,226,0.12);
+}
+
+/* edgeOrbit: arc always orbiting the card border (reference technique) */
+@property --edge-angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+@keyframes edgeOrbit {
+  to { --edge-angle: 360deg; }
+}
+.dashboard-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  background: conic-gradient(
+    from var(--edge-angle, 0deg),
+    transparent 0 72%,
+    rgb(var(--brand-rgb) / 0.85) 78%,
+    rgba(168, 107, 255, 0.90) 82%,
+    transparent 88% 100%
+  );
+  padding: 1.4px;
+  border-radius: inherit;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  animation: edgeOrbit 5s linear infinite;
+}
+html[data-app="bot"] .dashboard-card::after {
+  background: conic-gradient(
+    from var(--edge-angle, 0deg),
+    transparent 0 72%,
+    rgba(101, 202, 255, 0.85) 78%,
+    rgba(168, 107, 255, 0.90) 82%,
+    transparent 88% 100%
+  );
+}
+@media (prefers-reduced-motion: reduce) {
+  .dashboard-card::after { animation: none; }
+}
+
+/* Refresh FAB — GhostX-style branded action button */
+.refresh-fab {
+  background: linear-gradient(145deg, rgb(var(--brand-rgb) / 0.14) 0%, rgba(5,8,16,0.92) 100%);
+  border: 1px solid rgb(var(--brand-rgb) / 0.38);
+  box-shadow: 0 0 16px rgb(var(--brand-rgb) / 0.20), 0 4px 14px rgba(0,0,0,0.5);
   -webkit-backdrop-filter: blur(18px) saturate(140%);
   backdrop-filter: blur(18px) saturate(140%);
-  transition: transform .22s ease, border-color .22s ease;
+  color: rgb(var(--brand-rgb));
+  transition: transform 220ms var(--ease-out-expo), box-shadow 220ms ease, border-color 220ms ease, opacity 200ms ease;
 }
-.dashboard-card:hover { border-color: rgb(var(--brand-rgb) / 0.38); }
+.refresh-fab:hover {
+  border-color: rgb(var(--brand-rgb) / 0.65);
+  box-shadow: 0 0 28px rgb(var(--brand-rgb) / 0.45), 0 4px 18px rgba(0,0,0,0.6);
+  transform: translateY(-2px);
+}
+.refresh-fab:active { transform: scale(0.95); }
+.refresh-fab:disabled,
+.refresh-fab[data-busy] {
+  opacity: 0.65;
+  box-shadow: 0 0 24px rgb(var(--brand-rgb) / 0.35), 0 4px 12px rgba(0,0,0,0.5);
+  border-color: rgb(var(--brand-rgb) / 0.55);
+}
 
 html[data-app="bot"] .dashboard-card {
-  background: linear-gradient(145deg, rgba(12,8,22,.9) 0%, rgba(5,4,14,.93) 100%);
-  border: 1px solid rgb(143 29 255 / 0.22);
-  box-shadow: 0 18px 48px rgb(0 0 0 / 0.38), 0 0 0 1px rgb(143 29 255 / 0.07), inset 0 1px 0 rgb(255 255 255 / 0.05);
+  background: linear-gradient(145deg, rgba(18,13,34,0.90) 0%, rgba(5,4,14,0.93) 100%);
+  border: 1px solid rgba(143, 29, 255, 0.22);
 }
-html[data-app="bot"] .dashboard-card:hover { border-color: rgb(143 29 255 / 0.4); }
+html[data-app="bot"] .dashboard-card:hover {
+  border-color: rgba(168, 107, 255, 0.38);
+  box-shadow: 0 20px 55px rgba(0,0,0,0.40), 0 0 24px rgba(143,29,255,0.12);
+}
 
 .bg-surface,
 .bg-surface-raised {
@@ -1510,25 +1579,44 @@ select optgroup {
   backdrop-filter: blur(28px) saturate(180%) brightness(1.04);
 }
 
-/* Real glass shimmer: pseudo top-edge highlight */
-.dashboard-card::before,
+/* Gradient border shimmer — masked 1px border glow (reference technique) */
+.dashboard-card::before {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  padding: 1px;
+  border-radius: inherit;
+  background: linear-gradient(125deg,
+    rgba(82, 191, 255, 0.47) 0%,
+    rgba(27, 107, 165, 0.13) 38%,
+    rgba(96, 202, 255, 0.20) 70%,
+    rgba(34, 126, 199, 0.47) 100%
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}
+html[data-app="bot"] .dashboard-card::before {
+  background: linear-gradient(125deg,
+    rgba(197, 137, 255, 0.40) 0%,
+    rgba(119,  65, 174, 0.08) 35%,
+    rgba(207, 147, 255, 0.17) 68%,
+    rgba(126,  61, 204, 0.40) 100%
+  );
+}
 .glass-panel::before {
   content: "";
   pointer-events: none;
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  background: linear-gradient(
-    160deg,
-    rgb(255 255 255 / 0.08) 0%,
-    transparent 45%
-  );
+  background: linear-gradient(160deg, rgba(255,255,255,0.07) 0%, transparent 45%);
   z-index: 0;
 }
 .dashboard-card > *,
 .glass-panel > * { position: relative; z-index: 1; }
-
-/* Make sure dashboard-card has position for the pseudo */
 .dashboard-card,
 .glass-panel { position: relative; overflow: hidden; }
 
