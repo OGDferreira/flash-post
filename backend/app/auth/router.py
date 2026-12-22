@@ -571,6 +571,39 @@ async def upload_profile_avatar(
     return _user_response(user, membership)
 
 
+@router.delete(
+    "/profile/avatar",
+    response_model=UserResponse,
+    status_code=status.HTTP_200_OK,
+    dependencies=[Depends(require_csrf)],
+)
+async def delete_profile_avatar(
+    user: AuthenticatedUser,
+    db: DbSession,
+) -> UserResponse:
+    previous_path = user.avatar_url
+    user.avatar_url = None
+    user.avatar_data = None
+    user.avatar_content_type = None
+    try:
+        db.add(user)
+        await db.commit()
+        await db.refresh(user)
+    except Exception:
+        await db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Não foi possível remover a foto de perfil.",
+        )
+    if previous_path and previous_path.startswith(f"{_AVATAR_STORAGE_PREFIX}{user.id}/"):
+        try:
+            await storage.delete(previous_path)
+        except (SupabaseStorageError, httpx.HTTPError) as exc:
+            logger.warning("Profile avatar delete from storage failed (%s).", type(exc).__name__)
+    membership = await _primary_membership(user, db)
+    return _user_response(user, membership)
+
+
 def member_avatar_url(user: User) -> str | None:
     """Avatar URL another workspace member's browser can load (None if unset)."""
     if not user.avatar_url:
