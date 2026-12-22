@@ -162,7 +162,7 @@ const botDirect: NavItem[] = [
   { label: "Funis", to: "/bot/funis", icon: GitBranch },
   { label: "Bots", to: "/bot/robos", icon: Bot },
   { label: "Vendas", to: "/bot/vendas", icon: Receipt },
-  { label: "Carteira", to: "/carteira", icon: Wallet },
+  { label: "Geral", to: "/carteira", icon: Wallet },
 ];
 
 const botGroups: NavGroup[] = [
@@ -173,6 +173,7 @@ const botGroups: NavGroup[] = [
     items: [
       { label: "Painel", to: "/bot", icon: LayoutDashboard },
       { label: "Análises", to: "/bot/analises", icon: BarChart3 },
+      { label: "Geral", to: "/carteira", icon: Wallet },
     ],
   },
   {
@@ -201,7 +202,6 @@ const botGroups: NavGroup[] = [
     icon: Receipt,
     items: [
       { label: "Leads, starts e vendas", short: "Vendas", to: "/bot/vendas", icon: Receipt },
-      { label: "Carteira e saques", short: "Carteira", to: "/carteira", icon: Wallet },
     ],
   },
   {
