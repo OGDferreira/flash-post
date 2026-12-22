@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import { AnimatedBackground } from "@/components/AnimatedBackground";
+import { PanelSwapTransition } from "@/components/PanelSwapTransition";
 import { ProfileMenu } from "@/components/ProfileMenu";
 import { useNotices, usePartnerMe } from "@/features/partners/api";
 import { playCashSound, unlockCashSound } from "@/lib/cashSound";
@@ -614,6 +615,8 @@ export function AppShell() {
     <div className="min-h-screen bg-transparent text-fg">
       {/* Animated plexus background: flowing curved lines + particles, themed */}
       <AnimatedBackground />
+      {/* Wave sweep when switching FlashPost <-> FlashBot */}
+      <PanelSwapTransition app={app} />
       <aside
         ref={sidebarRef}
         className={`glass-bar edge-orbit fixed bottom-3 left-3 top-3 z-30 hidden overflow-hidden rounded-2xl lg:block transition-all duration-200 ease-out ${sidebarHovered ? "w-[220px]" : "w-[68px]"}`}

@@ -2182,10 +2182,53 @@ html[data-theme="light"] .dashboard-card {
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.6), 0 12px 30px rgb(15 22 40 / 0.12);
 }
 
+/* Legacy panels/cards built from surface tokens now match the frosted-glass
+   look of the dashboard cards: translucent, brand-tinted, blurred. */
 .bg-surface,
-.bg-surface-raised { background: var(--well); border-color: var(--glass-edge); box-shadow: none; }
+.bg-surface-raised {
+  background:
+    linear-gradient(150deg, rgb(var(--brand-rgb) / 0.13), rgb(var(--brand-rgb) / 0.03) 60%),
+    rgb(12 13 20 / 0.34);
+  border: 1px solid rgb(var(--brand-rgb) / 0.22);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  backdrop-filter: blur(22px) saturate(160%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.12),
+    0 16px 40px rgb(0 0 0 / 0.40);
+}
+html[data-app="bot"] .bg-surface,
+html[data-app="bot"] .bg-surface-raised {
+  background:
+    linear-gradient(150deg, rgb(var(--brand-rgb) / 0.18), rgb(var(--brand-rgb) / 0.05) 60%),
+    rgb(8 5 14 / 0.40);
+}
 html[data-theme="light"] .bg-surface,
-html[data-theme="light"] .bg-surface-raised { background: #fafafb; }
+html[data-theme="light"] .bg-surface-raised {
+  background:
+    linear-gradient(150deg, rgb(var(--brand-rgb) / 0.08), rgb(var(--brand-rgb) / 0.015) 62%),
+    rgb(255 255 255 / 0.55);
+  border: 1px solid rgb(var(--brand-rgb) / 0.16);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.6), 0 12px 30px rgb(15 22 40 / 0.12);
+}
+
+/* Surfaces nested inside another glass card stay calm — no double blur/tint. */
+.dashboard-card .bg-surface,
+.dashboard-card .bg-surface-raised,
+.glass-panel .bg-surface,
+.glass-panel .bg-surface-raised,
+.bg-surface .bg-surface,
+.bg-surface .bg-surface-raised,
+.bg-surface-raised .bg-surface,
+.bg-surface-raised .bg-surface-raised {
+  background: var(--well);
+  border-color: var(--glass-edge);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+html[data-theme="light"] .dashboard-card .bg-surface,
+html[data-theme="light"] .glass-panel .bg-surface,
+html[data-theme="light"] .bg-surface .bg-surface { background: #fafafb; }
 
 .btn-primary {
   background-image: linear-gradient(135deg, var(--grad-a), var(--grad-b));
@@ -2279,3 +2322,34 @@ html[data-app="bot"] .falcon-shine { -webkit-mask-image: url("/brand/flash-emble
 .falcon-adm-ring {
   background: linear-gradient(135deg, #1e9cfd 0%, #4f6bff 45%, #a020f0 100%);
 }
+
+/* ---- Panel swap: wave sweep when switching FlashPost <-> FlashBot ---- */
+.panel-swap { overflow: hidden; }
+.panel-swap-sheet {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(180deg, rgb(var(--brand-rgb) / 0.97), rgb(var(--brand-rgb) / 0.80));
+  box-shadow: 0 -20px 60px rgb(var(--brand-rgb) / 0.45);
+  will-change: transform;
+  transform: translateY(100%);
+  animation: panel-swap-sweep 760ms cubic-bezier(0.65, 0, 0.35, 1) forwards;
+}
+.panel-swap-wave {
+  position: absolute;
+  left: 0;
+  bottom: 100%;
+  width: 100%;
+  height: 90px;
+  display: block;
+  fill: rgb(var(--brand-rgb) / 0.97);
+}
+@keyframes panel-swap-sweep {
+  0%   { transform: translateY(100%); }
+  42%  { transform: translateY(0); }
+  58%  { transform: translateY(0); }
+  100% { transform: translateY(-115%); }
+}
+html[data-motion="off"] .panel-swap { display: none; }
