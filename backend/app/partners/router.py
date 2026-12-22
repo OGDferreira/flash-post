@@ -838,6 +838,25 @@ async def revoke_flow_share(share_id: uuid.UUID, access: OwnerAccess, user: Auth
     return _share_rule_out(rule, flow, await db.get(User, rule.partner_user_id))
 
 
+@router.delete("/flow-shares/{share_id}/hard", dependencies=[Depends(require_csrf)])
+async def delete_flow_share(share_id: uuid.UUID, access: OwnerAccess, user: AuthenticatedUser, db: DbSession) -> dict:
+    """Permanently delete a flow share record. The card disappears from the owner's list."""
+    await _owned_workspace(access, user)
+    rule = await db.scalar(select(TgFlowShare).where(TgFlowShare.id == share_id, TgFlowShare.owner_user_id == user.id))
+    flow = await db.get(TgFlow, rule.flow_id) if rule else None
+    if rule is None or flow is None or flow.workspace_id != access.workspace.id:
+        raise HTTPException(status_code=404, detail="Compartilhamento não encontrado.")
+    if rule.status == "ACTIVE":
+        _with_partner(flow, str(rule.partner_user_id), await service.partner_ids(db, user.id), False)
+    service.audit(
+        db, actor=user, workspace_id=access.workspace.id, action="share.deleted", entity="flow_share",
+        entity_id=rule.id, details={"flow": flow.name, "partner_id": str(rule.partner_user_id)},
+    )
+    await db.delete(rule)
+    await db.commit()
+    return {"deleted": str(share_id)}
+
+
 @router.get("/flow-shares/{share_id}/history")
 async def flow_share_history(share_id: uuid.UUID, access: OwnerAccess, user: AuthenticatedUser, db: DbSession) -> dict:
     await _owned_workspace(access, user)
