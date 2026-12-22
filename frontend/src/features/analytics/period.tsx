@@ -32,14 +32,16 @@ export function PeriodFilter({
   value,
   onChange,
   showCustom = true,
+  className = "",
 }: {
   value: MetricsPeriod;
   onChange: (next: MetricsPeriod) => void;
   showCustom?: boolean;
+  className?: string;
 }) {
   const visibleOptions = showCustom ? options : options.filter(({ value: option }) => option !== "custom");
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className={`flex flex-wrap items-center gap-2 ${className}`}>
       <div aria-label="Período" className="dashboard-periods" role="group">
         {visibleOptions.map((option) => (
           <button

@@ -156,8 +156,8 @@ function StatCard({ icon, title, action, children }: { icon: ReactNode; title: s
   return (
     <div className="dashboard-card flex flex-col rounded-2xl p-4">
       <div className="mb-3 flex items-center gap-2">
-        <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-surface-inset text-accent">{icon}</span>
-        <h3 className="flex-1 text-sm font-semibold text-fg">{title}</h3>
+        <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-surface-inset text-accent">{icon}</span>
+        <h3 className="flex-1 text-[13px] font-semibold leading-tight text-fg">{title}</h3>
         {action}
       </div>
       {children}
@@ -171,7 +171,7 @@ function Gauge({ percent }: { percent: number }) {
   const value = Math.min(100, Math.max(0, percent));
   const arc = Math.PI * 40;
   return (
-    <div className="relative mx-auto w-36">
+    <div className="relative mx-auto w-28">
       <svg aria-hidden="true" className="w-full" viewBox="0 0 100 56">
         <path d="M10 50 A40 40 0 0 1 90 50" fill="none" stroke="var(--color-well)" strokeLinecap="round" strokeWidth="9" />
         <path
@@ -184,7 +184,7 @@ function Gauge({ percent }: { percent: number }) {
           style={{ transition: "stroke-dasharray 700ms ease" }}
         />
       </svg>
-      <span className="absolute inset-x-0 bottom-0 text-center text-xl font-bold text-fg">
+      <span className="absolute inset-x-0 bottom-0 text-center text-lg font-bold text-fg">
         {percent.toLocaleString("pt-BR", { maximumFractionDigits: 2 })}%
       </span>
     </div>
@@ -322,26 +322,26 @@ function FaturamentoHeroCard({
   return (
     <div className="dashboard-card flex flex-col rounded-2xl p-4">
       <div className="mb-3 flex items-center gap-2">
-        <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-surface-inset text-accent">
-          <CircleDollarSign size={16} />
+        <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-surface-inset text-accent">
+          <CircleDollarSign size={15} />
         </span>
-        <h3 className="flex-1 text-sm font-semibold text-fg">Faturamento</h3>
+        <h3 className="flex-1 truncate text-[13px] font-semibold text-fg">Faturamento</h3>
         <button
-          className="flex items-center gap-1 rounded-md px-2 py-1 text-[10px] text-muted hover:bg-surface-inset hover:text-fg touch-manipulation"
+          className="flex shrink-0 items-center gap-1 rounded-md px-1.5 py-1 text-[10px] text-muted hover:bg-surface-inset hover:text-fg touch-manipulation"
           title="Ver por plano"
           type="button"
           onClick={onShowPlans}
         >
-          <Plus size={11} /> Planos
+          <Plus size={11} /> <span className="hidden sm:inline">Planos</span>
         </button>
       </div>
 
-      <p className="text-3xl font-bold tracking-tight text-fg">{t ? money(t.revenue) : "—"}</p>
+      <p className="text-2xl font-bold tracking-tight text-fg">{t ? money(t.revenue) : "—"}</p>
 
       <div className="mt-auto flex flex-wrap items-center gap-x-4 gap-y-1 pt-3 text-[11px] text-muted">
-        <span>VENDAS <strong className="text-sm font-bold text-fg">{t ? count(t.sales) : "—"}</strong></span>
-        <span>TICKET <strong className="text-sm font-bold text-fg">{t ? money(t.ticket) : "—"}</strong></span>
-        <span>APROV. <strong className="text-sm font-bold text-fg">{paidShare.toLocaleString("pt-BR", { maximumFractionDigits: 0 })}%</strong></span>
+        <span>VENDAS <strong className="text-[13px] font-bold text-fg">{t ? count(t.sales) : "—"}</strong></span>
+        <span>TICKET <strong className="text-[13px] font-bold text-fg">{t ? money(t.ticket) : "—"}</strong></span>
+        <span>APROV. <strong className="text-[13px] font-bold text-fg">{paidShare.toLocaleString("pt-BR", { maximumFractionDigits: 0 })}%</strong></span>
       </div>
     </div>
   );
@@ -352,16 +352,16 @@ function ConversaoCard({ t, pix }: { t: BotStats["totals"] | undefined; pix: num
   return (
     <div className="dashboard-card flex flex-col rounded-2xl p-4">
       <div className="mb-3 flex items-center gap-2">
-        <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-surface-inset text-accent">
-          <TrendingUp size={16} />
+        <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-surface-inset text-accent">
+          <TrendingUp size={15} />
         </span>
-        <h3 className="text-sm font-semibold text-fg">Taxa de conversão</h3>
+        <h3 className="text-[13px] font-semibold leading-tight text-fg">Taxa de conversão</h3>
       </div>
 
-      <div className="flex flex-1 items-center justify-around gap-2">
+      <div className="flex flex-1 items-center justify-around gap-1">
         <div className="text-center">
           <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">Pagos</p>
-          <p className="text-2xl font-bold text-fg">{t ? count(t.pix_paid) : "—"}</p>
+          <p className="text-xl font-bold text-fg">{t ? count(t.pix_paid) : "—"}</p>
         </div>
 
         <div className="flex-1">
@@ -370,7 +370,7 @@ function ConversaoCard({ t, pix }: { t: BotStats["totals"] | undefined; pix: num
 
         <div className="text-center">
           <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">Gerados</p>
-          <p className="text-2xl font-bold text-fg">{t ? count(pix) : "—"}</p>
+          <p className="text-xl font-bold text-fg">{t ? count(pix) : "—"}</p>
         </div>
       </div>
     </div>
@@ -391,14 +391,14 @@ function StartsHeroCard({
   return (
     <div className="dashboard-card flex flex-col rounded-2xl p-4">
       <div className="mb-3 flex items-center gap-2">
-        <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-surface-inset text-accent">
-          <Zap size={16} />
+        <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-surface-inset text-accent">
+          <Zap size={15} />
         </span>
-        <h3 className="text-sm font-semibold text-fg">Starts</h3>
+        <h3 className="text-[13px] font-semibold text-fg">Starts</h3>
       </div>
 
-      <div className="flex flex-wrap items-end gap-x-4 gap-y-1">
-        <p className="text-3xl font-bold leading-none text-fg">{t ? count(t.leads) : "—"}</p>
+      <div className="flex flex-wrap items-end gap-x-3 gap-y-1">
+        <p className="text-2xl font-bold leading-none text-fg">{t ? count(t.leads) : "—"}</p>
         <div className="text-[11px] text-muted">
           {conversionPct && (
             <p>
@@ -465,7 +465,7 @@ export function ConversionOverview({ period, onPeriod }: { period: MetricsPeriod
           </h2>
           <p className="mt-0.5 text-[10px] font-semibold uppercase tracking-widest text-muted">{dateLabel}</p>
         </div>
-        <PeriodFilter onChange={onPeriod} value={period} />
+        <PeriodFilter className="w-full sm:w-auto" onChange={onPeriod} value={period} />
       </div>
 
       {showPlans && <PlansBreakdownModal period={period} onClose={() => setShowPlans(false)} />}
