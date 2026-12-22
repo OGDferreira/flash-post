@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useCallback } from "react";
 import { useNotices, usePartnerMe } from "@/features/partners/api";
 import { playCashSound, unlockCashSound } from "@/lib/cashSound";
 import { RevenueBadge } from "@/features/wallet/RevenueBadge";
@@ -6,7 +6,9 @@ import { PushPrompt } from "@/components/PushPrompt";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeftRight,
+  Bell,
   ChevronDown,
+  Palette,
   Plus,
   LogOut,
   Share,
@@ -365,6 +367,18 @@ export function AppShell() {
     dismissInstallGuide();
   };
 
+  const [profileOpen, setProfileOpen] = useState(false);
+  const profileRef = useRef<HTMLDivElement>(null);
+  const closeProfile = useCallback(() => setProfileOpen(false), []);
+  useEffect(() => {
+    if (!profileOpen) return;
+    const handler = (e: MouseEvent) => {
+      if (profileRef.current && !profileRef.current.contains(e.target as Node)) setProfileOpen(false);
+    };
+    document.addEventListener("mousedown", handler);
+    return () => document.removeEventListener("mousedown", handler);
+  }, [profileOpen]);
+
   const sidebar = (
     <div className="flex h-full flex-col">
       {/* Mobile header — logo + close (desktop logo is a separate floating element) */}
@@ -525,23 +539,53 @@ export function AppShell() {
             ))}
           </div>
         )}
-        <Link
-          to="/profile"
-          onClick={() => setMobileOpen(false)}
-          className="flex items-center justify-center gap-3 rounded-lg px-2 py-2.5 hover:bg-well"
-        >
-          {!isSuperAdmin && user?.avatar_url ? (
-            <img src={user.avatar_url} alt="" className="size-9 rounded-full border border-line object-cover" />
-          ) : (
-            <span className="grid size-9 shrink-0 place-items-center rounded-full bg-brand-soft text-sm font-semibold text-accent">
-              {(user?.full_name || user?.nickname || "F").slice(0, 1).toUpperCase()}
+        <div ref={profileRef} className="relative">
+          <button
+            type="button"
+            onClick={() => setProfileOpen((v) => !v)}
+            className="flex w-full items-center justify-center gap-3 rounded-lg px-2 py-2.5 hover:bg-well"
+          >
+            {!isSuperAdmin && user?.avatar_url ? (
+              <img src={user.avatar_url} alt="" className="size-9 rounded-full border border-line object-cover" />
+            ) : (
+              <span className="grid size-9 shrink-0 place-items-center rounded-full bg-brand-soft text-sm font-semibold text-accent">
+                {(user?.full_name || user?.nickname || "F").slice(0, 1).toUpperCase()}
+              </span>
+            )}
+            <span className="min-w-0 flex-1 overflow-hidden whitespace-nowrap opacity-100 lg:hidden">
+              <span className="block truncate text-sm font-medium text-fg">{user?.full_name}</span>
             </span>
+            <ChevronDown size={15} className={`hidden shrink-0 text-muted lg:block transition-transform ${profileOpen ? "rotate-180" : ""}`} />
+          </button>
+          {profileOpen && (
+            <div className="absolute bottom-full left-0 right-0 mb-1 overflow-hidden rounded-xl border border-line shadow-xl" style={{ background: "var(--glass-fill-solid)" }}>
+              <Link
+                to="/profile"
+                onClick={() => { closeProfile(); setMobileOpen(false); }}
+                className="flex items-center gap-3 px-4 py-3 text-sm text-fg hover:bg-well"
+              >
+                <UserRound size={15} className="shrink-0 text-muted" />
+                Configuração
+              </Link>
+              <Link
+                to="/profile#aparencia"
+                onClick={() => { closeProfile(); setMobileOpen(false); }}
+                className="flex items-center gap-3 px-4 py-3 text-sm text-fg hover:bg-well"
+              >
+                <Palette size={15} className="shrink-0 text-muted" />
+                Tema
+              </Link>
+              <Link
+                to="/avisos"
+                onClick={() => { closeProfile(); setMobileOpen(false); }}
+                className="flex items-center gap-3 px-4 py-3 text-sm text-fg hover:bg-well"
+              >
+                <Bell size={15} className="shrink-0 text-muted" />
+                Notificações
+              </Link>
+            </div>
           )}
-          <span className="min-w-0 flex-1 overflow-hidden whitespace-nowrap opacity-100 lg:hidden">
-            <span className="block truncate text-sm font-medium text-fg">{user?.full_name}</span>
-          </span>
-          <ChevronDown size={15} className="hidden shrink-0 text-muted lg:block" />
-        </Link>
+        </div>
         <button
           onClick={() => { logout.mutate(); }}
           disabled={logout.isPending}
