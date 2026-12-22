@@ -22,9 +22,9 @@ def _apply(item: FinancialWithdrawal, payout: nexuspag.ShopPayout) -> None:
     item.fee = payout.fee
     item.amount = payout.amount if payout.amount > 0 else item.amount
     item.gateway_e2e_id = payout.e2e_id[:64] if payout.e2e_id else None
-    if payout.status == "completed":
+    if payout.status in {"completed", "paid", "approved", "success", "done", "processed"}:
         item.status, item.processed_at, item.note = "PAID", utc_now(), None
-    elif payout.status == "failed":
+    elif payout.status in {"failed", "rejected", "cancelled", "canceled", "error"}:
         item.status, item.processed_at = "FAILED", utc_now()
         item.note = (payout.failure_reason or "A NexusPag não concluiu o saque.")[:240]
     elif payout.status not in {"pending", "processing"}:
@@ -49,6 +49,33 @@ async def withdraw(
         raise HTTPException(status_code=422, detail="O saque mínimo pela NexusPag é R$ 10,00.")
     if not nexuspag.api_configured():
         raise HTTPException(status_code=503, detail="Saque pela NexusPag não está configurado no servidor.")
+    # Reconcile any stuck PROCESSING withdrawals before blocking new ones
+    if shop_ref is not None and nexuspag.api_configured():
+        try:
+            await reconcile(db, workspace, shop_ref)
+        except Exception:
+            pass
+
+    # Auto-fail PROCESSING records stuck for more than 24 h
+    stale_cutoff = utc_now() - timedelta(hours=24)
+    stale_items = list(
+        await db.scalars(
+            select(FinancialWithdrawal).where(
+                FinancialWithdrawal.workspace_id == workspace.id,
+                FinancialWithdrawal.gateway == "nexuspag",
+                FinancialWithdrawal.status == "PROCESSING",
+                FinancialWithdrawal.created_at <= stale_cutoff,
+            )
+        )
+    )
+    for stale_item in stale_items:
+        stale_item.status = "FAILED"
+        stale_item.processed_at = utc_now()
+        stale_item.note = "Saque expirado sem confirmação da NexusPag após 24h."
+        logger.warning("Auto-failed stale nexuspag withdrawal %s (created %s).", stale_item.id, stale_item.created_at)
+    if stale_items:
+        await db.commit()
+
     if await db.scalar(
         select(FinancialWithdrawal.id).where(
             FinancialWithdrawal.workspace_id == workspace.id,
