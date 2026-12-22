@@ -938,14 +938,13 @@ html:not([data-theme="light"]) .dashboard-date-range input { color-scheme: dark;
   }
 
   .dashboard-periods {
-    width: 100%;
-    justify-content: space-between;
+    width: auto;
+    justify-content: flex-end;
   }
 
   .dashboard-periods button {
-    flex: 1 1 0;
     min-width: 0;
-    padding: 0 4px;
+    padding: 0 7px;
     font-size: 10px;
     white-space: nowrap;
   }
