@@ -1,4 +1,3 @@
-import { EngagementCards } from "@/components/EngagementCards";
 import { ComparisonBadge, ConnectedAccountsCard, PerformanceChart, usePerformance } from "@/features/dashboard/FlashPanelParts";
 import { ViewsRankingCard } from "@/features/rankings/RankingLists";
 import { isPeriodReady, periodParams, type MetricsPeriod } from "@/features/analytics/period";
@@ -98,6 +97,7 @@ function MetricCard({
   color,
   trend,
   gradient,
+  cta,
 }: {
   title: string;
   target: number | null;
@@ -108,6 +108,7 @@ function MetricCard({
   color: string;
   trend?: ReactNode;
   gradient?: string;
+  cta?: ReactNode;
 }) {
   return (
     <article className="dashboard-card dashboard-metric-card relative overflow-hidden" style={gradient ? { background: gradient } : undefined}>
@@ -126,6 +127,7 @@ function MetricCard({
       </p>
       {trend}
       {detail && <p className="dashboard-metric-detail">{detail}</p>}
+      {cta}
     </article>
   );
 }
@@ -486,6 +488,7 @@ export function DashboardPage({ partner = false, belowTop, showAccounts = true, 
       detail: "Com autorização válida",
       icon: UsersRound,
       color: "text-accent",
+      cta: <ConnectInstagramButton returnTo="/dashboard" className="btn-primary btn-sm mt-2 w-full" />,
     },
     {
       title: "Posts no período",
@@ -499,12 +502,8 @@ export function DashboardPage({ partner = false, belowTop, showAccounts = true, 
 
   return (
     <div className="dashboard-ambient min-h-[calc(100vh-144px)] w-full space-y-4">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <GreetingClock nickname={user?.nickname} />
-        <ConnectInstagramButton returnTo="/dashboard" className="btn-primary btn-sm shrink-0" />
-      </div>
-      <AlertsBanner />
-      <header className="space-y-4">
         <div aria-label="Filtrar por período" className="dashboard-periods" role="group">
           {periodOptions.map(({ value, label }) => (
             <button
@@ -518,31 +517,32 @@ export function DashboardPage({ partner = false, belowTop, showAccounts = true, 
             </button>
           ))}
         </div>
-        {period === "custom" && (
-          <div className="dashboard-date-range">
-            <label>
-              De
-              <input
-                aria-label="Data inicial"
-                max={endDate}
-                onChange={(event) => setStartDate(event.target.value)}
-                type="date"
-                value={startDate}
-              />
-            </label>
-            <label>
-              Até
-              <input
-                aria-label="Data final"
-                min={startDate}
-                onChange={(event) => setEndDate(event.target.value)}
-                type="date"
-                value={endDate}
-              />
-            </label>
-          </div>
-        )}
-      </header>
+      </div>
+      {period === "custom" && (
+        <div className="dashboard-date-range">
+          <label>
+            De
+            <input
+              aria-label="Data inicial"
+              max={endDate}
+              onChange={(event) => setStartDate(event.target.value)}
+              type="date"
+              value={startDate}
+            />
+          </label>
+          <label>
+            Até
+            <input
+              aria-label="Data final"
+              min={startDate}
+              onChange={(event) => setEndDate(event.target.value)}
+              type="date"
+              value={endDate}
+            />
+          </label>
+        </div>
+      )}
+      <AlertsBanner />
 
       {(summary.isFetching || metaSummary.isFetching) && (
         <p className="text-xs text-muted" role="status">
@@ -607,7 +607,6 @@ export function DashboardPage({ partner = false, belowTop, showAccounts = true, 
             currentRevenue={revenue ? revenue.amount : metrics ? Number(metrics.period_revenue ?? 0) : null}
             loading={fastLoading}
           />
-          <EngagementCards />
         </section>
         {showAccounts && <ConnectedAccountsCard summary={summary.data} />}
       </div>
