@@ -112,7 +112,7 @@ function ProfileHeaderPill({ user, onLogout, logoutPending }: ProfileHeaderPillP
       </button>
 
       {open && (
-        <div className="dashboard-card absolute right-0 top-full z-50 mt-2 w-56 rounded-2xl p-2 shadow-2xl">
+        <div className="dashboard-card absolute right-0 top-full z-50 mt-2 w-56 max-w-[calc(100vw-1.5rem)] rounded-2xl p-2 shadow-2xl">
           {/* User info */}
           <div className="flex items-center gap-3 px-3 py-2.5">
             {user?.avatar_url ? (
@@ -753,6 +753,14 @@ export function AppShell() {
 
   return (
     <div className="min-h-screen bg-transparent text-fg">
+      {/* GhostX-style background FX: travelling beams + floating orbs */}
+      <div className="bg-beams" aria-hidden="true">
+        <i className="bg-beam" />
+        <i className="bg-beam" />
+        <i className="bg-beam" />
+      </div>
+      <div className="bg-orb bg-orb-one" aria-hidden="true" />
+      <div className="bg-orb bg-orb-two" aria-hidden="true" />
       <aside className="glass-bar group fixed bottom-3 left-3 top-3 z-30 hidden w-[68px] overflow-hidden rounded-2xl transition-[width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] data-[open=true]:w-[252px] lg:block"
         data-open={sidebarOpen}
         onMouseEnter={() => openSoon(true)}

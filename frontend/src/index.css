@@ -1102,11 +1102,11 @@ html[data-theme="light"] :is(.bg-brand, .bg-brand-strong, .bg-danger, .bg-succes
    - ambient background drifts slowly (transform only)
    ============================================================ */
 :root {
-  --nm-bg: #0b1020;
+  --nm-bg: #090d1c;
   --nm-sl: transparent;
   --nm-sd: transparent;
   --nm-track: rgb(255 255 255 / 0.08);
-  --glass-fill: rgb(22 28 48 / 0.74);
+  --glass-fill: rgb(18 24 42 / 0.76);
   --glass-fill-solid: rgb(20 26 44 / 0.97);
   --glass-edge: rgb(255 255 255 / 0.14);
   --glass-hi: inset 0 1px 0 rgb(255 255 255 / 0.12);
@@ -1138,7 +1138,7 @@ html[data-theme="light"] {
   --color-line-soft: rgb(120 135 175 / 0.3);
 }
 
-html { background: #05070f; }
+html { background: #040609; }
 html[data-theme="light"] { background: #e9eefc; }
 body { background: transparent; position: relative; }
 
@@ -1149,13 +1149,13 @@ body::before {
   z-index: -1;
   pointer-events: none;
   background:
-    radial-gradient(40vmax 32vmax at 10% 0%, rgb(var(--brand-rgb) / 0.5), transparent 66%),
-    radial-gradient(34vmax 28vmax at 100% 10%, rgb(0 170 255 / 0.28), transparent 64%),
-    radial-gradient(40vmax 34vmax at 80% 80%, rgb(150 70 255 / 0.3), transparent 66%),
-    radial-gradient(46vmax 36vmax at 10% 100%, rgb(var(--brand-rgb) / 0.3), transparent 66%),
-    #05070f;
+    radial-gradient(ellipse at 18% 22%, rgb(var(--brand-rgb) / 0.21), transparent 36%),
+    radial-gradient(ellipse at 82% 12%, rgb(0 190 240 / 0.13), transparent 32%),
+    radial-gradient(ellipse at 65% 88%, rgb(var(--brand-rgb) / 0.17), transparent 36%),
+    radial-gradient(ellipse at 10% 100%, rgb(var(--brand-rgb) / 0.14), transparent 40%),
+    #040609;
   will-change: transform;
-  animation: ambient-drift 38s ease-in-out infinite alternate;
+  animation: ambient-drift 20s ease-in-out infinite alternate;
 }
 
 html[data-theme="light"] body::before {
@@ -1168,44 +1168,91 @@ html[data-theme="light"] body::before {
 
 @keyframes ambient-drift {
   from { transform: translate3d(-1.5%, -1%, 0) scale(1); }
-  to { transform: translate3d(1.5%, 1.2%, 0) scale(1.04); }
+  to   { transform: translate3d(1.5%,  1.2%, 0) scale(1.04); }
 }
 
 @media (prefers-reduced-motion: reduce) {
   body::before { animation: none; will-change: auto; }
 }
 
-/* Prism shards — distant, slow, subtle; not shown in galaxy theme (it has its own stars) */
+/* Subtle dot grid — same layer as the old prisms; not shown in galaxy theme */
 html:not([data-galaxy]) body::after {
   content: "";
   position: fixed;
-  inset: -5%;
+  inset: 0;
   z-index: -1;
   pointer-events: none;
-  opacity: 0.45;
-  background-image:
-    linear-gradient(132deg, rgb(var(--brand-rgb) / 0.12) 0%, transparent 42%),
-    linear-gradient(228deg, rgb(var(--brand-rgb) / 0.08) 0%, transparent 38%),
-    linear-gradient(316deg, rgb(var(--brand-rgb) / 0.06) 0%, transparent 35%);
-  clip-path: polygon(
-    6% 1%, 22% 0%, 26% 12%, 10% 16%,
-    80% 3%, 96% 8%, 92% 24%, 74% 20%,
-    63% 76%, 80% 80%, 74% 96%, 58% 92%,
-    16% 68%, 2% 76%, 0% 62%, 12% 58%
-  );
-  animation: bg-prisms 34s ease-in-out infinite alternate;
+  opacity: 0.32;
+  background-image: radial-gradient(rgb(var(--brand-rgb) / 0.17) 0.6px, transparent 0.6px);
+  background-size: 34px 34px;
+  mask-image: linear-gradient(transparent, #000 15%, #000 82%, transparent);
 }
-html[data-theme="light"]:not([data-galaxy]) body::after { opacity: 0.2; }
-
-@keyframes bg-prisms {
-  0%   { transform: translate(0%, 0%) rotate(0deg) scale(1); }
-  25%  { transform: translate(1.2%, -0.8%) rotate(1.2deg) scale(1.02); }
-  60%  { transform: translate(-0.8%, 1.2%) rotate(-0.8deg) scale(0.98); }
-  100% { transform: translate(0.4%, 0.6%) rotate(1.8deg) scale(1.015); }
-}
+html[data-theme="light"]:not([data-galaxy]) body::after { opacity: 0.14; }
 
 @media (prefers-reduced-motion: reduce) {
   body::after { animation: none; }
+}
+
+/* GhostX-style travelling beams + floating orbs (blue Flash palette) */
+.bg-beams {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  z-index: -1;
+  pointer-events: none;
+}
+.bg-beam {
+  position: absolute;
+  width: 70vw;
+  height: 1px;
+  left: -20vw;
+  opacity: 0;
+  background: linear-gradient(90deg, transparent, rgb(var(--brand-rgb) / 0.04), rgb(var(--brand-rgb) / 0.72), rgb(var(--brand-rgb) / 0.16), transparent);
+  box-shadow: 0 0 14px 2px rgb(var(--brand-rgb) / 0.17);
+  transform: rotate(-22deg);
+  animation: beam-travel 14s linear infinite;
+}
+.bg-beam:nth-child(1) { top: 18%; animation-delay: -2s; }
+.bg-beam:nth-child(2) { top: 50%; animation-delay: -7s; animation-duration: 18s; }
+.bg-beam:nth-child(3) { top: 76%; animation-delay: -11s; animation-duration: 16s; }
+@keyframes beam-travel {
+  0%   { transform: translate3d(-20vw,  18vh, 0) rotate(-22deg); opacity: 0; }
+  10%  { opacity: 0.9; }
+  80%  { opacity: 0.5; }
+  100% { transform: translate3d(145vw, -28vh, 0) rotate(-22deg); opacity: 0; }
+}
+
+.bg-orb {
+  position: fixed;
+  border-radius: 50%;
+  filter: blur(70px);
+  opacity: 0.1;
+  z-index: -1;
+  pointer-events: none;
+  animation: orb-float 22s ease-in-out infinite alternate;
+}
+.bg-orb-one {
+  width: 260px;
+  height: 260px;
+  left: 18%;
+  top: 52%;
+  background: rgb(var(--brand-rgb));
+}
+.bg-orb-two {
+  width: 190px;
+  height: 190px;
+  right: 6%;
+  top: 15%;
+  background: #00c9d8;
+  animation-delay: -9s;
+}
+@keyframes orb-float {
+  to { transform: translate(120px, -80px) scale(1.3); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bg-beam { animation: none; opacity: 0; }
+  .bg-orb  { animation: none; }
 }
 
 .glass-panel,
@@ -1221,18 +1268,23 @@ html[data-theme="light"]:not([data-galaxy]) body::after { opacity: 0.2; }
 .glass-bar { box-shadow: 0 8px 26px rgb(0 0 0 / 0.22), var(--glass-hi); }
 aside.glass-bar { box-shadow: 0 8px 32px rgb(0 0 0 / 0.38), var(--glass-hi); }
 
-/* Dashboard cards: linear gradient corner-to-corner with brand tint + glowing border */
+/* Dashboard cards: GhostX-inspired — dark base, brand tint, glowing edge, blur */
 .dashboard-card {
-  background: linear-gradient(145deg, #070a14 0%, rgb(var(--brand-rgb) / 0.13) 100%);
-  border: 1px solid rgb(var(--brand-rgb) / 0.28);
-  box-shadow: 0 0 0 1px rgb(var(--brand-rgb) / 0.08), 0 8px 24px rgb(0 0 0 / 0.5), inset 0 1px 0 rgb(255 255 255 / 0.07);
+  background: linear-gradient(145deg, rgba(14,22,38,.88) 0%, rgba(5,8,16,.92) 100%);
+  border: 1px solid rgb(var(--brand-rgb) / 0.21);
+  box-shadow: 0 18px 48px rgb(0 0 0 / 0.38), 0 0 0 1px rgb(var(--brand-rgb) / 0.07), inset 0 1px 0 rgb(255 255 255 / 0.05);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  backdrop-filter: blur(18px) saturate(140%);
+  transition: transform .22s ease, border-color .22s ease;
 }
+.dashboard-card:hover { border-color: rgb(var(--brand-rgb) / 0.38); }
 
 html[data-app="bot"] .dashboard-card {
-  background: linear-gradient(145deg, #07060f 0%, rgb(143 29 255 / 0.14) 100%);
-  border: 1px solid rgb(143 29 255 / 0.28);
-  box-shadow: 0 0 0 1px rgb(143 29 255 / 0.08), 0 8px 24px rgb(0 0 0 / 0.5), inset 0 1px 0 rgb(255 255 255 / 0.07);
+  background: linear-gradient(145deg, rgba(12,8,22,.9) 0%, rgba(5,4,14,.93) 100%);
+  border: 1px solid rgb(143 29 255 / 0.22);
+  box-shadow: 0 18px 48px rgb(0 0 0 / 0.38), 0 0 0 1px rgb(143 29 255 / 0.07), inset 0 1px 0 rgb(255 255 255 / 0.05);
 }
+html[data-app="bot"] .dashboard-card:hover { border-color: rgb(143 29 255 / 0.4); }
 
 .bg-surface,
 .bg-surface-raised {
@@ -1520,12 +1572,18 @@ select optgroup {
    ===================================================================== */
 .support-fab {
   position: fixed;
-  bottom: 20px;
+  /* Mobile: float above the bottom nav bar (~72px pill) + safe area */
+  bottom: calc(max(12px, env(safe-area-inset-bottom)) + 72px + 10px);
   left: 20px;
   z-index: 9999;
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+/* On desktop the bottom nav is hidden — reset to 20px */
+@media (min-width: 1024px) {
+  .support-fab { bottom: 20px; }
 }
 
 .support-fab-inner {
