@@ -73,6 +73,35 @@ async def views_ranking(
     return {"period_label": period_label(start, end), "ranking": ranking}
 
 
+@router.get("/accounts")
+async def accounts_ranking(
+    _access: WorkspaceMemberAccess,
+    db: DbSession,
+    limit: int = Query(default=20, ge=1, le=100),
+) -> dict:
+    """Users with the most Instagram accounts connected right now (current snapshot)."""
+    total = func.count(InstagramAccount.id)
+    query = (
+        select(Workspace.owner_id, total)
+        .join(Workspace, Workspace.id == InstagramAccount.workspace_id)
+        .where(InstagramAccount.status == "connected")
+        .group_by(Workspace.owner_id)
+        .having(total > 0)
+        .order_by(total.desc())
+        .limit(limit)
+    )
+    rows = (await db.execute(query)).all()
+    users = await _users(db, [owner for owner, _count in rows])
+    ranking, position = [], 0
+    for owner, accounts in rows:
+        user = users.get(owner)
+        if user is None:
+            continue
+        position += 1
+        ranking.append(_entry(user, position, accounts=int(accounts or 0)))
+    return {"period_label": "Agora", "ranking": ranking}
+
+
 @router.get("/revenue")
 async def revenue_ranking(
     _admin: SuperAdminUser,

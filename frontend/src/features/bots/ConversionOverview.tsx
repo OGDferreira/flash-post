@@ -557,6 +557,7 @@ export function ConversionOverview({ period, onPeriod }: { period: MetricsPeriod
         <ActivityLog />
       </div>
 
+      {/* Recent transactions + awards + ranking, three in a row */}
       <div className="grid gap-3 lg:grid-cols-3">
         <RecentTransactionsCard />
         <NextAward />
