@@ -315,6 +315,27 @@ def create_app(static_assets_dir: Path | None = None) -> FastAPI:
 
     frontend_dir = static_assets_dir or Path(__file__).parent / "static"
     index_file = frontend_dir / "index.html"
+    landing_file = frontend_dir / "landing.html"
+    if landing_file.is_file():
+        _landing_csp = (
+            "default-src 'self'; "
+            "script-src 'self' 'unsafe-inline'; "
+            "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+            "font-src 'self' https://fonts.gstatic.com; "
+            "img-src 'self' data: https:; "
+            "connect-src 'self'; "
+            "frame-ancestors 'none'; "
+            "base-uri 'self'; "
+            "form-action 'self'"
+        )
+
+        @application.get("/", include_in_schema=False)
+        async def landing_page() -> Response:
+            return FileResponse(
+                landing_file,
+                headers={"Cache-Control": "no-cache", "Content-Security-Policy": _landing_csp},
+            )
+
     if index_file.is_file():
         resolved_frontend_dir = frontend_dir.resolve()
 
