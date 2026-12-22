@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useCallback } from "react";
+import { AnimatedBackground } from "@/components/AnimatedBackground";
 import { ProfileMenu } from "@/components/ProfileMenu";
 import { useNotices, usePartnerMe } from "@/features/partners/api";
 import { playCashSound, unlockCashSound } from "@/lib/cashSound";
@@ -585,14 +586,8 @@ export function AppShell() {
 
   return (
     <div className="min-h-screen bg-transparent text-fg">
-      {/* GhostX-style background FX: travelling beams + floating orbs */}
-      <div className="bg-beams" aria-hidden="true">
-        <i className="bg-beam" />
-        <i className="bg-beam" />
-        <i className="bg-beam" />
-      </div>
-      <div className="bg-orb bg-orb-one" aria-hidden="true" />
-      <div className="bg-orb bg-orb-two" aria-hidden="true" />
+      {/* Animated plexus background: flowing curved lines + particles, themed */}
+      <AnimatedBackground />
       <aside className="glass-bar group fixed bottom-3 left-3 top-3 z-30 hidden w-[68px] overflow-hidden rounded-2xl lg:block"
         data-open={false}
       >
@@ -638,8 +633,8 @@ export function AppShell() {
           </div>
         </main>
       </div>
-      {/* Mobile: person icon FAB bottom-left — opens the user menu (tema/conta/notificações) */}
-      <div className="fixed bottom-[calc(env(safe-area-inset-bottom)+92px)] left-4 z-30 lg:hidden [body[data-flow-editor]_&]:hidden [body[data-bottom-tabs]_&]:hidden [body[data-chat-open]_&]:hidden">
+      {/* Person icon FAB bottom-left — opens the user menu (tema/conta/notificações). Mobile and desktop. */}
+      <div className="fixed bottom-[calc(env(safe-area-inset-bottom)+92px)] left-4 z-40 lg:bottom-5 lg:left-[88px] [body[data-flow-editor]_&]:hidden [body[data-bottom-tabs]_&]:hidden [body[data-chat-open]_&]:hidden">
         <ProfileMenu
           menuPlacement="top"
           triggerClassName="glass-bar grid size-12 place-items-center rounded-full text-accent shadow-lg transition-transform hover:-translate-y-0.5 active:scale-95"

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { Bell, Palette, UserRound, X } from "lucide-react";
 
 import { AppearanceCard } from "@/components/AppearanceCard";
@@ -21,16 +22,16 @@ function Modal({ title, onClose, children }: { title: string; onClose: () => voi
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-[80] flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4"
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/55 p-3 sm:p-4"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-label={title}
     >
       <div
-        className="glass-modal modal-enter flex max-h-[88dvh] w-full flex-col overflow-hidden rounded-b-none sm:max-w-xl sm:rounded-2xl"
+        className="glass-modal modal-enter flex max-h-[90dvh] w-full max-w-lg flex-col overflow-hidden rounded-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-line-soft px-4 py-3">
@@ -44,9 +45,10 @@ function Modal({ title, onClose, children }: { title: string; onClose: () => voi
             <X size={18} />
           </button>
         </div>
-        <div className="overflow-y-auto px-4 py-4 pb-[calc(env(safe-area-inset-bottom)+16px)]">{children}</div>
+        <div className="overflow-y-auto px-4 py-4">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
