@@ -1204,6 +1204,19 @@ html[data-theme="light"]:not([data-galaxy]) body::after { opacity: 0.14; }
   body::after { animation: none; }
 }
 
+/* Plexus canvas background */
+.canvas-lightflow {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  display: block;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .canvas-lightflow { opacity: 0; }
+}
+
 /* GhostX-style travelling beams + floating orbs (blue Flash palette) */
 .bg-beams {
   position: fixed;
