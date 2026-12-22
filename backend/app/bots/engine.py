@@ -21,7 +21,7 @@ from decimal import ROUND_DOWN, Decimal
 from sqlalchemy import or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.bots import atenaspay, smokepay
+from app.bots import atenaspay, omegapay, pushinpay, smokepay, syncpay
 from app.bots.flow_schema import Block, CustomOffer, Delivery, DownsellStep, FlowDefinition, OrderBump, Plan, UpsellStep
 from app.bots.richtext import sanitize
 from app.bots.telegram import InputFile, TelegramClient, TelegramError
@@ -1143,6 +1143,18 @@ async def _charge(
             if await _charge_with_atenaspay(db, bot, order, route, amount, description, expiration_minutes):
                 return None
             continue
+        if name == "pushinpay":
+            if await _charge_with_pushinpay(db, bot, order, amount, description, expiration_minutes):
+                return None
+            continue
+        if name == "omegapay":
+            if await _charge_with_omegapay(db, bot, order, amount, description, expiration_minutes):
+                return None
+            continue
+        if name == "syncpay":
+            if await _charge_with_syncpay(db, bot, order, amount, description, expiration_minutes):
+                return None
+            continue
         try:
             net_estimate = await gateways.estimated_net(db, "smokepay", amount)
             return await _charge_with_smokepay(order, route, amount, description, expiration_minutes, net_estimate)
@@ -1207,6 +1219,90 @@ async def _charge_with_atenaspay(
             order.partner_net = charge.owner_net
         elif order.platform_fee is not None and charge.net_amount is not None:
             order.partner_net = charge.net_amount - order.platform_fee
+    order.pix_copy_paste = charge.copy_paste
+    return True
+
+
+async def _charge_with_pushinpay(
+    db: AsyncSession, bot: TgBot, order: TgOrder, amount: Decimal, description: str, expiration_minutes: int,
+) -> bool:
+    from app.bots import gateways
+
+    if not await gateways.pushinpay_available(db):
+        return False
+    base = get_settings().public_base_url.rstrip("/")
+    try:
+        charge = await pushinpay.create_pix(
+            amount=amount,
+            external_id=f"{ORDER_PREFIX}{order.id}",
+            description=description,
+            webhook_url=f"{base}/api/bots/pay/pushinpay",
+            expiration=expiration_minutes * 60,
+        )
+    except pushinpay.PushinpayError as exc:
+        logger.warning("PushinPay charge failed (%s) for order %s; trying the next gateway, if any.", exc, order.id)
+        bot.last_error = f"PushinPay: {exc}"[:500]
+        order.gateway_attempts = [*(order.gateway_attempts or []), "pushinpay"]
+        return False
+
+    order.gateway = "pushinpay"
+    order.gateway_transaction_id = charge.charge_id[:64]
+    order.pix_copy_paste = charge.copy_paste
+    return True
+
+
+async def _charge_with_omegapay(
+    db: AsyncSession, bot: TgBot, order: TgOrder, amount: Decimal, description: str, expiration_minutes: int,
+) -> bool:
+    from app.bots import gateways
+
+    if not await gateways.omegapay_available(db):
+        return False
+    base = get_settings().public_base_url.rstrip("/")
+    try:
+        charge = await omegapay.create_pix(
+            amount=amount,
+            external_id=f"{ORDER_PREFIX}{order.id}",
+            description=description,
+            webhook_url=f"{base}/api/bots/pay/omegapay",
+            expiration=expiration_minutes * 60,
+        )
+    except omegapay.OmegapayError as exc:
+        logger.warning("OmegaPay charge failed (%s) for order %s; trying the next gateway, if any.", exc, order.id)
+        bot.last_error = f"OmegaPay: {exc}"[:500]
+        order.gateway_attempts = [*(order.gateway_attempts or []), "omegapay"]
+        return False
+
+    order.gateway = "omegapay"
+    order.gateway_transaction_id = charge.transaction_id[:64]
+    order.pix_copy_paste = charge.copy_paste
+    return True
+
+
+async def _charge_with_syncpay(
+    db: AsyncSession, bot: TgBot, order: TgOrder, amount: Decimal, description: str, expiration_minutes: int,
+) -> bool:
+    from app.bots import gateways
+
+    if not await gateways.syncpay_available(db):
+        return False
+    base = get_settings().public_base_url.rstrip("/")
+    try:
+        charge = await syncpay.create_pix(
+            amount=amount,
+            external_id=f"{ORDER_PREFIX}{order.id}",
+            description=description,
+            webhook_url=f"{base}/api/bots/pay/syncpay",
+            expiration=expiration_minutes * 60,
+        )
+    except syncpay.SyncpayError as exc:
+        logger.warning("SyncPay charge failed (%s) for order %s; trying the next gateway, if any.", exc, order.id)
+        bot.last_error = f"SyncPay: {exc}"[:500]
+        order.gateway_attempts = [*(order.gateway_attempts or []), "syncpay"]
+        return False
+
+    order.gateway = "syncpay"
+    order.gateway_transaction_id = charge.transaction_id[:64]
     order.pix_copy_paste = charge.copy_paste
     return True
 
@@ -1394,6 +1490,36 @@ async def _paid_charge(order: TgOrder) -> tuple[Decimal, str | None, Decimal | N
             net = snake.net_amount
             fee = (snake.amount - net).quantize(Decimal("0.01")) if snake.amount is not None and net is not None else None
             return snake.amount or order.amount, None, fee, net
+        return None
+    if order.gateway == "pushinpay":
+        if not order.gateway_transaction_id:
+            return None
+        try:
+            charge = await pushinpay.get_pix(order.gateway_transaction_id)
+        except pushinpay.PushinpayError:
+            return None
+        if charge.status == "paid":
+            return charge.amount or order.amount, None, None, None
+        return None
+    if order.gateway == "omegapay":
+        if not order.gateway_transaction_id:
+            return None
+        try:
+            charge = await omegapay.get_pix(order.gateway_transaction_id)
+        except omegapay.OmegapayError:
+            return None
+        if omegapay.is_paid_status(charge.status):
+            return charge.amount or order.amount, None, None, None
+        return None
+    if order.gateway == "syncpay":
+        if not order.gateway_transaction_id:
+            return None
+        try:
+            charge = await syncpay.get_pix(order.gateway_transaction_id)
+        except syncpay.SyncpayError:
+            return None
+        if syncpay.is_paid_status(charge.status):
+            return charge.amount or order.amount, None, None, None
         return None
     try:
         charge = await smokepay.get_pix(f"{ORDER_PREFIX}{order.id}")

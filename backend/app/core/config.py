@@ -48,6 +48,17 @@ class Settings(BaseSettings):
     atenaspay_api_key: SecretStr | None = None
     atenaspay_webhook_secret: SecretStr | None = None
     atenaspay_base_url: str = "https://atenaspay.com.br"
+    # PushinPay: platform API key and optional webhook secret.
+    pushinpay_api_key: SecretStr | None = None
+    pushinpay_webhook_secret: SecretStr | None = None
+    # OmegaPay: public + secret key pair.
+    omegapay_public_key: SecretStr | None = None
+    omegapay_secret_key: SecretStr | None = None
+    omegapay_webhook_secret: SecretStr | None = None
+    # SyncPay: OAuth2 client credentials (client_id is not secret but kept here for convenience).
+    syncpay_client_id: str | None = None
+    syncpay_client_secret: SecretStr | None = None
+    syncpay_webhook_secret: SecretStr | None = None
     vapid_subject: str | None = None
     daily_views_goal_check_minutes: Annotated[int, Field(ge=5, le=240)] = 15
     session_max_age_seconds: Annotated[int, Field(ge=900, le=2592000)] = 2592000
@@ -76,6 +87,13 @@ class Settings(BaseSettings):
         "snakepay_cashout_secret",
         "atenaspay_api_key",
         "atenaspay_webhook_secret",
+        "pushinpay_api_key",
+        "pushinpay_webhook_secret",
+        "omegapay_public_key",
+        "omegapay_secret_key",
+        "omegapay_webhook_secret",
+        "syncpay_client_secret",
+        "syncpay_webhook_secret",
         mode="before",
     )
     @classmethod

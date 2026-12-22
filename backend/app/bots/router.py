@@ -19,7 +19,7 @@ from sqlalchemy import case, delete, func, select, update
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from app.auth.dependencies import AuthenticatedUser, DbSession, OwnerAccess, require_csrf
-from app.bots import atenaspay, engine, portable, smokepay
+from app.bots import atenaspay, engine, omegapay, portable, pushinpay, smokepay, syncpay
 from app.bots.flow_schema import FlowDefinition, default_flow
 from app.bots.telegram import TelegramClient, TelegramError
 from app.core.config import get_settings
@@ -1187,4 +1187,118 @@ async def smokepay_webhook(request: Request, db: DbSession) -> dict:
     except SQLAlchemyError:
         await db.rollback()
         raise HTTPException(status_code=500, detail="Retry.") from None  # 5xx: SmokePay retries
+    return {"ok": True}
+
+
+@router.post("/pay/pushinpay", include_in_schema=False)
+async def pushinpay_webhook(request: Request, db: DbSession) -> dict:
+    raw = await request.body()
+    sig = request.headers.get("x-webhook-signature") or request.headers.get("x-pushinpay-signature")
+    if not pushinpay.verify_signature(raw, sig):
+        raise HTTPException(status_code=401, detail="Invalid signature.")
+    try:
+        event = json.loads(raw)
+    except ValueError:
+        return {"ok": True}
+    if not isinstance(event, dict):
+        return {"ok": True}
+    status = str(event.get("status") or "").lower()
+    if status not in {"paid", "approved", "completed"}:
+        return {"ok": True}
+    external_id = str(event.get("external_id") or event.get("reference") or event.get("transaction_id") or "")
+    if not external_id.startswith(engine.ORDER_PREFIX):
+        return {"ok": True}
+    try:
+        order_id = uuid.UUID(external_id[len(engine.ORDER_PREFIX):])
+    except ValueError:
+        return {"ok": True}
+    if await db.scalar(select(TgOrder.gateway).where(TgOrder.id == order_id)) != "pushinpay":
+        return {"ok": True}
+    try:
+        amount = event.get("amount")
+        await engine.approve_order(
+            db, order_id,
+            Decimal(str(int(amount) / 100)) if amount is not None else None,
+            event.get("payer_name"),
+            None, None,
+        )
+    except SQLAlchemyError:
+        await db.rollback()
+        raise HTTPException(status_code=500, detail="Retry.") from None
+    return {"ok": True}
+
+
+@router.post("/pay/omegapay", include_in_schema=False)
+async def omegapay_webhook(request: Request, db: DbSession) -> dict:
+    raw = await request.body()
+    sig = request.headers.get("x-webhook-signature") or request.headers.get("x-omegapay-signature")
+    if not omegapay.verify_signature(raw, sig):
+        raise HTTPException(status_code=401, detail="Invalid signature.")
+    try:
+        event = json.loads(raw)
+    except ValueError:
+        return {"ok": True}
+    if not isinstance(event, dict):
+        return {"ok": True}
+    status = str(event.get("status") or "").lower()
+    if not omegapay.is_paid_status(status):
+        return {"ok": True}
+    external_id = str(event.get("external_id") or event.get("reference") or event.get("transaction_id") or "")
+    if not external_id.startswith(engine.ORDER_PREFIX):
+        return {"ok": True}
+    try:
+        order_id = uuid.UUID(external_id[len(engine.ORDER_PREFIX):])
+    except ValueError:
+        return {"ok": True}
+    if await db.scalar(select(TgOrder.gateway).where(TgOrder.id == order_id)) != "omegapay":
+        return {"ok": True}
+    try:
+        amount = event.get("amount")
+        await engine.approve_order(
+            db, order_id,
+            Decimal(str(amount)) if amount is not None else None,
+            event.get("payer_name"),
+            None, None,
+        )
+    except SQLAlchemyError:
+        await db.rollback()
+        raise HTTPException(status_code=500, detail="Retry.") from None
+    return {"ok": True}
+
+
+@router.post("/pay/syncpay", include_in_schema=False)
+async def syncpay_webhook(request: Request, db: DbSession) -> dict:
+    raw = await request.body()
+    sig = request.headers.get("x-webhook-signature") or request.headers.get("x-syncpay-signature")
+    if not syncpay.verify_signature(raw, sig):
+        raise HTTPException(status_code=401, detail="Invalid signature.")
+    try:
+        event = json.loads(raw)
+    except ValueError:
+        return {"ok": True}
+    if not isinstance(event, dict):
+        return {"ok": True}
+    status = str(event.get("status") or "").lower()
+    if not syncpay.is_paid_status(status):
+        return {"ok": True}
+    external_id = str(event.get("external_id") or event.get("reference") or event.get("transaction_id") or "")
+    if not external_id.startswith(engine.ORDER_PREFIX):
+        return {"ok": True}
+    try:
+        order_id = uuid.UUID(external_id[len(engine.ORDER_PREFIX):])
+    except ValueError:
+        return {"ok": True}
+    if await db.scalar(select(TgOrder.gateway).where(TgOrder.id == order_id)) != "syncpay":
+        return {"ok": True}
+    try:
+        amount = event.get("amount")
+        await engine.approve_order(
+            db, order_id,
+            Decimal(str(amount)) if amount is not None else None,
+            event.get("payer_name"),
+            None, None,
+        )
+    except SQLAlchemyError:
+        await db.rollback()
+        raise HTTPException(status_code=500, detail="Retry.") from None
     return {"ok": True}

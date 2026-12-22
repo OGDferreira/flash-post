@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select, update
 
 from app.auth.dependencies import AuthenticatedUser, DbSession, OwnerAccess, SuperAdminUser, require_csrf
-from app.bots import atenaspay, engine, gateways, snakepay
+from app.bots import atenaspay, engine, gateways, omegapay, pushinpay, snakepay, syncpay
 from app.core.config import get_settings
 from app.core.crypto import encrypt_value
 from app.models import SystemSetting, TgBot, TgFlow, TgGatewaySetting, TgOrder, User, Workspace
@@ -17,15 +17,18 @@ from app.partners.service import active_share, audit, default_transaction_fee, t
 router = APIRouter(prefix="/api/payment-gateways", tags=["Payment gateways"])
 
 
+_GATEWAY_PATTERN = "^(smokepay|snakepay|atenaspay|pushinpay|omegapay|syncpay)$"
+
+
 class GatewayChoice(BaseModel):
-    gateway: str = Field(pattern="^(smokepay|snakepay|atenaspay)$")
+    gateway: str = Field(pattern=_GATEWAY_PATTERN)
     snakepay_recipient_id: str | None = Field(default=None, max_length=64)
     # True: every funnel follows this gateway (clears the per-funnel choices).
     apply_to_all: bool = False
 
 
 class FlowGateway(BaseModel):
-    gateway: str | None = Field(default=None, pattern="^(smokepay|snakepay|atenaspay)$")  # None = operation default
+    gateway: str | None = Field(default=None, pattern=_GATEWAY_PATTERN)  # None = operation default
 
 
 class SnakepaySwitch(BaseModel):
@@ -33,6 +36,18 @@ class SnakepaySwitch(BaseModel):
 
 
 class AtenaspaySwitch(BaseModel):
+    enabled: bool
+
+
+class PushinpaySwitch(BaseModel):
+    enabled: bool
+
+
+class OmegapaySwitch(BaseModel):
+    enabled: bool
+
+
+class SyncpaySwitch(BaseModel):
     enabled: bool
 
 
@@ -45,7 +60,7 @@ class SnakepayCredentials(BaseModel):
 
 
 class PriorityItem(BaseModel):
-    gateway: str = Field(pattern="^(smokepay|snakepay|atenaspay)$")
+    gateway: str = Field(pattern=_GATEWAY_PATTERN)
     enabled: bool
     # None = every funnel of the operation; else only these own funnels.
     flow_ids: list[uuid.UUID] | None = Field(default=None, max_length=500)
@@ -97,9 +112,14 @@ async def _has_own_flow(db, workspace_id) -> bool:
 
 async def _state(db, user, workspace) -> dict:
     admin = user.platform_role == "SUPER_ADMIN"
+    s = get_settings()
     enabled = await gateways.snakepay_enabled(db)
     snake_configured = await gateways.snakepay_configured(db)
     atenas_enabled = await gateways.atenaspay_enabled(db)
+    pushin_enabled = await gateways.pushinpay_enabled(db)
+    omega_enabled = await gateways.omegapay_enabled(db)
+    sync_enabled = await gateways.syncpay_enabled(db)
+    base = s.public_base_url.rstrip("/")
     state = {
         "current": workspace.payment_gateway if workspace.payment_gateway in gateways.GATEWAYS else "smokepay",
         "snakepay_recipient_id": workspace.snakepay_recipient_id,
@@ -107,8 +127,11 @@ async def _state(db, user, workspace) -> dict:
         "snakepay_account_secret_set": bool(workspace.snakepay_webhook_secret_encrypted),
         "snakepay_cashout_secret_set": bool(workspace.snakepay_cashout_secret_encrypted),
         "snakepay_configured": snake_configured,
-        "snakepay_webhook_url": f"{get_settings().public_base_url.rstrip('/')}/api/bots/pay/snakepay",
+        "snakepay_webhook_url": f"{base}/api/bots/pay/snakepay",
         "atenaspay_webhook_url": engine.atenaspay_webhook_url(),
+        "pushinpay_webhook_url": f"{base}/api/bots/pay/pushinpay",
+        "omegapay_webhook_url": f"{base}/api/bots/pay/omegapay",
+        "syncpay_webhook_url": f"{base}/api/bots/pay/syncpay",
         "is_admin": admin,
         "flows": [
             {"id": str(flow.id), "name": flow.name, "gateway": flow.payment_gateway}
@@ -138,6 +161,21 @@ async def _state(db, user, workspace) -> dict:
                 "fee": "Taxas conforme seu contrato Atenas Pay",
                 "description": "Pix com subcontas e divisão automática das vendas.",
             },
+            {
+                "id": "pushinpay", "name": "PushinPay", "available": pushinpay.configured() and pushin_enabled,
+                "fee": "Taxas conforme seu contrato PushinPay",
+                "description": "Pix rápido e seguro via PushinPay.",
+            },
+            {
+                "id": "omegapay", "name": "OmegaPay", "available": omegapay.configured() and omega_enabled,
+                "fee": "Taxas conforme seu contrato OmegaPay",
+                "description": "Gateway Pix com alta conversão via OmegaPay.",
+            },
+            {
+                "id": "syncpay", "name": "SyncPay", "available": syncpay.configured() and sync_enabled,
+                "fee": "Taxas conforme seu contrato SyncPay",
+                "description": "Pix via SyncPay com suporte a cartão de crédito.",
+            },
         ],
     }
     state["priority"] = await _priority(db, workspace, state["gateways"], admin)
@@ -150,21 +188,25 @@ async def _state(db, user, workspace) -> dict:
             gateway["fee"] += f" · taxa Flash {_brl(fee)} por venda"
     if admin:
         state["admin"] = {
-            "snakepay_key_set": bool(get_settings().snakepay_api_key and get_settings().snakepay_api_key.get_secret_value().strip()),
-            "snakepay_secret_set": bool(
-                get_settings().snakepay_webhook_secret and get_settings().snakepay_webhook_secret.get_secret_value().strip()
-            ),
+            "snakepay_key_set": bool(s.snakepay_api_key and s.snakepay_api_key.get_secret_value().strip()),
+            "snakepay_secret_set": bool(s.snakepay_webhook_secret and s.snakepay_webhook_secret.get_secret_value().strip()),
             "snakepay_enabled": enabled,
-            "snakepay_webhook_url": f"{get_settings().public_base_url.rstrip('/')}/api/bots/pay/snakepay",
-            "atenaspay_key_set": bool(
-                get_settings().atenaspay_api_key and get_settings().atenaspay_api_key.get_secret_value().strip()
-            ),
-            "atenaspay_secret_set": bool(
-                get_settings().atenaspay_webhook_secret
-                and get_settings().atenaspay_webhook_secret.get_secret_value().strip()
-            ),
+            "snakepay_webhook_url": f"{base}/api/bots/pay/snakepay",
+            "atenaspay_key_set": bool(s.atenaspay_api_key and s.atenaspay_api_key.get_secret_value().strip()),
+            "atenaspay_secret_set": bool(s.atenaspay_webhook_secret and s.atenaspay_webhook_secret.get_secret_value().strip()),
             "atenaspay_enabled": atenas_enabled,
             "atenaspay_webhook_url": engine.atenaspay_webhook_url(),
+            "pushinpay_key_set": bool(s.pushinpay_api_key and s.pushinpay_api_key.get_secret_value().strip()),
+            "pushinpay_enabled": pushin_enabled,
+            "pushinpay_webhook_url": f"{base}/api/bots/pay/pushinpay",
+            "omegapay_key_set": bool(s.omegapay_public_key and s.omegapay_public_key.get_secret_value().strip()),
+            "omegapay_secret_set": bool(s.omegapay_secret_key and s.omegapay_secret_key.get_secret_value().strip()),
+            "omegapay_enabled": omega_enabled,
+            "omegapay_webhook_url": f"{base}/api/bots/pay/omegapay",
+            "syncpay_client_id_set": bool(s.syncpay_client_id and s.syncpay_client_id.strip()),
+            "syncpay_secret_set": bool(s.syncpay_client_secret and s.syncpay_client_secret.get_secret_value().strip()),
+            "syncpay_enabled": sync_enabled,
+            "syncpay_webhook_url": f"{base}/api/bots/pay/syncpay",
         }
     return state
 
@@ -243,6 +285,12 @@ async def save_priority(payload: PriorityRequest, access: OwnerAccess, user: Aut
                 raise HTTPException(status_code=422, detail="Configure a SnakePay (ShopID ou credenciais) antes de ligá-la.")
         if item.enabled and item.gateway == "atenaspay" and not await gateways.atenaspay_available(db):
             raise HTTPException(status_code=409, detail="A Athenas Pay ainda não foi liberada pelo administrador.")
+        if item.enabled and item.gateway == "pushinpay" and not await gateways.pushinpay_available(db):
+            raise HTTPException(status_code=409, detail="A PushinPay ainda não foi liberada pelo administrador.")
+        if item.enabled and item.gateway == "omegapay" and not await gateways.omegapay_available(db):
+            raise HTTPException(status_code=409, detail="A OmegaPay ainda não foi liberada pelo administrador.")
+        if item.enabled and item.gateway == "syncpay" and not await gateways.syncpay_available(db):
+            raise HTTPException(status_code=409, detail="A SyncPay ainda não foi liberada pelo administrador.")
         if item.enabled and item.gateway == "smokepay" and not _smokepay_configured():
             raise HTTPException(status_code=409, detail="A SmokePay não está configurada no servidor.")
     before = await _priority(db, workspace, (await _state_catalog(db)), admin)
@@ -276,6 +324,9 @@ async def _state_catalog(db) -> list[dict]:
         {"id": "smokepay", "available": _smokepay_configured()},
         {"id": "snakepay", "available": enabled and await gateways.snakepay_configured(db)},
         {"id": "atenaspay", "available": atenaspay.configured() and await gateways.atenaspay_enabled(db)},
+        {"id": "pushinpay", "available": pushinpay.configured() and await gateways.pushinpay_enabled(db)},
+        {"id": "omegapay", "available": omegapay.configured() and await gateways.omegapay_enabled(db)},
+        {"id": "syncpay", "available": syncpay.configured() and await gateways.syncpay_enabled(db)},
     ]
 
 
@@ -369,6 +420,12 @@ async def choose_gateway(payload: GatewayChoice, access: OwnerAccess, user: Auth
             raise HTTPException(status_code=422, detail="Cole o seu ShopID da SnakePay para receber suas vendas.")
     if payload.gateway == "atenaspay" and not await gateways.atenaspay_available(db):
         raise HTTPException(status_code=409, detail="A Athenas Pay ainda não foi liberada pelo administrador.")
+    if payload.gateway == "pushinpay" and not await gateways.pushinpay_available(db):
+        raise HTTPException(status_code=409, detail="A PushinPay ainda não foi liberada pelo administrador.")
+    if payload.gateway == "omegapay" and not await gateways.omegapay_available(db):
+        raise HTTPException(status_code=409, detail="A OmegaPay ainda não foi liberada pelo administrador.")
+    if payload.gateway == "syncpay" and not await gateways.syncpay_available(db):
+        raise HTTPException(status_code=409, detail="A SyncPay ainda não foi liberada pelo administrador.")
     workspace.payment_gateway = payload.gateway
     workspace.snakepay_recipient_id = recipient
     rows = await gateways.gateway_settings(db, workspace.id)
@@ -442,6 +499,12 @@ async def flow_gateway(
             raise HTTPException(status_code=422, detail="Cadastre o seu ShopID da SnakePay antes de usar a SnakePay num fluxo.")
     if payload.gateway == "atenaspay" and not await gateways.atenaspay_available(db):
         raise HTTPException(status_code=409, detail="A Athenas Pay ainda não foi liberada pelo administrador.")
+    if payload.gateway == "pushinpay" and not await gateways.pushinpay_available(db):
+        raise HTTPException(status_code=409, detail="A PushinPay ainda não foi liberada pelo administrador.")
+    if payload.gateway == "omegapay" and not await gateways.omegapay_available(db):
+        raise HTTPException(status_code=409, detail="A OmegaPay ainda não foi liberada pelo administrador.")
+    if payload.gateway == "syncpay" and not await gateways.syncpay_available(db):
+        raise HTTPException(status_code=409, detail="A SyncPay ainda não foi liberada pelo administrador.")
     flow.payment_gateway = payload.gateway
     await db.commit()
     engine.resume_snakepay()  # a new ShopID/choice gets a fresh try right away
@@ -482,6 +545,57 @@ async def switch_atenaspay(payload: AtenaspaySwitch, user: SuperAdminUser, db: D
                 updated_by_user_id=user.id,
             )
         )
+    else:
+        row.value = {"enabled": payload.enabled}
+        row.updated_by_user_id = user.id
+    await db.commit()
+    return {"enabled": payload.enabled}
+
+
+@router.put("/pushinpay/enabled", dependencies=[Depends(require_csrf)])
+async def switch_pushinpay(payload: PushinpaySwitch, user: SuperAdminUser, db: DbSession) -> dict:
+    if payload.enabled and not pushinpay.configured():
+        raise HTTPException(
+            status_code=409,
+            detail="Configure PUSHINPAY_API_KEY no servidor antes de liberar a PushinPay.",
+        )
+    row = await db.get(SystemSetting, gateways.PUSHINPAY_ENABLED_KEY)
+    if row is None:
+        db.add(SystemSetting(key=gateways.PUSHINPAY_ENABLED_KEY, value={"enabled": payload.enabled}, updated_by_user_id=user.id))
+    else:
+        row.value = {"enabled": payload.enabled}
+        row.updated_by_user_id = user.id
+    await db.commit()
+    return {"enabled": payload.enabled}
+
+
+@router.put("/omegapay/enabled", dependencies=[Depends(require_csrf)])
+async def switch_omegapay(payload: OmegapaySwitch, user: SuperAdminUser, db: DbSession) -> dict:
+    if payload.enabled and not omegapay.configured():
+        raise HTTPException(
+            status_code=409,
+            detail="Configure OMEGAPAY_PUBLIC_KEY e OMEGAPAY_SECRET_KEY no servidor antes de liberar a OmegaPay.",
+        )
+    row = await db.get(SystemSetting, gateways.OMEGAPAY_ENABLED_KEY)
+    if row is None:
+        db.add(SystemSetting(key=gateways.OMEGAPAY_ENABLED_KEY, value={"enabled": payload.enabled}, updated_by_user_id=user.id))
+    else:
+        row.value = {"enabled": payload.enabled}
+        row.updated_by_user_id = user.id
+    await db.commit()
+    return {"enabled": payload.enabled}
+
+
+@router.put("/syncpay/enabled", dependencies=[Depends(require_csrf)])
+async def switch_syncpay(payload: SyncpaySwitch, user: SuperAdminUser, db: DbSession) -> dict:
+    if payload.enabled and not syncpay.configured():
+        raise HTTPException(
+            status_code=409,
+            detail="Configure SYNCPAY_CLIENT_ID e SYNCPAY_CLIENT_SECRET no servidor antes de liberar a SyncPay.",
+        )
+    row = await db.get(SystemSetting, gateways.SYNCPAY_ENABLED_KEY)
+    if row is None:
+        db.add(SystemSetting(key=gateways.SYNCPAY_ENABLED_KEY, value={"enabled": payload.enabled}, updated_by_user_id=user.id))
     else:
         row.value = {"enabled": payload.enabled}
         row.updated_by_user_id = user.id

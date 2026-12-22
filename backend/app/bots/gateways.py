@@ -21,14 +21,17 @@ from decimal import ROUND_UP, Decimal
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.bots import atenaspay, snakepay
+from app.bots import atenaspay, omegapay, pushinpay, snakepay, syncpay
 from app.core.config import get_settings
 from app.models import SystemSetting, TgFlow, TgFlowShare, TgGatewaySetting, TgOrder, User, Workspace
 from app.partners.service import BillingRoute, active_share, owner_workspace, shared_source
 
 SNAKEPAY_ENABLED_KEY = "snakepay_enabled"
 ATENASPAY_ENABLED_KEY = "atenaspay_enabled"
-GATEWAYS = ("smokepay", "snakepay", "atenaspay")
+PUSHINPAY_ENABLED_KEY = "pushinpay_enabled"
+OMEGAPAY_ENABLED_KEY = "omegapay_enabled"
+SYNCPAY_ENABLED_KEY = "syncpay_enabled"
+GATEWAYS = ("smokepay", "snakepay", "atenaspay", "pushinpay", "omegapay", "syncpay")
 # The ShopID shown in SnakePay → Conta → Split ("snakepay_" + 32 hex); the docs' UUID form is accepted too.
 RECIPIENT_RE = re.compile(
     r"^(snakepay_[0-9a-fA-F]{32}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
@@ -92,6 +95,33 @@ async def atenaspay_enabled(db: AsyncSession) -> bool:
 
 async def atenaspay_available(db: AsyncSession) -> bool:
     return atenaspay.configured() and await atenaspay_enabled(db)
+
+
+async def pushinpay_enabled(db: AsyncSession) -> bool:
+    row = await db.get(SystemSetting, PUSHINPAY_ENABLED_KEY)
+    return bool(row and isinstance(row.value, dict) and row.value.get("enabled"))
+
+
+async def pushinpay_available(db: AsyncSession) -> bool:
+    return pushinpay.configured() and await pushinpay_enabled(db)
+
+
+async def omegapay_enabled(db: AsyncSession) -> bool:
+    row = await db.get(SystemSetting, OMEGAPAY_ENABLED_KEY)
+    return bool(row and isinstance(row.value, dict) and row.value.get("enabled"))
+
+
+async def omegapay_available(db: AsyncSession) -> bool:
+    return omegapay.configured() and await omegapay_enabled(db)
+
+
+async def syncpay_enabled(db: AsyncSession) -> bool:
+    row = await db.get(SystemSetting, SYNCPAY_ENABLED_KEY)
+    return bool(row and isinstance(row.value, dict) and row.value.get("enabled"))
+
+
+async def syncpay_available(db: AsyncSession) -> bool:
+    return syncpay.configured() and await syncpay_enabled(db)
 
 
 @dataclass
@@ -172,6 +202,12 @@ async def automatic_order(db: AsyncSession) -> list[str]:
     order = ["snakepay", "smokepay"] if await snakepay_available(db) else ["smokepay"]
     if await atenaspay_available(db):
         order.append("atenaspay")
+    if await pushinpay_available(db):
+        order.append("pushinpay")
+    if await omegapay_available(db):
+        order.append("omegapay")
+    if await syncpay_available(db):
+        order.append("syncpay")
     return order
 
 
@@ -187,7 +223,7 @@ async def gateway_order(db: AsyncSession, workspace: Workspace, flow: TgFlow | N
     """
     if await shared_source(db, flow, workspace.id) is not None:
         first = await gateway_choice(db, workspace, flow)
-        backups = [name for name in ("smokepay", "atenaspay") if name != first]
+        backups = [name for name in ("smokepay", "atenaspay", "pushinpay", "omegapay", "syncpay") if name != first]
         return [first, *backups]
     settings = await gateway_settings(db, workspace.id)
     owner = await db.get(User, workspace.owner_id)
@@ -197,7 +233,7 @@ async def gateway_order(db: AsyncSession, workspace: Workspace, flow: TgFlow | N
         return await automatic_order(db)
     if not settings:
         first = gateway_for(workspace, flow)
-        return [first, *[name for name in ("smokepay", "atenaspay") if name != first]]
+        return [first, *[name for name in ("smokepay", "atenaspay", "pushinpay", "omegapay", "syncpay") if name != first]]
     order = [row.gateway for row in settings if row.enabled and serves(row, flow)]
     enabled = {row.gateway for row in settings if row.enabled}
     if flow is not None and flow.payment_gateway in enabled:  # the funnel's own choice beats the global order
