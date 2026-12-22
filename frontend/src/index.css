@@ -1369,14 +1369,7 @@ html[data-app="bot"] body::before {
   animation: ambient-drift 20s ease-in-out infinite alternate;
 }
 
-html[data-app="bot"] .dashboard-card {
-  background: linear-gradient(145deg, rgb(var(--brand-rgb) / 0.30) 0%, rgba(0,0,2,0.52) 100%);
-  border: 1px solid rgb(var(--brand-rgb) / 0.25);
-}
-html[data-app="bot"] .dashboard-card:hover {
-  border-color: rgb(var(--brand-rgb) / 0.42);
-  box-shadow: 0 20px 55px rgba(0,0,0,0.40), 0 0 24px rgb(var(--brand-rgb) / 0.14);
-}
+/* Bot cards use the same vivid gradient as FlashPost; --brand-rgb is magenta here. */
 
 /* FlashBot mobile: cards slightly more compact */
 @media (max-width: 768px) {
