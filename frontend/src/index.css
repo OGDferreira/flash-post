@@ -1187,17 +1187,17 @@ html[data-theme="light"] body::before {
 .glass-bar { box-shadow: 0 8px 26px rgb(0 0 0 / 0.22), var(--glass-hi); }
 aside.glass-bar { box-shadow: 0 8px 32px rgb(0 0 0 / 0.38), var(--glass-hi); }
 
-/* Dashboard cards: dark gradient with brand glow at top-right corner */
+/* Dashboard cards: linear gradient corner-to-corner with brand tint + glowing border */
 .dashboard-card {
-  background:
-    radial-gradient(ellipse 60% 55% at 92% 10%, rgb(var(--brand-rgb) / 0.22) 0%, transparent 68%),
-    rgb(10 12 20 / 0.93);
+  background: linear-gradient(145deg, #070a14 0%, rgb(var(--brand-rgb) / 0.13) 100%);
+  border: 1px solid rgb(var(--brand-rgb) / 0.28);
+  box-shadow: 0 0 0 1px rgb(var(--brand-rgb) / 0.08), 0 8px 24px rgb(0 0 0 / 0.5), inset 0 1px 0 rgb(255 255 255 / 0.07);
 }
 
 html[data-app="bot"] .dashboard-card {
-  background:
-    radial-gradient(ellipse 60% 55% at 92% 10%, rgb(143 29 255 / 0.22) 0%, transparent 68%),
-    rgb(10 8 18 / 0.93);
+  background: linear-gradient(145deg, #07060f 0%, rgb(143 29 255 / 0.14) 100%);
+  border: 1px solid rgb(143 29 255 / 0.28);
+  box-shadow: 0 0 0 1px rgb(143 29 255 / 0.08), 0 8px 24px rgb(0 0 0 / 0.5), inset 0 1px 0 rgb(255 255 255 / 0.07);
 }
 
 .bg-surface,
