@@ -257,6 +257,20 @@ export function AppShell() {
   const railGroups: NavGroup[] = adminRailItems.length > 0
     ? [...navigation.groups, { id: "__admin", title: "Admin", icon: Wrench, items: adminRailItems }]
     : navigation.groups;
+  // Only the group that owns the current route is highlighted on the rail (longest match wins,
+  // so one area stands out — not several).
+  let activeRailGroupId: string | undefined;
+  {
+    let best = -1;
+    for (const g of railGroups) {
+      for (const it of g.items) {
+        if ((location.pathname === it.to || location.pathname.startsWith(`${it.to}/`)) && it.to.length > best) {
+          best = it.to.length;
+          activeRailGroupId = g.id;
+        }
+      }
+    }
+  }
   // In the admin area the rail leads with a "back to panel" shortcut; otherwise the normal direct links.
   const railDirect = isAdminRoute
     ? [{ label: "Voltar ao painel", to: "/dashboard", icon: ArrowLeft }]
@@ -452,18 +466,22 @@ export function AppShell() {
         {/* Category groups (includes the Admin category on the desktop rail) */}
         {railGroups.map((group, groupIndex) => {
           const GroupIcon = group.icon;
-          const isGroupActive = group.items.some(({ to }) => location.pathname === to || location.pathname.startsWith(`${to}/`));
+          const isGroupActive = group.id === activeRailGroupId;
           const isHovered = hoveredGroupId === group.id;
           return (
             <section key={group.id} className={groupIndex || railDirect.length > 0 || navigation.flat.length > 0 ? "mt-1" : ""}>
-              {/* Desktop: icon-only button — hover opens the floating panel with the labels */}
+              {/* Desktop: icon-only button — only the selected area stands out; hover opens the flyout */}
               <NavLink
                 to={group.items[0]?.to ?? "/dashboard"}
                 title={group.title}
                 onMouseEnter={() => openPanel(group.id)}
-                className={({ isActive }) =>
+                className={
                   `hidden lg:flex w-full items-center justify-center rounded-xl px-3 py-2.5 transition-colors duration-150 ${
-                    isActive || isGroupActive || isHovered ? "text-accent bg-well/50" : "text-muted hover:text-fg hover:bg-well/50"
+                    isGroupActive
+                      ? "text-accent bg-brand/15 ring-1 ring-inset ring-accent/40"
+                      : isHovered
+                        ? "text-fg bg-well/40"
+                        : "text-fg/45 hover:text-fg hover:bg-well/40"
                   }`
                 }
               >
