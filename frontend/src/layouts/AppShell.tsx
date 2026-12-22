@@ -398,22 +398,6 @@ export function AppShell() {
         </button>
       </div>
 
-      {/* Desktop logo above nav — always visible outside pill */}
-      <div className="hidden h-[68px] shrink-0 items-center justify-between px-3 lg:flex">
-        <Link
-          className="flex items-center gap-2.5 overflow-hidden"
-          to={hasWorkspaceOwnerAccess ? APPS[app].home : isSuperAdmin ? "/admin" : "/dashboard"}
-          onClick={() => setMobileOpen(false)}
-        >
-          {isAdminRoute ? <AdminEmblem className="size-9 shrink-0" /> : <BrandLogo app={app} className="size-9 shrink-0" />}
-          <span className="max-w-0 overflow-hidden whitespace-nowrap opacity-0 transition-[max-width,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-data-[open=true]:max-w-[160px] group-data-[open=true]:opacity-100">
-            <span className={`block font-display text-base font-semibold leading-tight ${isAdminRoute ? "falcon-adm-text" : "text-fg"}`}>
-              {isAdminRoute ? "Flash Adm" : APPS[app].name}
-            </span>
-            <span className="block text-[10px] text-muted">{isAdminRoute ? "Administração da plataforma" : APPS[app].tagline}</span>
-          </span>
-        </Link>
-      </div>
 
       {/* Nav — desktop: category accordion, mobile: flat list */}
       <nav className="app-sidebar-nav flex-1 overflow-y-auto px-2 py-2">
@@ -517,8 +501,8 @@ export function AppShell() {
         )}
       </nav>
 
-      {/* Bottom: app switch + user */}
-      <div className="border-t border-line-soft p-2">
+      {/* Bottom: app switch + user — hidden on desktop (sidebar shows icons only) */}
+      <div className="border-t border-line-soft p-2 lg:hidden">
         {/* Mobile: app-switcher row in sidebar drawer */}
         {switchApps.length > 0 && (
           <div className="mb-2 space-y-1 border-b border-line-soft pb-2 lg:hidden">

@@ -165,13 +165,6 @@ function StatCard({ icon, title, action, children }: { icon: ReactNode; title: s
   );
 }
 
-function ProgressBar({ percent }: { percent: number }) {
-  return (
-    <div className="h-1 overflow-hidden rounded-full bg-well">
-      <div className="h-full rounded-full bg-accent transition-[width] duration-700" style={{ width: `${Math.min(100, Math.max(0, percent))}%` }} />
-    </div>
-  );
-}
 
 /** Half-circle meter for the conversion rate. */
 function Gauge({ percent }: { percent: number }) {
@@ -316,10 +309,9 @@ function RecentTransactionsCard() {
   );
 }
 
-/** Full-width hero card for faturamento with mini sparkline in the background. */
+/** Faturamento card — same style as any other dashboard card. */
 function FaturamentoHeroCard({
   t,
-  recent,
   onShowPlans,
 }: {
   t: BotStats["totals"] | undefined;
@@ -328,62 +320,28 @@ function FaturamentoHeroCard({
 }) {
   const paidShare = t?.conversion ?? 0;
   return (
-    <div className="dashboard-card relative overflow-hidden rounded-2xl p-5">
-      {/* Decorative mini sparkline — background, right side */}
-      <div className="pointer-events-none absolute inset-y-0 right-0 w-2/5 opacity-20">
-        <ResponsiveContainer height="100%" width="100%">
-          <AreaChart data={recent} margin={{ left: 0, right: 0, top: 8, bottom: 0 }}>
-            <defs>
-              <linearGradient id="heroFill" x1="0" x2="0" y1="0" y2="1">
-                <stop offset="0%" stopColor="var(--grad-a)" stopOpacity={0.8} />
-                <stop offset="100%" stopColor="var(--grad-a)" stopOpacity={0} />
-              </linearGradient>
-            </defs>
-            <Area dataKey="revenue" fill="url(#heroFill)" stroke="var(--grad-a)" strokeWidth={2.5} type="monotone" dot={false} />
-          </AreaChart>
-        </ResponsiveContainer>
+    <div className="dashboard-card flex min-h-[150px] flex-col rounded-2xl p-4">
+      <div className="mb-3 flex items-center gap-2">
+        <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-surface-inset text-accent">
+          <CircleDollarSign size={16} />
+        </span>
+        <h3 className="flex-1 text-sm font-semibold text-fg">Faturamento</h3>
+        <button
+          className="flex items-center gap-1 rounded-md px-2 py-1 text-[10px] text-muted hover:bg-surface-inset hover:text-fg touch-manipulation"
+          title="Ver por plano"
+          type="button"
+          onClick={onShowPlans}
+        >
+          <Plus size={11} /> Planos
+        </button>
       </div>
 
-      {/* Content */}
-      <div className="relative">
-        <div className="mb-1 flex items-center justify-between">
-          <span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted">
-            <CircleDollarSign size={12} /> Faturamento
-          </span>
-          <button
-            className="flex items-center gap-1 rounded-md px-2 py-1 text-[10px] text-muted hover:bg-surface-inset hover:text-fg touch-manipulation"
-            title="Ver por plano"
-            type="button"
-            onClick={onShowPlans}
-          >
-            <Plus size={11} /> Planos
-          </button>
-        </div>
+      <p className="text-3xl font-bold tracking-tight text-fg">{t ? money(t.revenue) : "—"}</p>
 
-        <p className="text-4xl font-bold tracking-tight text-fg">{t ? money(t.revenue) : "—"}</p>
-
-        <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-[11px] text-muted">
-          <span>
-            VENDAS{" "}
-            <strong className="text-sm font-bold text-fg">{t ? count(t.sales) : "—"}</strong>
-          </span>
-          <span className="h-3 w-px bg-line" />
-          <span>
-            TICKET{" "}
-            <strong className="text-sm font-bold text-fg">{t ? money(t.ticket) : "—"}</strong>
-          </span>
-          <span className="h-3 w-px bg-line" />
-          <span>
-            APROV.{" "}
-            <strong className="text-sm font-bold text-fg">
-              {paidShare.toLocaleString("pt-BR", { maximumFractionDigits: 0 })}%
-            </strong>
-          </span>
-        </div>
-
-        <div className="mt-3 space-y-1">
-          <ProgressBar percent={paidShare} />
-        </div>
+      <div className="mt-auto flex flex-wrap items-center gap-x-4 gap-y-1 pt-3 text-[11px] text-muted">
+        <span>VENDAS <strong className="text-sm font-bold text-fg">{t ? count(t.sales) : "—"}</strong></span>
+        <span>TICKET <strong className="text-sm font-bold text-fg">{t ? money(t.ticket) : "—"}</strong></span>
+        <span>APROV. <strong className="text-sm font-bold text-fg">{paidShare.toLocaleString("pt-BR", { maximumFractionDigits: 0 })}%</strong></span>
       </div>
     </div>
   );
@@ -484,7 +442,11 @@ export function ConversionOverview({ period, onPeriod }: { period: MetricsPeriod
   }, []);
 
   const dateLabel = useMemo(() => {
-    return new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+    const now = new Date();
+    const weekday = now.toLocaleDateString("pt-BR", { weekday: "long" }).toUpperCase().replace(".", "");
+    const day = now.getDate();
+    const month = now.toLocaleDateString("pt-BR", { month: "long" }).toUpperCase();
+    return `${weekday}, ${day} DE ${month}`;
   }, []);
 
   return (
@@ -497,15 +459,9 @@ export function ConversionOverview({ period, onPeriod }: { period: MetricsPeriod
             <span className="text-accent">{user?.nickname ?? user?.full_name ?? "bem-vindo"}</span>
             .
           </h2>
-          <p className="mt-0.5 text-xs capitalize text-muted">{dateLabel}</p>
+          <p className="mt-0.5 text-[10px] font-semibold uppercase tracking-widest text-muted">{dateLabel}</p>
         </div>
-        <div className="flex items-center gap-2">
-          <span className="flex items-center gap-1 rounded-full bg-green-500/10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-widest text-green-400">
-            <span className="size-1.5 animate-pulse rounded-full bg-green-400" />
-            Ao vivo
-          </span>
-          <PeriodFilter onChange={onPeriod} value={period} />
-        </div>
+        <PeriodFilter onChange={onPeriod} value={period} />
       </div>
 
       {/* Hero: Faturamento — full width */}
