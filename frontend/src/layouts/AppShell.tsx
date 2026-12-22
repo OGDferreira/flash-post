@@ -12,8 +12,6 @@ import {
   Palette,
   Plus,
   LogOut,
-  Pin,
-  PinOff,
   Settings,
   Share,
   UserRound,
@@ -174,34 +172,6 @@ function ProfileHeaderPill({ user, onLogout, logoutPending }: ProfileHeaderPillP
 export function AppShell() {
   const { user } = useAuth();
   const location = useLocation();
-  const [pinned, setPinned] = useState(() => {
-    try {
-      return localStorage.getItem("flashpost-sidebar-pinned") === "1";
-    } catch {
-      return false;
-    }
-  });
-  const [hovered, setHovered] = useState(false);
-  const hoverTimer = useRef<number | undefined>(undefined);
-  const sidebarOpen = pinned || hovered;
-  const openSoon = (next: boolean) => {
-    window.clearTimeout(hoverTimer.current);
-    // Small intent delay so sweeping the mouse past the rail doesn't flicker it open.
-    hoverTimer.current = window.setTimeout(() => setHovered(next), next ? 60 : 220);
-  };
-  useEffect(() => {
-    document.body.dataset.sidebarPinned = pinned ? "1" : "0";
-  }, [pinned]);
-  const togglePin = () => {
-    setPinned((value) => {
-      try {
-        localStorage.setItem("flashpost-sidebar-pinned", value ? "0" : "1");
-      } catch {
-        /* storage unavailable */
-      }
-      return !value;
-    });
-  };
   const isAdminRoute = location.pathname.startsWith("/admin");
   const isSuperAdmin = user?.role === "SUPER_ADMIN";
   const workspaceRole =
@@ -546,16 +516,6 @@ export function AppShell() {
             <span className="block text-[10px] text-muted">{isAdminRoute ? "Administração da plataforma" : APPS[app].tagline}</span>
           </span>
         </Link>
-        <button
-          aria-label={pinned ? "Desafixar menu" : "Fixar menu aberto"}
-          aria-pressed={pinned}
-          className={`size-8 shrink-0 place-items-center rounded-lg transition-opacity duration-200 hover:bg-well group-data-[open=true]:grid hidden ${pinned ? "text-accent" : "text-muted"}`}
-          onClick={togglePin}
-          title={pinned ? "Desafixar menu" : "Fixar menu aberto"}
-          type="button"
-        >
-          {pinned ? <PinOff size={15} /> : <Pin size={15} />}
-        </button>
       </div>
 
       {/* Nav — desktop: category accordion, mobile: flat list */}
@@ -698,12 +658,13 @@ export function AppShell() {
 
       {/* Bottom: app switch + user */}
       <div className="border-t border-line-soft p-2">
+        {/* Mobile: app-switcher row in sidebar drawer */}
         {switchApps.length > 0 && (
-          <div className="mb-2 space-y-1 border-b border-line-soft pb-2">
+          <div className="mb-2 space-y-1 border-b border-line-soft pb-2 lg:hidden">
             {switchApps.map((target) => (
               <Link
                 aria-label={`Ir para o ${APPS[target].name}`}
-                className="app-switch-row flex min-h-11 items-center justify-center gap-3 rounded-xl px-3 text-sm font-medium text-fg-2 lg:px-0 lg:group-data-[open=true]:justify-start lg:group-data-[open=true]:px-3"
+                className="app-switch-row flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium text-fg-2"
                 data-target={target}
                 key={target}
                 onClick={() => setMobileOpen(false)}
@@ -711,10 +672,8 @@ export function AppShell() {
                 to={lastPath(target)}
               >
                 <BrandLogo app={target} className="size-8 shrink-0" round />
-                <span className="max-w-[150px] flex-1 overflow-hidden whitespace-nowrap opacity-100 transition-[max-width,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] lg:max-w-0 lg:opacity-0 lg:group-data-[open=true]:max-w-[150px] lg:group-data-[open=true]:opacity-100">
-                  {APPS[target].name}
-                </span>
-                <ArrowLeftRight className="hidden shrink-0 text-muted lg:group-data-[open=true]:block" size={14} />
+                <span className="flex-1">{APPS[target].name}</span>
+                <ArrowLeftRight className="shrink-0 text-muted" size={14} />
               </Link>
             ))}
           </div>
@@ -722,9 +681,8 @@ export function AppShell() {
         <Link
           to="/profile"
           onClick={() => setMobileOpen(false)}
-          className="flex items-center justify-center gap-3 rounded-lg px-3 py-2.5 hover:bg-well lg:px-0 lg:group-data-[open=true]:justify-start lg:group-data-[open=true]:px-3"
+          className="flex items-center justify-center gap-3 rounded-lg px-2 py-2.5 hover:bg-well"
         >
-          {/* Super admin: initials only in sidebar, never photo */}
           {!isSuperAdmin && user?.avatar_url ? (
             <img src={user.avatar_url} alt="" className="size-9 rounded-full border border-line object-cover" />
           ) : (
@@ -732,21 +690,18 @@ export function AppShell() {
               {(user?.full_name || user?.nickname || "F").slice(0, 1).toUpperCase()}
             </span>
           )}
-          <span className="min-w-0 max-w-[145px] flex-1 overflow-hidden whitespace-nowrap opacity-100 transition-[max-width,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] lg:max-w-0 lg:opacity-0 lg:group-data-[open=true]:max-w-[145px] lg:group-data-[open=true]:opacity-100">
+          <span className="min-w-0 flex-1 overflow-hidden whitespace-nowrap opacity-100 lg:hidden">
             <span className="block truncate text-sm font-medium text-fg">{user?.full_name}</span>
-            <span className="block truncate text-xs text-muted">{user?.role}</span>
           </span>
-          <ChevronDown size={15} className="hidden shrink-0 text-muted lg:group-data-[open=true]:block" />
+          <ChevronDown size={15} className="hidden shrink-0 text-muted lg:block" />
         </Link>
         <button
           onClick={() => { logout.mutate(); }}
           disabled={logout.isPending}
-          className="mt-1 flex min-h-10 w-full items-center justify-center gap-3 rounded-lg px-3 text-sm text-muted hover:bg-danger-soft hover:text-danger disabled:opacity-50 lg:px-0 lg:group-data-[open=true]:justify-start lg:group-data-[open=true]:px-3"
+          className="mt-1 flex min-h-10 w-full items-center justify-center gap-3 rounded-lg px-2 text-sm text-muted hover:bg-danger-soft hover:text-danger disabled:opacity-50 lg:hidden"
         >
           <LogOut className="shrink-0" size={16} />
-          <span className="max-w-[120px] overflow-hidden whitespace-nowrap opacity-100 transition-[max-width,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] lg:max-w-0 lg:opacity-0 lg:group-data-[open=true]:max-w-[120px] lg:group-data-[open=true]:opacity-100">
-            Sair
-          </span>
+          <span>Sair</span>
         </button>
       </div>
     </div>
@@ -762,14 +717,12 @@ export function AppShell() {
       </div>
       <div className="bg-orb bg-orb-one" aria-hidden="true" />
       <div className="bg-orb bg-orb-two" aria-hidden="true" />
-      <aside className="glass-bar group fixed bottom-3 left-3 top-3 z-30 hidden w-[68px] overflow-hidden rounded-2xl transition-[width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] data-[open=true]:w-[252px] lg:block"
-        data-open={sidebarOpen}
-        onMouseEnter={() => openSoon(true)}
-        onMouseLeave={() => openSoon(false)}
+      <aside className="glass-bar group fixed bottom-3 left-3 top-3 z-30 hidden w-[68px] overflow-hidden rounded-2xl lg:block"
+        data-open={false}
       >
         {sidebar}
       </aside>
-      <div className={`transition-[padding] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${pinned ? "lg:pl-[268px]" : "lg:pl-[84px]"}`}>
+      <div className="lg:pl-[84px]">
         <header className="app-shell-header sticky top-0 z-20 flex items-center px-4 sm:px-6">
           {/* Left: logo + name on mobile (desktop uses sidebar) */}
           <div className="flex shrink-0 items-center">
@@ -810,10 +763,10 @@ export function AppShell() {
           </div>
         </main>
       </div>
-      {/* Support FAB — fixed bottom-left, robot icon → opens WhatsApp/phone */}
+      {/* Support FAB — mobile only; on desktop the sidebar nav handles navigation */}
       <a
         aria-label="Suporte Flash"
-        className="support-fab [body[data-flow-editor]_&]:hidden"
+        className="support-fab lg:hidden [body[data-flow-editor]_&]:hidden"
         href="https://wa.me/5527999384259"
         rel="noopener noreferrer"
         target="_blank"
@@ -836,7 +789,7 @@ export function AppShell() {
         // Phones: the other tool is one tap away in the bottom-right corner (refresh sits on the left).
         <Link
           aria-label={`Ir para o ${APPS[other].name}`}
-          className="fixed bottom-[calc(env(safe-area-inset-bottom)+92px)] right-4 z-30 shrink-0 rounded-full shadow-lg transition-transform active:scale-95 lg:hidden [body[data-bottom-tabs]_&]:hidden [body[data-flow-editor]_&]:hidden [body[data-chat-open]_&]:hidden"
+          className="fixed bottom-6 right-4 z-30 shrink-0 rounded-full shadow-lg transition-transform active:scale-95 max-lg:bottom-[calc(env(safe-area-inset-bottom)+92px)] [body[data-bottom-tabs]_&]:hidden [body[data-flow-editor]_&]:hidden [body[data-chat-open]_&]:hidden"
           title={`Ir para o ${APPS[other].name}`}
           to={lastPath(other)}
         >

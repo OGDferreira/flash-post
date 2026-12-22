@@ -161,7 +161,6 @@ const botDirect: NavItem[] = [
   { label: "Funis", to: "/bot/funis", icon: GitBranch },
   { label: "Bots", to: "/bot/robos", icon: Bot },
   { label: "Vendas", to: "/bot/vendas", icon: Receipt },
-  { label: "Geral", to: "/carteira", icon: Wallet },
 ];
 
 const botGroups: NavGroup[] = [
