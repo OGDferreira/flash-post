@@ -212,9 +212,7 @@ async def main_balance() -> Decimal:
     return _money(body.get("wallet_balance", body.get("available"))) or Decimal("0.00")
 
 
-_PIX_KEY_TYPE_MAP = {
-    "random": "evp",  # Pagsmile uses "evp" for chave aleatória; "random" is rejected with code=4001001
-}
+_PIX_KEY_TYPE_MAP = {}
 
 
 async def withdraw(
