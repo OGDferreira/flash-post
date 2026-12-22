@@ -12,7 +12,6 @@ import {
   Palette,
   Plus,
   LogOut,
-  MessageCircle,
   Pin,
   PinOff,
   Settings,
