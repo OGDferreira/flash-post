@@ -2,12 +2,9 @@ import {
   BarChart3,
   Blocks,
   Bot,
-  Activity,
-  Bug,
   CalendarClock,
   ChartNoAxesCombined,
   CircleDollarSign,
-  Clapperboard,
   CreditCard,
   Folder,
   GitBranch,
@@ -17,11 +14,8 @@ import {
   Inbox,
   LayoutDashboard,
   LifeBuoy,
-  Link2,
   Megaphone,
   MessageCircle,
-  MessagesSquare,
-  Puzzle,
   Receipt,
   Send,
   Settings,
@@ -68,7 +62,7 @@ export const PARTNER_FEATURE_BY_ROUTE: Record<string, ["post" | "bot", string]> 
   "/bot/bots-compartilhados": ["bot", "bots"],
 };
 // Essential account pages a sócio can always reach.
-const PARTNER_ALWAYS_ALLOWED = new Set(["/profile", "/avisos", "/novidades", "/feature/links", "/feature/chat"]);
+const PARTNER_ALWAYS_ALLOWED = new Set(["/profile", "/avisos", "/novidades", "/feature/contacts"]);
 
 function matchBase(path: string): string | null {
   const keys = [...Object.keys(PARTNER_FEATURE_BY_ROUTE), ...PARTNER_ALWAYS_ALLOWED];
@@ -135,8 +129,6 @@ const postGroups: NavGroup[] = [
       { label: "Pastas de perfis", short: "Pastas", to: "/feature/profile-folders", icon: Folder },
       { label: "Loops", to: "/feature/loops", icon: InfinityIcon },
       { label: "Publicações", to: "/feature/publications", icon: CalendarClock },
-      { label: "Saúde dos bots", short: "Saúde", to: "/feature/health", icon: Activity },
-      { label: "Automações", to: "/feature/automations", icon: MessageCircle },
       { label: "Colaboradores", to: "/feature/collaborators", icon: UsersRound },
     ],
   },
@@ -146,8 +138,6 @@ const postGroups: NavGroup[] = [
     icon: ChartNoAxesCombined,
     items: [
       { label: "Métricas", to: "/feature/analytics", icon: ChartNoAxesCombined },
-      { label: "Financeiro", to: "/feature/finance", icon: CircleDollarSign },
-      { label: "Feed", to: "/feature/feed", icon: Clapperboard },
     ],
   },
   {
@@ -157,8 +147,6 @@ const postGroups: NavGroup[] = [
     items: [
       { label: "Apps Meta", to: "/feature/meta-apps", icon: Settings2 },
       { label: "Webhooks", to: "/feature/integrations", icon: Blocks },
-      { label: "Extensões", to: "/feature/extensions", icon: Puzzle },
-      { label: "Links", to: "/feature/links", icon: Link2 },
     ],
   },
   {
@@ -166,9 +154,7 @@ const postGroups: NavGroup[] = [
     title: "Configurações",
     icon: Settings,
     items: [
-      { label: "Log de erros", to: "/feature/error-logs", icon: Bug },
       { label: "Notificações", to: "/feature/notifications", icon: Bell },
-      { label: "Avisos", to: "/avisos", icon: Bell },
       { label: "Configurações", to: "/configuracoes", icon: Settings },
     ],
   },
@@ -177,9 +163,7 @@ const postGroups: NavGroup[] = [
     title: "Suporte",
     icon: LifeBuoy,
     items: [
-      { label: "Chat global", to: "/feature/chat", icon: MessagesSquare },
-      { label: "Dúvidas e erros", to: "/feature/support", icon: LifeBuoy },
-      { label: "Contatos", to: "/feature/contacts", icon: MessageCircle },
+      { label: "Suporte", to: "/feature/contacts", icon: LifeBuoy },
     ],
   },
 ];
@@ -192,9 +176,7 @@ const collaboratorRoutes = new Set([
   "/feature/profile-folders",
   "/feature/loops",
   "/feature/meta-apps",
-  "/feature/support",
   "/feature/contacts",
-  "/feature/chat",
   "/configuracoes",
   "/avisos",
   "/novidades",
@@ -227,7 +209,6 @@ const botGroups: NavGroup[] = [
     icon: GitBranch,
     items: [
       { label: "Meus funis", to: "/bot/funis", icon: GitBranch },
-      { label: "Pastas de funis", to: "/bot/pastas", icon: GitBranch },
       { label: "Compartilhados comigo", to: "/bot/compartilhados-comigo", icon: Inbox },
       { label: "Que compartilhei", to: "/bot/compartilhei", icon: Share2 },
     ],
@@ -269,7 +250,7 @@ const botGroups: NavGroup[] = [
     icon: Handshake,
     items: [
       { label: "Parceiros do bot", short: "Parceiros", to: "/bot/parceiros", icon: Handshake },
-      { label: "Bots compartilhados comigo", short: "Compartilhados", to: "/bot/bots-compartilhados", icon: Share2 },
+      { label: "Bots de parceiros", short: "De parceiros", to: "/bot/bots-compartilhados", icon: Share2 },
     ],
   },
   {
@@ -334,8 +315,8 @@ function buildNavigationFor(opts: {
   return { app, direct: [], flat: [], groups: [], admin };
 }
 
-// Shown only to the Super Admin (the platform error log). Everyone manages their own Meta apps.
-export const SUPER_ADMIN_ONLY_ROUTES = new Set(["/feature/error-logs"]);
+// Routes restricted to Super Admin in the main navigation.
+export const SUPER_ADMIN_ONLY_ROUTES = new Set(["/feature/error-logs", "/feature/health", "/feature/automations", "/feature/finance", "/feature/feed", "/feature/extensions", "/feature/links", "/feature/chat", "/feature/support"]);
 
 export function buildNavigation(
   opts: Parameters<typeof buildNavigationFor>[0] & { platformAppBlocked?: boolean },

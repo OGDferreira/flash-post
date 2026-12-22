@@ -3,7 +3,7 @@ import { ComparisonBadge, ConnectedAccountsCard, PerformanceChart, usePerformanc
 import { ViewsRankingCard } from "@/features/rankings/RankingLists";
 import { isPeriodReady, periodParams, type MetricsPeriod } from "@/features/analytics/period";
 import { usePartnerMe } from "@/features/partners/api";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { Modal } from "@/components/ui/Modal";
 import { ConnectInstagramButton } from "@/components/ConnectAccountModal";
 import { useQuery } from "@tanstack/react-query";
@@ -12,8 +12,10 @@ import {
   CircleCheck,
   CircleDollarSign,
   Link2,
+  Pencil,
   Plus,
   Receipt,
+  Target,
   UsersRound,
   type LucideIcon,
 } from "lucide-react";
@@ -228,6 +230,111 @@ function ConnectionsModal({ open, onClose, period, startDate, endDate }: Connect
         </div>
       )}
     </Modal>
+  );
+}
+
+const GOAL_STORAGE_KEY = "flashpost.daily_revenue_goal";
+
+function DailyGoalCard({ currentRevenue, loading }: { currentRevenue: number | null; loading: boolean }) {
+  const [goal, setGoal] = useState<number>(() => {
+    const saved = localStorage.getItem(GOAL_STORAGE_KEY);
+    return saved ? Number(saved) : 500;
+  });
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState("");
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  function startEdit() {
+    setDraft(String(goal));
+    setEditing(true);
+    setTimeout(() => inputRef.current?.select(), 0);
+  }
+
+  function commitEdit() {
+    const v = parseFloat(draft.replace(",", "."));
+    if (!isNaN(v) && v > 0) {
+      setGoal(v);
+      localStorage.setItem(GOAL_STORAGE_KEY, String(v));
+    }
+    setEditing(false);
+  }
+
+  const progress = currentRevenue !== null && goal > 0 ? Math.min(currentRevenue / goal, 1) : 0;
+  const pct = Math.round(progress * 100);
+  const reached = pct >= 100;
+
+  return (
+    <article className="dashboard-card dashboard-metric-card">
+      <div className="dashboard-metric-heading">
+        <span className="dashboard-metric-icon text-warning">
+          <Target size={18} strokeWidth={1.8} />
+        </span>
+        <h2 className="dashboard-metric-title">Meta do dia</h2>
+        <button
+          aria-label="Editar meta"
+          className="btn-ghost ml-auto -mr-1 size-7 !px-0 shrink-0"
+          onClick={startEdit}
+          type="button"
+        >
+          <Pencil size={13} />
+        </button>
+      </div>
+
+      {editing ? (
+        <div className="flex items-center gap-2 mt-1">
+          <span className="text-sm text-muted shrink-0">R$</span>
+          <input
+            ref={inputRef}
+            aria-label="Valor da meta"
+            className="field w-full text-sm"
+            inputMode="decimal"
+            onBlur={commitEdit}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter") commitEdit(); if (e.key === "Escape") setEditing(false); }}
+            type="text"
+            value={draft}
+          />
+        </div>
+      ) : (
+        <>
+          <p className="dashboard-metric-value">
+            {loading ? (
+              <span className="inline-flex items-center gap-1.5">
+                {[0, 1, 2].map((d) => (
+                  <span key={d} className="size-2 rounded-full bg-current motion-safe:animate-pulse" style={{ animationDelay: `${d * 180}ms` }} />
+                ))}
+              </span>
+            ) : (
+              <span className={`tabular-nums ${reached ? "text-success" : ""}`}>{pct}%</span>
+            )}
+          </p>
+          <div className="mt-2 h-1.5 w-full rounded-full bg-surface-raised overflow-hidden">
+            <div
+              className={`h-full rounded-full goal-progress-bar transition-all duration-700 ${reached ? "bg-success" : "bg-brand"}`}
+              style={{ width: `${pct}%` }}
+            />
+          </div>
+          <p className="dashboard-metric-detail">
+            {currentRevenue !== null ? `${formatMoney(currentRevenue)} de ${formatMoney(goal)}` : `Meta: ${formatMoney(goal)}`}
+          </p>
+        </>
+      )}
+    </article>
+  );
+}
+
+function RevenuePerAccountCard({ revenue, accounts, loading }: { revenue: number | null; accounts: number | null; loading: boolean }) {
+  const value = revenue !== null && accounts !== null && accounts > 0 ? revenue / accounts : null;
+  return (
+    <MetricCard
+      title="Receita / conta ativa"
+      target={value}
+      loading={loading}
+      formatValue={formatMoney}
+      detail={accounts ? `Baseado em ${accounts} conta(s) ativa(s)` : "Sem contas ativas"}
+      icon={CircleDollarSign}
+      color="text-success"
+    />
   );
 }
 
@@ -489,6 +596,15 @@ export function DashboardPage({ partner = false, belowTop, showAccounts = true, 
           {metricsCards.map((metric) => (
             <MetricCard key={metric.title} {...metric} />
           ))}
+          <RevenuePerAccountCard
+            revenue={revenue ? revenue.amount : metrics ? Number(metrics.period_revenue ?? 0) : null}
+            accounts={metrics?.active_accounts ?? null}
+            loading={fastLoading}
+          />
+          <DailyGoalCard
+            currentRevenue={revenue ? revenue.amount : metrics ? Number(metrics.period_revenue ?? 0) : null}
+            loading={fastLoading}
+          />
           <EngagementCards />
         </section>
       </div>

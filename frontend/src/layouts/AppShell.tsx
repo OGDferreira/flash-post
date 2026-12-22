@@ -6,12 +6,17 @@ import { PushPrompt } from "@/components/PushPrompt";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeftRight,
+  Bell,
+  Bot,
   ChevronDown,
+  Palette,
   Plus,
   LogOut,
   Pin,
   PinOff,
+  Settings,
   Share,
+  UserRound,
   X,
 } from "lucide-react";
 import { buildNavigation, partnerCanOpen } from "./navigation";
@@ -62,6 +67,110 @@ function snoozeInstallPrompt() {
 /** Flash Adm: the platform admin area, same Flash mark. */
 function AdminEmblem({ className = "" }: { className?: string }) {
   return <img alt="Flash Adm" className={`${className} object-contain`} draggable={false} src="/brand/flash-emblem.svg" />;
+}
+
+type ProfileHeaderPillProps = {
+  user: { full_name?: string; nickname?: string; avatar_url?: string | null; role?: string } | null | undefined;
+  onLogout: () => void;
+  logoutPending: boolean;
+};
+
+function ProfileHeaderPill({ user, onLogout, logoutPending }: ProfileHeaderPillProps) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    function close(e: MouseEvent) {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    }
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, [open]);
+
+  const initials = (user?.full_name || user?.nickname || "F").slice(0, 1).toUpperCase();
+
+  return (
+    <div className="relative ml-auto shrink-0" ref={ref}>
+      <button
+        aria-expanded={open}
+        aria-haspopup="true"
+        aria-label="Perfil e configurações"
+        className="flex items-center gap-2 rounded-full border border-glass-edge bg-glass-fill px-2 py-1.5 transition hover:bg-well"
+        onClick={() => setOpen((v) => !v)}
+        type="button"
+      >
+        {user?.avatar_url ? (
+          <img alt="" className="size-7 rounded-full object-cover" src={user.avatar_url} />
+        ) : (
+          <span className="grid size-7 place-items-center rounded-full bg-brand-soft text-xs font-semibold text-accent">
+            {initials}
+          </span>
+        )}
+        <span className="hidden max-w-[100px] truncate text-sm font-medium text-fg lg:block">
+          {user?.full_name ?? user?.nickname}
+        </span>
+        <ChevronDown className={`hidden text-muted transition-transform lg:block ${open ? "rotate-180" : ""}`} size={14} />
+      </button>
+
+      {open && (
+        <div className="dashboard-card absolute right-0 top-full z-50 mt-2 w-56 rounded-2xl p-2 shadow-2xl">
+          {/* User info */}
+          <div className="flex items-center gap-3 px-3 py-2.5">
+            {user?.avatar_url ? (
+              <img alt="" className="size-10 rounded-full object-cover" src={user.avatar_url} />
+            ) : (
+              <span className="grid size-10 shrink-0 place-items-center rounded-full bg-brand-soft text-sm font-semibold text-accent">
+                {initials}
+              </span>
+            )}
+            <div className="min-w-0">
+              <p className="truncate text-sm font-semibold text-fg">{user?.full_name}</p>
+              <p className="truncate text-[11px] text-muted">@{user?.nickname}</p>
+            </div>
+          </div>
+          <div className="my-1 h-px bg-line-soft" />
+          <Link
+            className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-fg hover:bg-well"
+            to="/profile"
+            onClick={() => setOpen(false)}
+          >
+            <UserRound size={15} className="text-muted" /> Perfil
+          </Link>
+          <Link
+            className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-fg hover:bg-well"
+            to="/feature/notifications"
+            onClick={() => setOpen(false)}
+          >
+            <Bell size={15} className="text-muted" /> Notificações
+          </Link>
+          <Link
+            className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-fg hover:bg-well"
+            to="/profile#aparencia"
+            onClick={() => setOpen(false)}
+          >
+            <Palette size={15} className="text-muted" /> Temas e cores
+          </Link>
+          <Link
+            className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-fg hover:bg-well"
+            to="/feature/settings"
+            onClick={() => setOpen(false)}
+          >
+            <Settings size={15} className="text-muted" /> Configurações
+          </Link>
+          <div className="my-1 h-px bg-line-soft" />
+          <button
+            className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-danger hover:bg-danger-soft disabled:opacity-50"
+            disabled={logoutPending}
+            onClick={onLogout}
+            type="button"
+          >
+            <LogOut size={15} /> Sair
+          </button>
+        </div>
+      )}
+    </div>
+  );
 }
 
 export function AppShell() {
@@ -265,7 +374,7 @@ export function AppShell() {
     partnerPermissions: partnerMe.data?.permissions,
     platformAppBlocked: user?.platform_app_blocked,
   });
-  // Unread notices, shown as a counter on "Avisos" (they no longer sit on the panel).
+  // Unread notices shown on the Notificações nav item.
   const unreadNotices = useNotices(!isAdminRoute).data?.unread ?? 0;
   // The phone bar holds a few shortcuts; everything else lives in "Mais", grouped.
   const sidebarDirect = navigation.groups.length === 0 ? navigation.direct : [];
@@ -482,9 +591,9 @@ export function AppShell() {
                 <span className="max-w-[170px] flex-1 overflow-hidden whitespace-nowrap lg:max-w-0 lg:opacity-0 lg:transition-[max-width,opacity] lg:duration-300 lg:group-data-[open=true]:max-w-[170px] lg:group-data-[open=true]:opacity-100">
                   {label}
                 </span>
-                {to === "/avisos" && unreadNotices > 0 && (
+                {(to === "/avisos" || to === "/feature/notifications") && unreadNotices > 0 && (
                   <span
-                    aria-label={`${unreadNotices} avisos não lidos`}
+                    aria-label={`${unreadNotices} notificações não lidas`}
                     className="grid min-w-5 shrink-0 place-items-center rounded-full bg-brand px-1.5 text-[10px] font-semibold text-white"
                   >
                     {unreadNotices > 99 ? "99+" : unreadNotices}
@@ -596,24 +705,36 @@ export function AppShell() {
       </aside>
       <div className={`transition-[padding] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${pinned ? "lg:pl-[252px]" : "lg:pl-[68px]"}`}>
         <header className="app-shell-header glass-bar sticky top-0 z-20 flex items-center justify-between !border-x-0 !border-t-0 px-4 sm:px-6">
-          {/* Like SharkBot: the logo and the name, and the revenue pill. Theme lives in
-              Configurações and the notices in their own tab (Avisos). */}
-          <Link aria-label={APPS[app].name} className="flex min-w-0 flex-1 items-center gap-3" to={isAdminRoute ? "/admin" : APPS[app].home}>
-            {isAdminRoute ? (
-              <>
-                <AdminEmblem className="size-8 shrink-0 lg:hidden" />
-                <span className="falcon-adm-text truncate font-display text-base font-semibold sm:text-lg">Flash Adm</span>
-              </>
-            ) : (
-              <>
-                <BrandLogo app={app} className="size-8 shrink-0 lg:hidden" />
-                <span className="truncate font-display text-base font-semibold text-fg sm:text-lg">{APPS[app].name}</span>
-              </>
-            )}
-          </Link>
-          <div className="app-header-actions flex shrink-0 items-center gap-1 pl-2">
+          {/* Flash Wallet pill — upper left corner */}
+          <div className="flex shrink-0 items-center">
             <RevenueBadge enabled={hasWorkspaceOwnerAccess && !isAdminRoute} />
+            {(!hasWorkspaceOwnerAccess || isAdminRoute) && (
+              <Link aria-label={isAdminRoute ? "Flash Adm" : APPS[app].name} className="flex items-center gap-2" to={isAdminRoute ? "/admin" : APPS[app].home}>
+                {isAdminRoute ? <AdminEmblem className="size-8 shrink-0 lg:hidden" /> : <BrandLogo app={app} className="size-8 shrink-0 lg:hidden" />}
+                <span className={`font-display text-base font-semibold ${isAdminRoute ? "falcon-adm-text" : "text-fg"} lg:hidden`}>{isAdminRoute ? "Flash Adm" : APPS[app].name}</span>
+              </Link>
+            )}
           </div>
+
+          {/* Mobile: centered platform title "Flash Post | Flash Bot" */}
+          {!isAdminRoute && hasWorkspaceOwnerAccess && (
+            <Link
+              aria-label="Ir ao painel"
+              className="absolute left-1/2 -translate-x-1/2 flex items-center gap-2 lg:hidden"
+              to={APPS[app].home}
+            >
+              <BrandLogo app={app} className="size-7 shrink-0" />
+              <span className="font-display text-sm font-semibold text-fg">
+                Flash <span className="text-muted">|</span>{" "}
+                <span className={app === "bot" ? "text-[hsl(275,100%,65%)]" : "text-accent"}>
+                  {app === "bot" ? "Bot" : "Post"}
+                </span>
+              </span>
+            </Link>
+          )}
+
+          {/* Right: profile pill */}
+          <ProfileHeaderPill user={user} onLogout={() => logout.mutate()} logoutPending={logout.isPending} />
         </header>
         <main className="app-shell-content min-h-[calc(100dvh-72px)] w-full px-4 py-4 sm:px-6 sm:py-6">
           <PushPrompt />
@@ -624,6 +745,19 @@ export function AppShell() {
           </div>
         </main>
       </div>
+      {/* Support FAB — fixed bottom-left, robot icon → opens WhatsApp/phone */}
+      <a
+        aria-label="Suporte Flash"
+        className="support-fab [body[data-flow-editor]_&]:hidden"
+        href="https://wa.me/5527999384259"
+        rel="noopener noreferrer"
+        target="_blank"
+        title="Suporte"
+      >
+        <span className="support-fab-inner">
+          <Bot size={20} strokeWidth={1.8} />
+        </span>
+      </a>
       <RefreshFab />
       {hasWorkspaceOwnerAccess && !isAdminRoute && (
         // Phones: the other tool is one tap away in the bottom-right corner (refresh sits on the left).
