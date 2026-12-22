@@ -730,6 +730,16 @@ function GatewayModal({ data, gateway, onClose }: { data: GatewayState; gateway:
               <CopyField hint="Cadastre no painel da Stripe em Developers → Webhooks (evento checkout.session.completed)." label="URL do webhook" value={data.admin.stripe_webhook_url} />
             )}
           </div>
+        ) : gateway === "nexuspag" ? (
+          <div className="space-y-3">
+            <p className="rounded-xl border border-line-soft px-3 py-2 text-xs leading-5 text-muted">
+              A integração é gerenciada pelo administrador. As cobranças dos seus funis usam uma subconta NexusPag própria da operação,
+              com repasses de comissão e taxas processados automaticamente.
+            </p>
+            {data.admin?.nexuspag_webhook_url && (
+              <CopyField hint="Cadastre no painel NexusPag em Integrações -> Webhooks -> + Endpoint." label="URL do webhook" value={data.admin.nexuspag_webhook_url} />
+            )}
+          </div>
         ) : (
           <>
             {data.is_admin ? (
