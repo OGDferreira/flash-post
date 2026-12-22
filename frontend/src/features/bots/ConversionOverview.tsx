@@ -1,7 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { Activity, CalendarDays, CircleDollarSign, Clock, Handshake, Plus, Receipt, TrendingUp, Users, X, Zap } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { Activity, CircleDollarSign, Clock, Handshake, Plus, Receipt, TrendingUp, Users, X, Zap } from "lucide-react";
+import { useState, useMemo, type ReactNode } from "react";
+
+import { useAuth } from "@/features/auth/AuthProvider";
 
 import { PeriodFilter, isPeriodReady, periodParams, type MetricsPeriod } from "@/features/analytics/period";
 import { apiRequest } from "@/services/api";
@@ -326,9 +328,7 @@ function FaturamentoHeroCard({
 }) {
   const paidShare = t?.conversion ?? 0;
   return (
-    <div className="dashboard-card relative overflow-hidden rounded-2xl p-5" style={{ background: "linear-gradient(135deg, hsl(275 100% 65% / 0.12) 0%, transparent 60%)" }}>
-      {/* Flash color gradient overlay */}
-      <div className="pointer-events-none absolute inset-0 rounded-2xl" style={{ background: "linear-gradient(135deg, hsl(275 100% 65% / 0.08) 0%, hsl(275 100% 50% / 0.04) 40%, transparent 70%)" }} />
+    <div className="dashboard-card relative overflow-hidden rounded-2xl p-5">
       {/* Decorative mini sparkline — background, right side */}
       <div className="pointer-events-none absolute inset-y-0 right-0 w-2/5 opacity-20">
         <ResponsiveContainer height="100%" width="100%">
@@ -460,6 +460,7 @@ function StartsHeroCard({
 /** Flash home: reference-style stacked KPI cards + 30-day chart + extras. */
 export function ConversionOverview({ period, onPeriod }: { period: MetricsPeriod; onPeriod: (value: MetricsPeriod) => void }) {
   const [showPlans, setShowPlans] = useState(false);
+  const { user } = useAuth();
   const stats = useBotStats(period);
   const chart = useBotStats({ period: "30d", start: "", end: "" });
   const partners = usePartnerTotals(period);
@@ -477,14 +478,34 @@ export function ConversionOverview({ period, onPeriod }: { period: MetricsPeriod
   const showCommission = (chart.data?.totals.commission ?? 0) > 0;
   const peak = Math.max(1, ...recent.map((day) => day.leads));
 
+  const greeting = useMemo(() => {
+    const h = new Date().getHours();
+    return h < 12 ? "Bom dia" : h < 18 ? "Boa tarde" : "Boa noite";
+  }, []);
+
+  const dateLabel = useMemo(() => {
+    return new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  }, []);
+
   return (
     <section className="space-y-3">
-      {/* Period filter */}
-      <div className="dashboard-card flex flex-wrap items-center justify-between gap-2 rounded-2xl px-4 py-3">
-        <span className="flex items-center gap-2 text-[11px] font-medium uppercase tracking-[0.16em] text-muted">
-          <CalendarDays size={14} /> Período
-        </span>
-        <PeriodFilter onChange={onPeriod} value={period} />
+      {/* Greeting header */}
+      <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+        <div>
+          <h2 className="text-xl font-bold tracking-tight text-fg sm:text-2xl">
+            {greeting},{" "}
+            <span className="text-accent">{user?.nickname ?? user?.full_name ?? "bem-vindo"}</span>
+            .
+          </h2>
+          <p className="mt-0.5 text-xs capitalize text-muted">{dateLabel}</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="flex items-center gap-1 rounded-full bg-green-500/10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-widest text-green-400">
+            <span className="size-1.5 animate-pulse rounded-full bg-green-400" />
+            Ao vivo
+          </span>
+          <PeriodFilter onChange={onPeriod} value={period} />
+        </div>
       </div>
 
       {/* Hero: Faturamento — full width */}
