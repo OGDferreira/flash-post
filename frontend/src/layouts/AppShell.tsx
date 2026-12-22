@@ -6,13 +6,9 @@ import { PushPrompt } from "@/components/PushPrompt";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeftRight,
-  Bell,
-  Bot,
   ChevronDown,
-  Palette,
   Plus,
   LogOut,
-  Settings,
   Share,
   UserRound,
   X,
@@ -67,107 +63,6 @@ function AdminEmblem({ className = "" }: { className?: string }) {
   return <img alt="Flash Adm" className={`${className} object-contain`} draggable={false} src="/brand/flash-emblem.svg" />;
 }
 
-type ProfileHeaderPillProps = {
-  user: { full_name?: string; nickname?: string; avatar_url?: string | null; role?: string } | null | undefined;
-  onLogout: () => void;
-  logoutPending: boolean;
-  app?: "post" | "bot";
-};
-
-function ProfileHeaderPill({ user, onLogout, logoutPending }: ProfileHeaderPillProps) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    function close(e: MouseEvent) {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
-    }
-    document.addEventListener("mousedown", close);
-    return () => document.removeEventListener("mousedown", close);
-  }, [open]);
-
-  const initials = (user?.full_name || user?.nickname || "F").slice(0, 1).toUpperCase();
-
-  return (
-    <div className="relative shrink-0" ref={ref}>
-      <button
-        aria-expanded={open}
-        aria-haspopup="true"
-        aria-label="Perfil e configurações"
-        className="flex items-center gap-1.5 rounded-full border border-glass-edge bg-glass-fill px-1.5 py-1.5 transition hover:bg-well"
-        onClick={() => setOpen((v) => !v)}
-        type="button"
-      >
-        {user?.avatar_url ? (
-          <img alt="" className="size-7 rounded-full object-cover" src={user.avatar_url} />
-        ) : (
-          <span className="grid size-7 place-items-center rounded-full bg-brand-soft text-xs font-semibold text-accent">
-            {initials}
-          </span>
-        )}
-        <ChevronDown className={`text-muted transition-transform ${open ? "rotate-180" : ""}`} size={13} />
-      </button>
-
-      {open && (
-        <div className="profile-dropdown dashboard-card absolute right-0 top-full z-50 mt-2 w-56 max-w-[calc(100vw-1.5rem)] rounded-2xl p-2 shadow-2xl">
-          {/* User info */}
-          <div className="flex items-center gap-3 px-3 py-2.5">
-            {user?.avatar_url ? (
-              <img alt="" className="size-10 rounded-full object-cover" src={user.avatar_url} />
-            ) : (
-              <span className="grid size-10 shrink-0 place-items-center rounded-full bg-brand-soft text-sm font-semibold text-accent">
-                {initials}
-              </span>
-            )}
-            <div className="min-w-0">
-              <p className="truncate text-sm font-semibold text-fg">{user?.full_name}</p>
-              <p className="truncate text-[11px] text-muted">@{user?.nickname}</p>
-            </div>
-          </div>
-          <div className="my-1 h-px bg-line-soft" />
-          <Link
-            className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-fg hover:bg-well"
-            to="/profile"
-            onClick={() => setOpen(false)}
-          >
-            <UserRound size={15} className="text-muted" /> Perfil
-          </Link>
-          <Link
-            className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-fg hover:bg-well"
-            to="/feature/notifications"
-            onClick={() => setOpen(false)}
-          >
-            <Bell size={15} className="text-muted" /> Notificações
-          </Link>
-          <Link
-            className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-fg hover:bg-well"
-            to="/profile#aparencia"
-            onClick={() => setOpen(false)}
-          >
-            <Palette size={15} className="text-muted" /> Temas e cores
-          </Link>
-          <Link
-            className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-fg hover:bg-well"
-            to="/feature/settings"
-            onClick={() => setOpen(false)}
-          >
-            <Settings size={15} className="text-muted" /> Configurações
-          </Link>
-          <div className="my-1 h-px bg-line-soft" />
-          <button
-            className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-danger hover:bg-danger-soft disabled:opacity-50"
-            disabled={logoutPending}
-            onClick={onLogout}
-            type="button"
-          >
-            <LogOut size={15} /> Sair
-          </button>
-        </div>
-      )}
-    </div>
-  );
-}
 
 export function AppShell() {
   const { user } = useAuth();
@@ -469,18 +364,6 @@ export function AppShell() {
     }
     dismissInstallGuide();
   };
-  // Sidebar nav: group accordion state (desktop)
-  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
-  const toggleSidebarGroup = (id: string) =>
-    setExpandedGroups((prev) => ({ ...prev, [id]: !prev[id] }));
-  // Auto-expand the group that contains the active route
-  useEffect(() => {
-    const activeGroup = navigation.groups.find((g) =>
-      g.items.some(({ to }) => location.pathname === to || location.pathname.startsWith(`${to}/`))
-    );
-    if (activeGroup)
-      setExpandedGroups((prev) => (prev[activeGroup.id] ? prev : { ...prev, [activeGroup.id]: true }));
-  }, [location.pathname, navigation.groups]);
 
   const sidebar = (
     <div className="flex h-full flex-col">
@@ -547,57 +430,21 @@ export function AppShell() {
         {/* Category groups */}
         {navigation.groups.map((group, groupIndex) => {
           const GroupIcon = group.icon;
-          const isGroupExpanded = Boolean(expandedGroups[group.id]);
           const isGroupActive = group.items.some(({ to }) => location.pathname === to || location.pathname.startsWith(`${to}/`));
           return (
             <section key={group.id} className={groupIndex || sidebarDirect.length > 0 || navigation.flat.length > 0 ? "mt-1" : ""}>
-              {/* Desktop: category header button (always visible) */}
-              <button
-                type="button"
-                onClick={() => toggleSidebarGroup(group.id)}
-                className={`hidden lg:flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-colors ${
-                  isGroupActive && !isGroupExpanded ? "text-accent font-medium" : "text-muted hover:text-fg hover:bg-well/50"
-                }`}
+              {/* Desktop: single icon NavLink to first item in group */}
+              <NavLink
+                to={group.items[0]?.to ?? "/dashboard"}
                 title={group.title}
+                className={({ isActive }) =>
+                  `hidden lg:flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-colors ${
+                    isActive || isGroupActive ? "text-accent font-medium" : "text-muted hover:text-fg hover:bg-well/50"
+                  }`
+                }
               >
                 <GroupIcon className="shrink-0" size={17} strokeWidth={1.8} />
-                <span className="max-w-0 flex-1 overflow-hidden whitespace-nowrap text-left opacity-0 transition-[max-width,opacity] duration-300 group-data-[open=true]:max-w-[150px] group-data-[open=true]:opacity-100">
-                  {group.title}
-                </span>
-                <ChevronDown
-                  size={13}
-                  className={`hidden shrink-0 text-muted transition-transform duration-200 group-data-[open=true]:block ${isGroupExpanded ? "rotate-180" : ""}`}
-                />
-              </button>
-
-              {/* Desktop: items — visible when expanded */}
-              <div className={`hidden lg:block overflow-hidden transition-all duration-200 ${isGroupExpanded ? "max-h-[400px] opacity-100" : "max-h-0 opacity-0"}`}>
-                <div className="ml-2 border-l border-line-soft pl-2 py-1 space-y-0.5">
-                  {group.items.map(({ label, to, icon: Icon }) => (
-                    <NavLink
-                      end={to === "/dashboard" || to === "/bot"}
-                      key={to}
-                      to={to}
-                      title={label}
-                      className={({ isActive }) =>
-                        `relative flex min-h-9 items-center gap-2.5 rounded-lg px-2.5 text-sm transition-[color,box-shadow] ${
-                          isActive ? "nm-active font-medium" : "nm-hover text-muted"
-                        }`
-                      }
-                    >
-                      <Icon className="shrink-0" size={15} strokeWidth={1.8} />
-                      <span className="max-w-0 flex-1 overflow-hidden whitespace-nowrap opacity-0 transition-[max-width,opacity] duration-300 group-data-[open=true]:max-w-[150px] group-data-[open=true]:opacity-100">
-                        {label}
-                      </span>
-                      {(to === "/avisos" || to === "/feature/notifications") && unreadNotices > 0 && (
-                        <span aria-label={`${unreadNotices} notificações não lidas`} className="grid min-w-5 shrink-0 place-items-center rounded-full bg-brand px-1.5 text-[10px] font-semibold text-white">
-                          {unreadNotices > 99 ? "99+" : unreadNotices}
-                        </span>
-                      )}
-                    </NavLink>
-                  ))}
-                </div>
-              </div>
+              </NavLink>
 
               {/* Mobile: show all items directly */}
               <div className="lg:hidden space-y-0.5">
@@ -748,10 +595,9 @@ export function AppShell() {
             )}
           </div>
 
-          {/* Right: Flash Wallet pill + profile pill */}
+          {/* Right: faturamento total pill only */}
           <div className="ml-auto flex shrink-0 items-center gap-2">
             <RevenueBadge enabled={hasWorkspaceOwnerAccess && !isAdminRoute} />
-            <ProfileHeaderPill user={user} onLogout={() => logout.mutate()} logoutPending={logout.isPending} app={app} />
           </div>
         </header>
         <main className="app-shell-content min-h-[calc(100dvh-72px)] w-full px-4 py-4 sm:px-6 sm:py-6">
@@ -763,19 +609,6 @@ export function AppShell() {
           </div>
         </main>
       </div>
-      {/* Support FAB — mobile only; on desktop the sidebar nav handles navigation */}
-      <a
-        aria-label="Suporte Flash"
-        className="support-fab lg:hidden [body[data-flow-editor]_&]:hidden"
-        href="https://wa.me/5527999384259"
-        rel="noopener noreferrer"
-        target="_blank"
-        title="Suporte"
-      >
-        <span className="support-fab-inner">
-          <Bot size={20} strokeWidth={1.8} />
-        </span>
-      </a>
       {/* Mobile: person icon FAB bottom-left (replaces refresh) */}
       <Link
         aria-label="Perfil"

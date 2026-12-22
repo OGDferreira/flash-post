@@ -1282,7 +1282,7 @@ aside.glass-bar { box-shadow: 0 8px 32px rgb(0 0 0 / 0.38), var(--glass-hi); }
 
 /* Dashboard cards: GhostX reference design */
 .dashboard-card {
-  background: linear-gradient(145deg, rgb(var(--brand-rgb) / 0.13) 0%, rgba(8,6,14,0.94) 65%);
+  background: linear-gradient(145deg, rgb(var(--brand-rgb) / 0.20) 0%, rgba(5,4,14,0.96) 65%);
   border: 1px solid rgb(var(--brand-rgb) / 0.18);
   box-shadow: 0 17px 45px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.05);
   -webkit-backdrop-filter: blur(22px) saturate(150%);
@@ -1369,12 +1369,19 @@ html[data-app="bot"] body::before {
 }
 
 html[data-app="bot"] .dashboard-card {
-  background: linear-gradient(145deg, rgba(18,13,34,0.90) 0%, rgba(5,4,14,0.93) 100%);
-  border: 1px solid rgba(143, 29, 255, 0.22);
+  background: linear-gradient(145deg, rgb(var(--brand-rgb) / 0.18) 0%, rgba(5,4,14,0.96) 70%);
+  border: 1px solid rgb(var(--brand-rgb) / 0.25);
 }
 html[data-app="bot"] .dashboard-card:hover {
-  border-color: rgba(168, 107, 255, 0.38);
-  box-shadow: 0 20px 55px rgba(0,0,0,0.40), 0 0 24px rgba(143,29,255,0.12);
+  border-color: rgb(var(--brand-rgb) / 0.42);
+  box-shadow: 0 20px 55px rgba(0,0,0,0.40), 0 0 24px rgb(var(--brand-rgb) / 0.14);
+}
+
+/* FlashBot mobile: cards slightly more compact */
+@media (max-width: 768px) {
+  html[data-app="bot"] .dashboard-card {
+    padding: 0.75rem !important;
+  }
 }
 
 /* FlashBot mobile: cards slightly more compact */
