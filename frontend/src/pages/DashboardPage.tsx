@@ -502,9 +502,9 @@ export function DashboardPage({ partner = false, belowTop, showAccounts = true, 
 
   return (
     <div className="dashboard-ambient min-h-[calc(100vh-144px)] w-full space-y-4">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <GreetingClock nickname={user?.nickname} />
-        <div aria-label="Filtrar por período" className="dashboard-periods shrink-0" role="group">
+        <div aria-label="Filtrar por período" className="dashboard-periods" role="group">
           {periodOptions.map(({ value, label }) => (
             <button
               aria-pressed={period === value}

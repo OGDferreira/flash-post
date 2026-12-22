@@ -938,13 +938,14 @@ html:not([data-theme="light"]) .dashboard-date-range input { color-scheme: dark;
   }
 
   .dashboard-periods {
-    width: auto;
-    justify-content: flex-end;
+    width: 100%;
+    justify-content: space-between;
   }
 
   .dashboard-periods button {
+    flex: 1 1 0;
     min-width: 0;
-    padding: 0 7px;
+    padding: 0 4px;
     font-size: 10px;
     white-space: nowrap;
   }
@@ -2069,6 +2070,23 @@ aside.glass-bar { background: var(--glass-fill-strong); box-shadow: none; }
 }
 @media (hover: hover) {
   .dashboard-card:hover, .glass-panel:hover { border-color: var(--glass-edge-hover); transform: translateY(-2px); }
+}
+
+/* Cards: translucent frosted glass tinted with the panel's brand color. */
+.dashboard-card {
+  background:
+    linear-gradient(150deg, rgb(var(--brand-rgb) / 0.10), rgb(var(--brand-rgb) / 0.02) 62%),
+    rgb(10 10 14 / 0.42);
+  border: 1px solid rgb(var(--brand-rgb) / 0.14);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+  backdrop-filter: blur(20px) saturate(150%);
+}
+.dashboard-card:hover { border-color: rgb(var(--brand-rgb) / 0.26); }
+html[data-theme="light"] .dashboard-card {
+  background:
+    linear-gradient(150deg, rgb(var(--brand-rgb) / 0.08), rgb(var(--brand-rgb) / 0.015) 62%),
+    rgb(255 255 255 / 0.55);
+  border: 1px solid rgb(var(--brand-rgb) / 0.16);
 }
 
 .bg-surface,

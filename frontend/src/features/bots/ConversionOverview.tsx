@@ -154,7 +154,7 @@ function usePartnerTotals(period: MetricsPeriod) {
 
 function StatCard({ icon, title, action, children }: { icon: ReactNode; title: string; action?: ReactNode; children: ReactNode }) {
   return (
-    <div className="dashboard-card flex min-h-[150px] flex-col rounded-2xl p-4">
+    <div className="dashboard-card flex flex-col rounded-2xl p-4">
       <div className="mb-3 flex items-center gap-2">
         <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-surface-inset text-accent">{icon}</span>
         <h3 className="flex-1 text-sm font-semibold text-fg">{title}</h3>
@@ -320,7 +320,7 @@ function FaturamentoHeroCard({
 }) {
   const paidShare = t?.conversion ?? 0;
   return (
-    <div className="dashboard-card flex min-h-[150px] flex-col rounded-2xl p-4">
+    <div className="dashboard-card flex flex-col rounded-2xl p-4">
       <div className="mb-3 flex items-center gap-2">
         <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-surface-inset text-accent">
           <CircleDollarSign size={16} />
@@ -397,18 +397,22 @@ function StartsHeroCard({
         <h3 className="text-sm font-semibold text-fg">Starts</h3>
       </div>
 
-      <p className="text-3xl font-bold text-fg">{t ? count(t.leads) : "—"}</p>
-      {conversionPct && (
-        <p className="mt-0.5 text-[11px] text-muted">
-          <span className="font-semibold text-accent">{conversionPct}%</span> viram venda
-        </p>
-      )}
-      <p className="mt-1 text-[11px] text-muted">
-        POR VENDA{" "}
-        <span className="font-semibold text-fg">
-          {t && t.sales ? count(Math.round(t.leads / t.sales)) : "—"}
-        </span>
-      </p>
+      <div className="flex flex-wrap items-end gap-x-4 gap-y-1">
+        <p className="text-3xl font-bold leading-none text-fg">{t ? count(t.leads) : "—"}</p>
+        <div className="text-[11px] text-muted">
+          {conversionPct && (
+            <p>
+              <span className="font-semibold text-accent">{conversionPct}%</span> viram venda
+            </p>
+          )}
+          <p>
+            POR VENDA{" "}
+            <span className="font-semibold text-fg">
+              {t && t.sales ? count(Math.round(t.leads / t.sales)) : "—"}
+            </span>
+          </p>
+        </div>
+      </div>
 
       <StartsBars days={recent} peak={peak} />
     </div>
@@ -466,16 +470,36 @@ export function ConversionOverview({ period, onPeriod }: { period: MetricsPeriod
 
       {showPlans && <PlansBreakdownModal period={period} onClose={() => setShowPlans(false)} />}
 
-      {/* 4 stat cards in a row */}
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      {/* 4 stat cards — 2 per row on mobile, 4 on desktop */}
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <FaturamentoHeroCard t={t} recent={recent} onShowPlans={() => setShowPlans(true)} />
         <ConversaoCard t={t} pix={pix} />
         <StartsHeroCard t={t} recent={recent} peak={peak} />
         <SalesByHourCard period={period} />
       </div>
 
-      {/* 30-day performance chart */}
-      <div className="dashboard-card flex flex-col rounded-2xl p-4">
+      {/* Partners (super admin): right below the 4 cards */}
+      {partnerRows.length > 0 && (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <StatCard icon={<Handshake size={16} />} title="Vendas dos sócios">
+            <p className="text-2xl font-bold text-fg">{money(partnerRevenue)}</p>
+            <p className="mt-auto pt-3 text-[10px] text-muted">
+              {count(partnerSales)} {partnerSales === 1 ? "venda" : "vendas"} de {count(partnerRows.length)}{" "}
+              {partnerRows.length === 1 ? "sócio" : "sócios"} · {stats.data?.period_label ?? ""}
+            </p>
+          </StatCard>
+          <StatCard icon={<Users size={16} />} title="Comissão recebida">
+            <p className="text-2xl font-bold text-success">{money(commission)}</p>
+            <p className="mt-auto pt-3 text-[10px] text-muted">
+              {partnerRevenue > 0 ? `${((100 * commission) / partnerRevenue).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}% do faturamento deles` : "Comissão dos sócios"}
+            </p>
+          </StatCard>
+        </div>
+      )}
+
+      {/* Performance chart + Log de leads side by side */}
+      <div className="grid gap-3 lg:grid-cols-3">
+      <div className="dashboard-card flex flex-col rounded-2xl p-4 lg:col-span-2">
         <div className="mb-2 flex items-center gap-2">
           <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-surface-inset text-accent">
             <Activity size={16} />
@@ -532,31 +556,13 @@ export function ConversionOverview({ period, onPeriod }: { period: MetricsPeriod
           </ResponsiveContainer>
         </div>
       </div>
-
-      {/* Partners */}
-      {partnerRows.length > 0 && (
-        <div className="grid gap-3 sm:grid-cols-2">
-          <StatCard icon={<Handshake size={16} />} title="Vendas dos sócios">
-            <p className="text-2xl font-bold text-fg">{money(partnerRevenue)}</p>
-            <p className="mt-auto pt-3 text-[10px] text-muted">
-              {count(partnerSales)} {partnerSales === 1 ? "venda" : "vendas"} de {count(partnerRows.length)}{" "}
-              {partnerRows.length === 1 ? "sócio" : "sócios"} · {stats.data?.period_label ?? ""}
-            </p>
-          </StatCard>
-          <StatCard icon={<Users size={16} />} title="Comissão recebida">
-            <p className="text-2xl font-bold text-success">{money(commission)}</p>
-            <p className="mt-auto pt-3 text-[10px] text-muted">
-              {partnerRevenue > 0 ? `${((100 * commission) / partnerRevenue).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}% do faturamento deles` : "Comissão dos sócios"}
-            </p>
-          </StatCard>
-        </div>
-      )}
+        <ActivityLog />
+      </div>
 
       {/* Recent transactions */}
       <RecentTransactionsCard />
 
-      <div className="grid gap-3 lg:grid-cols-2 xl:grid-cols-3">
-        <ActivityLog />
+      <div className="grid gap-3 sm:grid-cols-2">
         <NextAward />
         <PartnersRanking period={period} />
       </div>
