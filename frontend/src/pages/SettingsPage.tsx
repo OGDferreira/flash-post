@@ -128,17 +128,26 @@ function PastSalesCard() {
   );
 }
 
-type AppIcon = "dark" | "blue" | "purple";
+type AppIcon = "dark" | "blue" | "purple" | "azul" | "roxo" | "rosa" | "vermelho" | "laranja" | "verde" | "ciano" | "galaxy";
 const APP_ICONS: { id: AppIcon; label: string; src: string }[] = [
-  { id: "dark", label: "Escuro", src: "/brand/flash-icon-dark-180.png" },
-  { id: "blue", label: "Azul", src: "/brand/apple-touch-icon.png" },
-  { id: "purple", label: "Roxo", src: "/brand/flash-icon-purple-180.png" },
+  { id: "dark",     label: "Escuro",   src: "/brand/flash-icon-dark-180.png" },
+  { id: "blue",     label: "Azul",     src: "/brand/apple-touch-icon.png" },
+  { id: "azul",     label: "Azul tema",src: "/brand/flash-icon-azul-180.png" },
+  { id: "roxo",     label: "Roxo",     src: "/brand/flash-icon-roxo-180.png" },
+  { id: "rosa",     label: "Rosa",     src: "/brand/flash-icon-rosa-180.png" },
+  { id: "vermelho", label: "Vermelho", src: "/brand/flash-icon-vermelho-180.png" },
+  { id: "laranja",  label: "Laranja",  src: "/brand/flash-icon-laranja-180.png" },
+  { id: "verde",    label: "Verde",    src: "/brand/flash-icon-verde-180.png" },
+  { id: "ciano",    label: "Ciano",    src: "/brand/flash-icon-ciano-180.png" },
+  { id: "galaxy",   label: "Galaxy",   src: "/brand/flash-icon-galaxy-180.png" },
 ];
+
+const VALID_ICONS = new Set<string>(APP_ICONS.map((i) => i.id));
 
 function readAppIcon(): AppIcon | null {
   try {
     const value = localStorage.getItem("flash-app-icon");
-    return value === "dark" || value === "blue" || value === "purple" ? value : null;
+    return value && VALID_ICONS.has(value) ? (value as AppIcon) : null;
   } catch {
     return null;
   }
@@ -153,8 +162,9 @@ async function applyAppIcon(icon: AppIcon) {
   } catch {
     /* private mode: only this visit */
   }
+  const src = APP_ICONS.find((i) => i.id === icon)?.src ?? "/brand/apple-touch-icon.png";
   const apple = document.querySelector<HTMLLinkElement>('link[rel="apple-touch-icon"]');
-  if (apple) apple.href = icon === "blue" ? "/brand/apple-touch-icon.png" : `/brand/flash-icon-${icon}-180.png`;
+  if (apple) apple.href = src;
   const manifest = document.querySelector<HTMLLinkElement>('link[rel="manifest"]');
   if (manifest) manifest.href = icon === "blue" ? "/manifest.webmanifest" : `/manifest-${icon}.webmanifest`;
   try {
