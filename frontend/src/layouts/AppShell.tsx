@@ -698,14 +698,14 @@ export function AppShell() {
 
   return (
     <div className="min-h-screen bg-transparent text-fg">
-      <aside className="glass-bar group fixed inset-y-0 left-0 z-30 hidden w-[68px] !border-y-0 !border-l-0 transition-[width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] data-[open=true]:w-[252px] lg:block"
+      <aside className="glass-bar group fixed bottom-3 left-3 top-3 z-30 hidden w-[68px] overflow-hidden rounded-2xl transition-[width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] data-[open=true]:w-[252px] lg:block"
         data-open={sidebarOpen}
         onMouseEnter={() => openSoon(true)}
         onMouseLeave={() => openSoon(false)}
       >
         {sidebar}
       </aside>
-      <div className={`transition-[padding] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${pinned ? "lg:pl-[252px]" : "lg:pl-[68px]"}`}>
+      <div className={`transition-[padding] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${pinned ? "lg:pl-[268px]" : "lg:pl-[84px]"}`}>
         <header className="app-shell-header sticky top-0 z-20 flex items-center px-4 sm:px-6">
           {/* Left: logo + name on mobile (desktop uses sidebar) */}
           <div className="flex shrink-0 items-center">

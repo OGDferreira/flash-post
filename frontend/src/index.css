@@ -145,7 +145,7 @@ body {
 }
 
 aside.glass-bar {
-  box-shadow: 8px 0 22px var(--nm-sd);
+  box-shadow: 0 8px 22px var(--nm-sd);
 }
 
 .glass-overlay {
@@ -409,52 +409,15 @@ body::before {
   isolation: isolate;
 }
 
-/* ---------- Animated card border ---------- */
-@property --border-angle {
-  syntax: "<angle>";
-  inherits: false;
-  initial-value: 0deg;
-}
-
-@keyframes border-spin {
-  to { --border-angle: 360deg; }
-}
-
 .dashboard-card {
   position: relative;
   isolation: isolate;
-}
-
-.dashboard-card::after {
-  content: "";
-  position: absolute;
-  inset: -1px;
-  border-radius: inherit;
-  background: conic-gradient(
-    from var(--border-angle),
-    transparent 0%,
-    transparent 70%,
-    rgb(var(--brand-rgb) / 0.55) 85%,
-    transparent 100%
-  );
-  z-index: -1;
-  animation: border-spin 4s linear infinite;
-  opacity: 0;
-  transition: opacity 0.3s ease;
-}
-
-.dashboard-card:hover::after {
-  opacity: 1;
 }
 
 @media (hover: hover) {
   .dashboard-card:hover {
     transform: translateY(-1px);
   }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .dashboard-card::after { animation: none; }
 }
 
 
@@ -1222,7 +1185,7 @@ html[data-theme="light"] body::before {
 
 .glass-modal { background: var(--glass-fill-solid); }
 .glass-bar { box-shadow: 0 8px 26px rgb(0 0 0 / 0.22), var(--glass-hi); }
-aside.glass-bar { box-shadow: 8px 0 26px rgb(0 0 0 / 0.22), var(--glass-hi); }
+aside.glass-bar { box-shadow: 0 8px 32px rgb(0 0 0 / 0.38), var(--glass-hi); }
 
 /* Dashboard cards: dark gradient with brand glow at top-right corner */
 .dashboard-card {
@@ -1605,21 +1568,20 @@ html[data-motion="off"] .support-fab-inner { animation: none; }
    SIDEBAR ENHANCEMENTS
    ===================================================================== */
 aside.glass-bar {
-  border-right: 1px solid var(--glass-edge);
   box-shadow:
-    4px 0 32px rgb(0 0 0 / 0.18),
-    1px 0 0 rgb(255 255 255 / 0.04);
+    0 8px 32px rgb(0 0 0 / 0.38),
+    0 2px 8px rgb(0 0 0 / 0.24);
 }
 
 /* Sidebar nav item — smoother active indicator */
 .nm-active::after {
   content: "";
   position: absolute;
-  left: 0;
+  left: 2px;
   top: 20%;
   bottom: 20%;
   width: 3px;
-  border-radius: 0 3px 3px 0;
+  border-radius: 3px;
   background: var(--color-brand);
   box-shadow: 0 0 10px rgb(var(--brand-rgb) / 0.6);
 }
