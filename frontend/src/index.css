@@ -2323,33 +2323,29 @@ html[data-app="bot"] .falcon-shine { -webkit-mask-image: url("/brand/flash-emble
   background: linear-gradient(135deg, #1e9cfd 0%, #4f6bff 45%, #a020f0 100%);
 }
 
-/* ---- Panel swap: wave sweep when switching FlashPost <-> FlashBot ---- */
+/* ---- Panel swap: soft neutral sheet sliding right->left when switching
+   FlashPost <-> FlashBot. No strong theme color — just the old panel gliding
+   away to reveal the new one underneath. ---- */
 .panel-swap { overflow: hidden; }
 .panel-swap-sheet {
   position: absolute;
-  left: 0;
-  top: 0;
-  width: 100%;
-  height: 100%;
-  background: linear-gradient(180deg, rgb(var(--brand-rgb) / 0.97), rgb(var(--brand-rgb) / 0.80));
-  box-shadow: 0 -20px 60px rgb(var(--brand-rgb) / 0.45);
-  will-change: transform;
-  transform: translateY(100%);
-  animation: panel-swap-sweep 760ms cubic-bezier(0.65, 0, 0.35, 1) forwards;
+  inset: 0;
+  background: rgb(9 10 15 / 0.96);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  box-shadow: 24px 0 60px rgb(0 0 0 / 0.40);
+  will-change: transform, opacity;
+  transform: translateX(0);
+  animation: panel-swap-slide 600ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
 }
-.panel-swap-wave {
-  position: absolute;
-  left: 0;
-  bottom: 100%;
-  width: 100%;
-  height: 90px;
-  display: block;
-  fill: rgb(var(--brand-rgb) / 0.97);
+html[data-app="bot"] .panel-swap-sheet { background: rgb(10 7 16 / 0.96); }
+html[data-theme="light"] .panel-swap-sheet {
+  background: rgb(246 248 252 / 0.97);
+  box-shadow: 24px 0 60px rgb(15 22 40 / 0.14);
 }
-@keyframes panel-swap-sweep {
-  0%   { transform: translateY(100%); }
-  42%  { transform: translateY(0); }
-  58%  { transform: translateY(0); }
-  100% { transform: translateY(-115%); }
+@keyframes panel-swap-slide {
+  0%   { transform: translateX(0); opacity: 1; }
+  72%  { opacity: 1; }
+  100% { transform: translateX(-100%); opacity: 0.55; }
 }
 html[data-motion="off"] .panel-swap { display: none; }

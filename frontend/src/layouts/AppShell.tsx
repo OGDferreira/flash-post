@@ -8,6 +8,7 @@ import { RevenueBadge } from "@/features/wallet/RevenueBadge";
 import { PushPrompt } from "@/components/PushPrompt";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  ArrowLeft,
   ArrowLeftRight,
   Bell,
   ChevronDown,
@@ -16,9 +17,10 @@ import {
   LogOut,
   Share,
   UserRound,
+  Wrench,
   X,
 } from "lucide-react";
-import { buildNavigation, partnerCanOpen } from "./navigation";
+import { buildNavigation, partnerCanOpen, type NavGroup } from "./navigation";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { BrandLogo } from "@/components/BrandLogo";
 import { APPS, appForPath, lastPath, otherApp, rememberPath, type AppId } from "@/lib/brand";
@@ -247,6 +249,16 @@ export function AppShell() {
   const unreadNotices = useNotices(!isAdminRoute).data?.unread ?? 0;
   // The phone bar holds a few shortcuts; everything else lives in "Mais", grouped.
   const sidebarDirect = navigation.groups.length === 0 ? navigation.direct : [];
+  // Desktop rail: every admin link lives inside ONE "Admin" category (a wrench icon that
+  // opens the hover flyout), instead of a long stack of individual admin icons.
+  const adminRailItems = isAdminRoute ? navigation.direct : navigation.admin;
+  const railGroups: NavGroup[] = adminRailItems.length > 0
+    ? [...navigation.groups, { id: "__admin", title: "Admin", icon: Wrench, items: adminRailItems }]
+    : navigation.groups;
+  // In the admin area the rail leads with a "back to panel" shortcut; otherwise the normal direct links.
+  const railDirect = isAdminRoute
+    ? [{ label: "Voltar ao painel", to: "/dashboard", icon: ArrowLeft }]
+    : sidebarDirect;
   const mobileLinks = navigation.direct.slice(0, isAdminRoute ? 4 : 6);
   const mobileOverflow = navigation.direct.slice(mobileLinks.length);
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
@@ -261,21 +273,10 @@ export function AppShell() {
   const [hoveredGroupId, setHoveredGroupId] = useState<string | null>(null);
   const panelTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const openPanel = (id: string) => { clearTimeout(panelTimer.current); setHoveredGroupId(id); };
-  const scheduleClose = () => { panelTimer.current = setTimeout(() => { setHoveredGroupId(null); setSidebarHovered(false); }, 200); };
+  // Generous close delay so there's time to travel from the icon to the flyout and click it.
+  const scheduleClose = () => { panelTimer.current = setTimeout(() => setHoveredGroupId(null), 450); };
   const keepPanel = () => clearTimeout(panelTimer.current);
 
-  const sidebarRef = useRef<HTMLElement>(null);
-  const [sidebarHovered, setSidebarHovered] = useState(false);
-  const [sidebarMouseY, setSidebarMouseY] = useState(0);
-
-  const getDockScale = (groupIndex: number): number => {
-    if (!sidebarHovered) return 1;
-    const itemCenterY = 42 + groupIndex * 44;
-    const dist = Math.abs(sidebarMouseY - itemCenterY);
-    const R = 90;
-    if (dist > R) return 1;
-    return 1 + 0.35 * Math.cos((dist / R) * (Math.PI / 2));
-  };
   useEffect(() => {
     const showToast = (event: Event) => {
       const message = (event as CustomEvent<string>).detail;
@@ -401,7 +402,7 @@ export function AppShell() {
   }, [profileOpen]);
 
   const sidebar = (
-    <div className="flex h-full flex-col">
+    <div className="flex h-full flex-col lg:h-auto">
       {/* Mobile header — logo + close (desktop logo is a separate floating element) */}
       <div className="flex h-[60px] items-center justify-between border-b border-line-soft px-4 lg:hidden">
         <Link
@@ -421,9 +422,9 @@ export function AppShell() {
 
 
       {/* Nav — desktop: category accordion, mobile: flat list */}
-      <nav className="app-sidebar-nav flex-1 overflow-y-auto px-2 py-2">
-        {/* Direct links (admin panel / flat) */}
-        {[sidebarDirect, navigation.flat].filter((links) => links.length > 0).map((links, index) => (
+      <nav className="app-sidebar-nav flex-1 overflow-y-auto px-2 py-2 lg:flex-none">
+        {/* Direct links (back-to-panel in admin / flat) */}
+        {[railDirect, navigation.flat].filter((links) => links.length > 0).map((links, index) => (
           <div className={index ? "mt-2 border-t border-line-soft pt-2" : ""} key={index}>
             {links.map(({ label, to, icon: Icon }) => (
               <NavLink
@@ -446,31 +447,26 @@ export function AppShell() {
           </div>
         ))}
 
-        {/* Category groups */}
-        {navigation.groups.map((group, groupIndex) => {
+        {/* Category groups (includes the Admin category on the desktop rail) */}
+        {railGroups.map((group, groupIndex) => {
           const GroupIcon = group.icon;
           const isGroupActive = group.items.some(({ to }) => location.pathname === to || location.pathname.startsWith(`${to}/`));
+          const isHovered = hoveredGroupId === group.id;
           return (
-            <section key={group.id} className={groupIndex || sidebarDirect.length > 0 || navigation.flat.length > 0 ? "mt-1" : ""}>
-              {/* Desktop: icon (+ label when expanded) NavLink — hover opens the floating panel */}
+            <section key={group.id} className={groupIndex || railDirect.length > 0 || navigation.flat.length > 0 ? "mt-1" : ""}>
+              {/* Desktop: icon-only button — hover opens the floating panel with the labels */}
               <NavLink
                 to={group.items[0]?.to ?? "/dashboard"}
                 title={group.title}
                 onMouseEnter={() => openPanel(group.id)}
                 onMouseLeave={scheduleClose}
                 className={({ isActive }) =>
-                  `hidden lg:flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-all duration-150 ${
-                    sidebarHovered ? "justify-start" : "justify-center"
-                  } ${
-                    isActive || isGroupActive ? "text-accent font-medium" : "text-muted hover:text-fg hover:bg-well/50"
+                  `hidden lg:flex w-full items-center justify-center rounded-xl px-3 py-2.5 transition-colors duration-150 ${
+                    isActive || isGroupActive || isHovered ? "text-accent bg-well/50" : "text-muted hover:text-fg hover:bg-well/50"
                   }`
                 }
-                style={{ transform: `scale(${getDockScale(groupIndex)})`, transformOrigin: "left center" }}
               >
-                <GroupIcon className="shrink-0" size={17} strokeWidth={1.8} />
-                <span className={`whitespace-nowrap overflow-hidden transition-all duration-150 ${sidebarHovered ? "max-w-[140px] opacity-100" : "max-w-0 opacity-0"}`}>
-                  {group.title}
-                </span>
+                <GroupIcon className="shrink-0" size={18} strokeWidth={1.8} />
               </NavLink>
 
               {/* Mobile: show all items directly */}
@@ -502,32 +498,6 @@ export function AppShell() {
           );
         })}
 
-        {/* Admin links */}
-        {navigation.admin.length > 0 && (
-          <div className="mt-2 border-t border-line-soft pt-2">
-            <p className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted lg:opacity-0 lg:group-data-[open=true]:opacity-100">
-              Administração
-            </p>
-            {navigation.admin.map(({ label, to, icon: Icon }) => (
-              <NavLink
-                end={to === "/admin"}
-                key={to}
-                to={to}
-                title={label}
-                className={({ isActive }) =>
-                  `relative flex min-h-10 items-center gap-3 rounded-xl px-3 text-sm transition-[color,box-shadow] ${
-                    isActive ? "nm-active font-medium" : "nm-hover text-muted"
-                  }`
-                }
-              >
-                <Icon className="shrink-0" size={17} strokeWidth={1.8} />
-                <span className="max-w-[170px] flex-1 overflow-hidden whitespace-nowrap lg:max-w-0 lg:opacity-0 lg:transition-[max-width,opacity] lg:duration-300 lg:group-data-[open=true]:max-w-[170px] lg:group-data-[open=true]:opacity-100">
-                  {label}
-                </span>
-              </NavLink>
-            ))}
-          </div>
-        )}
       </nav>
 
       {/* Bottom: app switch + user — hidden on desktop (sidebar shows icons only) */}
@@ -618,23 +588,20 @@ export function AppShell() {
       {/* Wave sweep when switching FlashPost <-> FlashBot */}
       <PanelSwapTransition app={app} />
       <aside
-        ref={sidebarRef}
-        className={`glass-bar edge-orbit fixed bottom-3 left-3 top-3 z-30 hidden overflow-hidden rounded-2xl lg:block transition-all duration-200 ease-out ${sidebarHovered ? "w-[220px]" : "w-[68px]"}`}
-        onMouseEnter={() => { clearTimeout(panelTimer.current); setSidebarHovered(true); }}
+        className="glass-bar fixed left-3 top-1/2 z-30 hidden w-[68px] max-h-[calc(100dvh-24px)] -translate-y-1/2 overflow-y-auto rounded-2xl lg:block"
+        onMouseEnter={() => clearTimeout(panelTimer.current)}
         onMouseLeave={scheduleClose}
-        onMouseMove={(e) => setSidebarMouseY(e.clientY)}
       >
         {sidebar}
       </aside>
-      {hoveredGroupId && navigation.groups.find(g => g.id === hoveredGroupId) && (
+      {hoveredGroupId && railGroups.find(g => g.id === hoveredGroupId) && (
         <div
-          className="sidebar-panel-enter glass-bar fixed bottom-3 top-3 z-[29] hidden w-[200px] overflow-y-auto rounded-2xl p-2 lg:block"
-          style={{ left: sidebarHovered ? "236px" : "84px" }}
+          className="sidebar-panel-enter glass-bar fixed left-[84px] top-1/2 z-[29] hidden max-h-[calc(100dvh-24px)] w-[210px] -translate-y-1/2 overflow-y-auto rounded-2xl p-2 lg:block"
           onMouseEnter={keepPanel}
           onMouseLeave={scheduleClose}
         >
           {(() => {
-            const group = navigation.groups.find(g => g.id === hoveredGroupId)!;
+            const group = railGroups.find(g => g.id === hoveredGroupId)!;
             return (
               <>
                 <p className="px-3 pb-1.5 pt-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">{group.title}</p>
@@ -659,7 +626,7 @@ export function AppShell() {
           })()}
         </div>
       )}
-      <div className={`transition-all duration-200 ${sidebarHovered ? "lg:pl-[252px]" : "lg:pl-[84px]"}`}>
+      <div className="lg:pl-[84px]">
         <header className="app-shell-header sticky top-0 z-20 flex items-center px-4 sm:px-6">
           {/* Left: logo + name on mobile (desktop uses sidebar) */}
           <div className="flex shrink-0 items-center">
