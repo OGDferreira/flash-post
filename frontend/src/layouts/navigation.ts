@@ -209,16 +209,11 @@ const botGroups: NavGroup[] = [
     items: [{ label: "Gateways", to: "/bot/gateways", icon: CreditCard }],
   },
   {
-    id: "bot-socios",
-    title: "Sócios e comissões",
-    icon: Handshake,
-    items: [{ label: "Sócios, convites e comissões", short: "Sócios", to: "/feature/affiliates", icon: Handshake }],
-  },
-  {
-    id: "bot-parceiros-bot",
-    title: "Parceiros do bot",
+    id: "bot-socios-parceiros",
+    title: "Sócios e parceiros",
     icon: Handshake,
     items: [
+      { label: "Sócios, convites e comissões", short: "Sócios", to: "/feature/affiliates", icon: Handshake },
       { label: "Parceiros do bot", short: "Parceiros", to: "/bot/parceiros", icon: Handshake },
       { label: "Bots de parceiros", short: "De parceiros", to: "/bot/bots-compartilhados", icon: Share2 },
     ],
