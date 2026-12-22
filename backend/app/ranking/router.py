@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.analytics.periods import AnalyticsPeriod, period_bounds, period_label
 from app.auth.dependencies import DbSession, SuperAdminUser, WorkspaceMemberAccess
 from app.core.time import local_date, utc_now
-from app.models import InstagramAccountDailyViews, TgOrder, User, Workspace
+from app.models import InstagramAccount, InstagramAccountDailyViews, TgOrder, User, Workspace
 from app.models.sharkbot import SharkTransaction
 
 router = APIRouter(prefix="/api/rankings", tags=["Rankings"])
@@ -71,6 +71,35 @@ async def views_ranking(
         position += 1
         ranking.append(_entry(user, position, views=int(views or 0)))
     return {"period_label": period_label(start, end), "ranking": ranking}
+
+
+@router.get("/accounts")
+async def accounts_ranking(
+    _access: WorkspaceMemberAccess,
+    db: DbSession,
+    limit: int = Query(default=20, ge=1, le=100),
+) -> dict:
+    """Users with the most Instagram accounts connected right now (current snapshot)."""
+    total = func.count(InstagramAccount.id)
+    query = (
+        select(Workspace.owner_id, total)
+        .join(Workspace, Workspace.id == InstagramAccount.workspace_id)
+        .where(InstagramAccount.status == "connected")
+        .group_by(Workspace.owner_id)
+        .having(total > 0)
+        .order_by(total.desc())
+        .limit(limit)
+    )
+    rows = (await db.execute(query)).all()
+    users = await _users(db, [owner for owner, _count in rows])
+    ranking, position = [], 0
+    for owner, accounts in rows:
+        user = users.get(owner)
+        if user is None:
+            continue
+        position += 1
+        ranking.append(_entry(user, position, accounts=int(accounts or 0)))
+    return {"period_label": "Agora", "ranking": ranking}
 
 
 @router.get("/revenue")

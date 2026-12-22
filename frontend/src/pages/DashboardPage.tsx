@@ -1,5 +1,5 @@
 import { ComparisonBadge, ConnectedAccountsCard, PerformanceChart, usePerformance } from "@/features/dashboard/FlashPanelParts";
-import { ViewsRankingCard } from "@/features/rankings/RankingLists";
+import { AccountsRankingCard, ViewsRankingCard } from "@/features/rankings/RankingLists";
 import { isPeriodReady, periodParams, type MetricsPeriod } from "@/features/analytics/period";
 import { usePartnerMe } from "@/features/partners/api";
 import { useRef, useState, type ReactNode } from "react";
@@ -611,9 +611,10 @@ export function DashboardPage({ partner = false, belowTop, showAccounts = true, 
         {showAccounts && <ConnectedAccountsCard summary={summary.data} />}
       </div>
       {belowTop}
-      <div className={`grid gap-4 ${showRanking ? "lg:grid-cols-2" : ""}`}>
-        {showRanking && <ViewsRankingCard period={rankingPeriod} />}
+      <div className={`grid gap-4 ${showRanking ? "lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]" : ""}`}>
         <PerformanceChart period={rankingPeriod} />
+        {showRanking && <ViewsRankingCard period={rankingPeriod} />}
+        {showRanking && <AccountsRankingCard />}
       </div>
     </div>
   );

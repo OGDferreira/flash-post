@@ -273,7 +273,7 @@ function RecentTransactionsCard() {
   const rows = data?.rows ?? [];
 
   return (
-    <div className="dashboard-card flex flex-col rounded-2xl p-4 xl:col-span-3">
+    <div className="dashboard-card flex flex-col rounded-2xl p-4">
       <div className="mb-3 flex items-center gap-2">
         <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-surface-inset text-accent">
           <Receipt size={16} />
@@ -557,10 +557,9 @@ export function ConversionOverview({ period, onPeriod }: { period: MetricsPeriod
         <ActivityLog />
       </div>
 
-      {/* Recent transactions */}
-      <RecentTransactionsCard />
-
-      <div className="grid gap-3 sm:grid-cols-2">
+      {/* Recent transactions + awards + ranking, three in a row */}
+      <div className="grid gap-3 lg:grid-cols-3">
+        <RecentTransactionsCard />
         <NextAward />
         <PartnersRanking period={period} />
       </div>
