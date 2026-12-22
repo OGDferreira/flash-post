@@ -1,9 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { CircleDollarSign, Eye, type LucideIcon } from "lucide-react";
+import { useState } from "react";
 
 import { Avatar } from "@/components/Avatar";
 import { ErrorState, LoadingState } from "@/components/PageState";
-import { isPeriodReady, periodParams, type MetricsPeriod } from "@/features/analytics/period";
+import { PeriodFilter, isPeriodReady, periodParams, type MetricsPeriod } from "@/features/analytics/period";
 import { apiRequest } from "@/services/api";
 
 type RankedUser = {
@@ -112,10 +113,11 @@ export function RevenueRankingList({ period, limit = 20 }: { period: MetricsPeri
   );
 }
 
-/** Dashboard side card: top users by views in the dashboard's period. */
-export function ViewsRankingCard({ period }: { period: MetricsPeriod }) {
-  const ranking = useViewsRanking(period, 5);
-  const count = ranking.data?.ranking.length ?? 0;
+/** Dashboard side card: top users by views with its own period selector. */
+export function ViewsRankingCard({ period: parentPeriod }: { period: MetricsPeriod }) {
+  const [localPeriod, setLocalPeriod] = useState<MetricsPeriod>(parentPeriod);
+  const ranking = useViewsRanking(localPeriod, 5);
+  const rowCount = ranking.data?.ranking.length ?? 0;
   return (
     <article className="dashboard-card h-full rounded-xl p-4">
       <div className="flex items-start justify-between">
@@ -123,13 +125,15 @@ export function ViewsRankingCard({ period }: { period: MetricsPeriod }) {
           <p className="text-xs font-medium uppercase tracking-[0.12em] text-accent">Flash</p>
           <h2 className="mt-1 text-base font-semibold text-fg">Ranking de visualizações</h2>
         </div>
-        {count > 0 && (
+        {rowCount > 0 && (
           <span className="rounded-full bg-brand-soft px-2.5 py-0.5 text-xs font-semibold text-accent tabular-nums">
-            {count} conta{count !== 1 ? "s" : ""}
+            {rowCount} conta{rowCount !== 1 ? "s" : ""}
           </span>
         )}
       </div>
-      <p className="mb-4 mt-1 text-xs text-muted">Usuários com mais visualizações no período</p>
+      <div className="mt-2 mb-3">
+        <PeriodFilter showCustom={false} value={localPeriod} onChange={setLocalPeriod} />
+      </div>
       {ranking.isLoading ? (
         <p className="text-sm text-muted">Carregando…</p>
       ) : ranking.error || !ranking.data ? (

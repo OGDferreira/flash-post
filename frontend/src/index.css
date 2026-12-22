@@ -345,13 +345,14 @@ aside.glass-bar {
   overflow: visible;
 }
 
-/* Profile dropdown escapes the header's clip context on mobile */
+/* Profile dropdown escapes the header's clip context on mobile — centered */
 @media (max-width: 1024px) {
   .profile-dropdown {
     position: fixed;
     top: calc(72px + env(safe-area-inset-top) + 4px);
-    right: 12px;
-    left: auto;
+    left: 50%;
+    transform: translateX(-50%);
+    right: auto;
     width: min(224px, calc(100vw - 24px));
     max-width: none;
   }
@@ -1358,6 +1359,15 @@ html[data-galaxy] .dashboard-card::after {
   border-color: rgb(var(--brand-rgb) / 0.55);
 }
 
+html[data-app="bot"] body::before {
+  background:
+    radial-gradient(ellipse at 18% 22%, rgb(var(--brand-rgb) / 0.21), transparent 36%),
+    radial-gradient(ellipse at 82% 12%, rgb(var(--brand-rgb) / 0.11), transparent 32%),
+    radial-gradient(ellipse at 65% 88%, rgb(var(--brand-rgb) / 0.17), transparent 36%),
+    radial-gradient(ellipse at 10% 100%, rgb(var(--brand-rgb) / 0.14), transparent 40%),
+    #040609;
+}
+
 html[data-app="bot"] .dashboard-card {
   background: linear-gradient(145deg, rgba(18,13,34,0.90) 0%, rgba(5,4,14,0.93) 100%);
   border: 1px solid rgba(143, 29, 255, 0.22);
@@ -1365,6 +1375,13 @@ html[data-app="bot"] .dashboard-card {
 html[data-app="bot"] .dashboard-card:hover {
   border-color: rgba(168, 107, 255, 0.38);
   box-shadow: 0 20px 55px rgba(0,0,0,0.40), 0 0 24px rgba(143,29,255,0.12);
+}
+
+/* FlashBot mobile: cards slightly more compact */
+@media (max-width: 768px) {
+  html[data-app="bot"] .dashboard-card {
+    padding: 0.75rem !important;
+  }
 }
 
 .bg-surface,

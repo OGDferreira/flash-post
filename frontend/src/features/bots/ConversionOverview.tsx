@@ -212,7 +212,7 @@ function useHourlySales(period: MetricsPeriod) {
 function useRecentSales() {
   return useQuery({
     queryKey: ["bots", "sales", "recent"],
-    queryFn: () => apiRequest<{ rows: RecentSale[] }>("/api/bots/sales/recent?limit=8"),
+    queryFn: () => apiRequest<{ rows: RecentSale[] }>("/api/bots/sales/recent?limit=5"),
     staleTime: 30_000,
     retry: false,
   });
@@ -283,22 +283,32 @@ function RecentTransactionsCard() {
         <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-surface-inset text-accent">
           <Receipt size={16} />
         </span>
-        <h3 className="text-sm font-semibold text-fg">Transações recentes</h3>
+        <div className="min-w-0">
+          <h3 className="truncate text-sm font-semibold text-fg">Transações recentes</h3>
+          <p className="truncate text-[10px] uppercase tracking-[0.14em] text-muted">Últimas 5 vendas</p>
+        </div>
       </div>
-      {isLoading && <p className="text-sm text-muted">Carregando…</p>}
-      {!isLoading && rows.length === 0 && <p className="text-sm text-muted">Nenhuma venda recente.</p>}
+      {isLoading && <div className="space-y-2">{[0,1,2].map(k => <div className="skeleton h-12" key={k} />)}</div>}
+      {!isLoading && rows.length === 0 && (
+        <p className="rounded-xl bg-surface-inset px-3 py-6 text-center text-xs text-muted">Nenhuma venda recente.</p>
+      )}
       {rows.length > 0 && (
-        <ul className="divide-y divide-line/40 text-sm">
+        <div className="space-y-2">
           {rows.map((sale) => (
-            <li key={sale.id} className="flex items-center justify-between gap-3 py-2">
-              <div className="min-w-0 flex-1">
-                <p className="truncate font-medium text-fg">{sale.plan_name || "Plano"}</p>
-                <p className="text-[11px] text-muted">{sale.payer_name ?? "—"} · {fmt(sale.created_at)}</p>
-              </div>
-              <span className="shrink-0 text-sm font-semibold text-success">{money(sale.amount)}</span>
-            </li>
+            <div className="flex items-center gap-3 rounded-xl border border-line-soft bg-surface-inset px-3 py-2" key={sale.id}>
+              <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-success-soft text-success">
+                <CircleDollarSign size={15} />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-xs font-semibold text-fg">{sale.plan_name || "Plano"}</span>
+                <span className="block truncate text-[11px] text-muted">{sale.payer_name ?? "—"} · {fmt(sale.created_at)}</span>
+              </span>
+              <span className="shrink-0 text-right">
+                <span className="block text-xs font-bold text-success">{money(sale.amount)}</span>
+              </span>
+            </div>
           ))}
-        </ul>
+        </div>
       )}
     </div>
   );
