@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, Check, CircleAlert, CreditCard, Inbox, KeyRound, Lock, Settings2, ShieldCheck } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, CircleAlert, CreditCard, ExternalLink, Inbox, KeyRound, Lock, Settings2, ShieldCheck } from "lucide-react";
 
 import { ErrorState, LoadingState } from "@/components/PageState";
 import { Badge } from "@/components/ui/Badge";
@@ -10,7 +10,7 @@ import { Modal } from "@/components/ui/Modal";
 import { ApiError, apiRequest } from "@/services/api";
 
 type GatewayId = "smokepay" | "snakepay" | "atenaspay" | "stripe" | "nexuspag";
-type Gateway = { id: GatewayId; name: string; available: boolean; fee: string; description: string };
+type Gateway = { id: GatewayId; name: string; available: boolean; fee: string; description: string; site_url: string; balance: number | null };
 type PriorityStatus = "ativo" | "desligado" | "pausado" | "configurar" | "indisponivel";
 type PriorityRow = { gateway: GatewayId; enabled: boolean; priority: number; flow_ids: string[] | null; status: PriorityStatus };
 type GatewayState = {
@@ -490,6 +490,7 @@ function GatewayRanking({ data, onConfigure }: { data: GatewayState; onConfigure
               >
                 <GatewayLogo className="size-14" id={row.gateway} />
                 <span className="text-sm font-semibold text-fg">{gateway?.name ?? row.gateway}</span>
+                {gateway?.balance != null && <span className="text-xs text-muted">{gateway.balance.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}</span>}
                 <Badge tone={STATUS[row.status].tone}>{scope(row)}</Badge>
                 {row.status !== "ativo" && <span className="text-[11px] text-warning">{STATUS[row.status].label}</span>}
               </button>
@@ -497,6 +498,7 @@ function GatewayRanking({ data, onConfigure }: { data: GatewayState; onConfigure
                 <button className="flex items-center gap-1 hover:text-fg" onClick={() => onConfigure(row.gateway)} type="button">
                   <Settings2 size={12} /> Config
                 </button>
+                {gateway?.site_url && <a className="flex items-center gap-1 hover:text-fg" href={gateway.site_url} rel="noopener noreferrer" target="_blank"><ExternalLink size={12} /> Site</a>}
                 <button className="hover:text-fg disabled:opacity-40" disabled={(row.flow_ids === null && onlyGlobal) || save.isPending} onClick={() => toggle(row)} type="button">
                   Desativar
                 </button>
@@ -726,6 +728,16 @@ function GatewayModal({ data, gateway, onClose }: { data: GatewayState; gateway:
             </p>
             {data.admin?.stripe_webhook_url && (
               <CopyField hint="Cadastre no painel da Stripe em Developers → Webhooks (evento checkout.session.completed)." label="URL do webhook" value={data.admin.stripe_webhook_url} />
+            )}
+          </div>
+        ) : gateway === "nexuspag" ? (
+          <div className="space-y-3">
+            <p className="rounded-xl border border-line-soft px-3 py-2 text-xs leading-5 text-muted">
+              A integração é gerenciada pelo administrador. As cobranças dos seus funis usam uma subconta NexusPag própria da operação,
+              com repasses de comissão e taxas processados automaticamente.
+            </p>
+            {data.admin?.nexuspag_webhook_url && (
+              <CopyField hint="Cadastre no painel NexusPag em Integrações -> Webhooks -> + Endpoint." label="URL do webhook" value={data.admin.nexuspag_webhook_url} />
             )}
           </div>
         ) : (

@@ -332,9 +332,11 @@ export function SharedLoopsSection({ loops }: { loops: InstagramLoop[] }) {
   const queryClient = useQueryClient();
   const shared = useSharedTemplates();
   const [opened, setOpened] = useState<InstagramLoop | null>(null);
-  const linked = loops.filter((loop) => loop.linked || loop.customized);
+  // Loops the chief stopped sharing drop off the partner's screen entirely (no "parou de ser
+  // compartilhado" rows) — only still-shared loops stay.
+  const linked = loops.filter((loop) => (loop.linked || loop.customized) && loop.linked_available);
   const sharedCount = shared.data?.loops.length ?? 0;
-  const availableCount = linked.filter((loop) => loop.linked_available).length;
+  const availableCount = linked.length;
   // Opening the area creates the partner's copies on the server; refresh the list once they exist.
   useEffect(() => {
     if (sharedCount > availableCount) void queryClient.invalidateQueries({ queryKey: ["loops"] });
@@ -363,7 +365,7 @@ export function SharedLoopsSection({ loops }: { loops: InstagramLoop[] }) {
         <div className="grid gap-2 sm:grid-cols-2">
           {linked.map((loop) => (
             <button
-              className="flex items-center justify-between gap-3 rounded-xl border border-line-soft bg-surface-inset p-3 text-left transition-colors hover:border-line disabled:cursor-not-allowed disabled:opacity-60"
+              className="dashboard-card flex items-center justify-between gap-3 rounded-xl p-3 text-left transition disabled:cursor-not-allowed disabled:opacity-60"
               disabled={!data.accepted || !loop.linked_available}
               key={loop.id}
               onClick={() => setOpened(loop)}

@@ -7,10 +7,10 @@ export type MetricsPeriod = {
 const options: { value: MetricsPeriod["period"]; label: string }[] = [
   { value: "today", label: "Hoje" },
   { value: "yesterday", label: "Ontem" },
-  { value: "7d", label: "7 dias" },
-  { value: "30d", label: "30 dias" },
+  { value: "7d", label: "7d" },
+  { value: "30d", label: "30d" },
   { value: "all", label: "Total" },
-  { value: "custom", label: "Datas" },
+  { value: "custom", label: "+" },
 ];
 
 export function todayInput(timeZone = "America/Sao_Paulo") {
@@ -32,14 +32,16 @@ export function PeriodFilter({
   value,
   onChange,
   showCustom = true,
+  className = "",
 }: {
   value: MetricsPeriod;
   onChange: (next: MetricsPeriod) => void;
   showCustom?: boolean;
+  className?: string;
 }) {
   const visibleOptions = showCustom ? options : options.filter(({ value: option }) => option !== "custom");
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className={`flex flex-wrap items-center gap-2 ${className}`}>
       <div aria-label="Período" className="dashboard-periods" role="group">
         {visibleOptions.map((option) => (
           <button

@@ -236,6 +236,14 @@ export function useRevokeFlowShare() {
   });
 }
 
+export function useDeleteFlowShare() {
+  const invalidate = useShareInvalidation();
+  return useMutation({
+    mutationFn: (id: string) => apiRequest<{ deleted: string }>(`/api/partners/flow-shares/${id}/hard`, { method: "DELETE" }),
+    onSuccess: invalidate,
+  });
+}
+
 export function useShareHistory(id: string | null) {
   return useQuery({
     queryKey: ["partners", "flow-shares", id, "history"],

@@ -1,6 +1,5 @@
-import { EngagementCards } from "@/components/EngagementCards";
 import { ComparisonBadge, ConnectedAccountsCard, PerformanceChart, usePerformance } from "@/features/dashboard/FlashPanelParts";
-import { ViewsRankingCard } from "@/features/rankings/RankingLists";
+import { AccountsRankingCard, ViewsRankingCard } from "@/features/rankings/RankingLists";
 import { isPeriodReady, periodParams, type MetricsPeriod } from "@/features/analytics/period";
 import { usePartnerMe } from "@/features/partners/api";
 import { useRef, useState, type ReactNode } from "react";
@@ -32,15 +31,16 @@ type AnalyticsPeriod = InstagramAnalyticsSummary["period"];
 const periodOptions: { value: AnalyticsPeriod; label: string }[] = [
   { value: "today", label: "Hoje" },
   { value: "yesterday", label: "Ontem" },
-  { value: "7d", label: "7 dias" },
-  { value: "30d", label: "30 dias" },
+  { value: "7d", label: "7d" },
+  { value: "30d", label: "30d" },
   { value: "all", label: "Total" },
-  { value: "custom", label: "Datas" },
+  { value: "custom", label: "+" },
 ];
 
 function formatCount(value: number | null | undefined): string {
   return new Intl.NumberFormat("pt-BR").format(value ?? 0);
 }
+
 
 function localDateInputValue() {
   const parts = new Intl.DateTimeFormat("en-CA", {
@@ -96,6 +96,8 @@ function MetricCard({
   icon: Icon,
   color,
   trend,
+  gradient,
+  cta,
 }: {
   title: string;
   target: number | null;
@@ -105,9 +107,11 @@ function MetricCard({
   icon: LucideIcon;
   color: string;
   trend?: ReactNode;
+  gradient?: string;
+  cta?: ReactNode;
 }) {
   return (
-    <article className="dashboard-card dashboard-metric-card">
+    <article className="dashboard-card dashboard-metric-card relative overflow-hidden" style={gradient ? { background: gradient } : undefined}>
       <div className="dashboard-metric-heading">
         <span className={`dashboard-metric-icon ${color}`}>
           <Icon aria-hidden="true" size={18} strokeWidth={1.8} />
@@ -123,6 +127,7 @@ function MetricCard({
       </p>
       {trend}
       {detail && <p className="dashboard-metric-detail">{detail}</p>}
+      {cta}
     </article>
   );
 }
@@ -259,8 +264,8 @@ function DailyGoalCard({ currentRevenue, loading }: { currentRevenue: number | n
     setEditing(false);
   }
 
-  const progress = currentRevenue !== null && goal > 0 ? Math.min(currentRevenue / goal, 1) : 0;
-  const pct = Math.round(progress * 100);
+  const rawProgress = currentRevenue !== null && goal > 0 ? currentRevenue / goal : 0;
+  const pct = Math.round(rawProgress * 100);
   const reached = pct >= 100;
 
   return (
@@ -311,7 +316,7 @@ function DailyGoalCard({ currentRevenue, loading }: { currentRevenue: number | n
           <div className="mt-2 h-1.5 w-full rounded-full bg-surface-raised overflow-hidden">
             <div
               className={`h-full rounded-full goal-progress-bar transition-all duration-700 ${reached ? "bg-success" : "bg-brand"}`}
-              style={{ width: `${pct}%` }}
+              style={{ width: `${Math.min(pct, 100)}%` }}
             />
           </div>
           <p className="dashboard-metric-detail">
@@ -483,6 +488,7 @@ export function DashboardPage({ partner = false, belowTop, showAccounts = true, 
       detail: "Com autorização válida",
       icon: UsersRound,
       color: "text-accent",
+      cta: <ConnectInstagramButton returnTo="/dashboard" className="btn-primary btn-sm mt-2 w-full" />,
     },
     {
       title: "Posts no período",
@@ -496,12 +502,8 @@ export function DashboardPage({ partner = false, belowTop, showAccounts = true, 
 
   return (
     <div className="dashboard-ambient min-h-[calc(100vh-144px)] w-full space-y-4">
-      <GreetingClock nickname={user?.nickname} />
-      <AlertsBanner />
-      <header className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <ConnectInstagramButton returnTo="/dashboard" />
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <GreetingClock nickname={user?.nickname} />
         <div aria-label="Filtrar por período" className="dashboard-periods" role="group">
           {periodOptions.map(({ value, label }) => (
             <button
@@ -515,31 +517,32 @@ export function DashboardPage({ partner = false, belowTop, showAccounts = true, 
             </button>
           ))}
         </div>
-        {period === "custom" && (
-          <div className="dashboard-date-range">
-            <label>
-              De
-              <input
-                aria-label="Data inicial"
-                max={endDate}
-                onChange={(event) => setStartDate(event.target.value)}
-                type="date"
-                value={startDate}
-              />
-            </label>
-            <label>
-              Até
-              <input
-                aria-label="Data final"
-                min={startDate}
-                onChange={(event) => setEndDate(event.target.value)}
-                type="date"
-                value={endDate}
-              />
-            </label>
-          </div>
-        )}
-      </header>
+      </div>
+      {period === "custom" && (
+        <div className="dashboard-date-range">
+          <label>
+            De
+            <input
+              aria-label="Data inicial"
+              max={endDate}
+              onChange={(event) => setStartDate(event.target.value)}
+              type="date"
+              value={startDate}
+            />
+          </label>
+          <label>
+            Até
+            <input
+              aria-label="Data final"
+              min={startDate}
+              onChange={(event) => setEndDate(event.target.value)}
+              type="date"
+              value={endDate}
+            />
+          </label>
+        </div>
+      )}
+      <AlertsBanner />
 
       {(summary.isFetching || metaSummary.isFetching) && (
         <p className="text-xs text-muted" role="status">
@@ -549,11 +552,10 @@ export function DashboardPage({ partner = false, belowTop, showAccounts = true, 
         </p>
       )}
 
-      <div className={`grid gap-4 ${showAccounts ? "xl:grid-cols-[320px_minmax(0,1fr)]" : ""}`}>
-        {showAccounts && <ConnectedAccountsCard summary={summary.data} />}
+      <div className={`grid gap-4 ${showAccounts ? "lg:grid-cols-[minmax(0,1fr)_300px]" : ""}`}>
         <section
           aria-label="Indicadores numéricos do workspace"
-          className="grid auto-rows-fr grid-cols-2 gap-3 md:grid-cols-4"
+          className="grid auto-rows-fr grid-cols-2 gap-3 xl:grid-cols-4"
         >
           <article className="dashboard-card dashboard-metric-card">
             <div className="dashboard-metric-heading">
@@ -605,13 +607,14 @@ export function DashboardPage({ partner = false, belowTop, showAccounts = true, 
             currentRevenue={revenue ? revenue.amount : metrics ? Number(metrics.period_revenue ?? 0) : null}
             loading={fastLoading}
           />
-          <EngagementCards />
         </section>
+        {showAccounts && <ConnectedAccountsCard summary={summary.data} />}
       </div>
       {belowTop}
-      <div className={`grid gap-4 ${showRanking ? "lg:grid-cols-2" : ""}`}>
-        {showRanking && <ViewsRankingCard period={rankingPeriod} />}
+      <div className={`grid gap-4 ${showRanking ? "lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]" : ""}`}>
         <PerformanceChart period={rankingPeriod} />
+        {showRanking && <ViewsRankingCard period={rankingPeriod} />}
+        {showRanking && <AccountsRankingCard />}
       </div>
     </div>
   );

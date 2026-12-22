@@ -13,18 +13,14 @@ import {
   Infinity as InfinityIcon,
   Inbox,
   LayoutDashboard,
-  LifeBuoy,
   Megaphone,
   MessageCircle,
   Receipt,
-  Send,
-  Settings,
   Settings2,
   Trophy,
   Users,
   UsersRound,
   Wallet,
-  Bell,
   BellRing,
   type LucideIcon,
   Share2,
@@ -107,7 +103,6 @@ const postDirect: NavItem[] = [
   { label: "Contas", to: "/feature/accounts", icon: Users },
   { label: "Pastas", to: "/feature/profile-folders", icon: Folder },
   { label: "Loops", to: "/feature/loops", icon: InfinityIcon },
-  { label: "Métricas", to: "/feature/analytics", icon: ChartNoAxesCombined },
 ];
 
 const postGroups: NavGroup[] = [
@@ -129,15 +124,8 @@ const postGroups: NavGroup[] = [
       { label: "Pastas de perfis", short: "Pastas", to: "/feature/profile-folders", icon: Folder },
       { label: "Loops", to: "/feature/loops", icon: InfinityIcon },
       { label: "Publicações", to: "/feature/publications", icon: CalendarClock },
-      { label: "Colaboradores", to: "/feature/collaborators", icon: UsersRound },
-    ],
-  },
-  {
-    id: "metricas",
-    title: "Métricas e Relatórios",
-    icon: ChartNoAxesCombined,
-    items: [
       { label: "Métricas", to: "/feature/analytics", icon: ChartNoAxesCombined },
+      { label: "Colaboradores", to: "/feature/collaborators", icon: UsersRound },
     ],
   },
   {
@@ -146,24 +134,7 @@ const postGroups: NavGroup[] = [
     icon: Blocks,
     items: [
       { label: "Apps Meta", to: "/feature/meta-apps", icon: Settings2 },
-      { label: "Webhooks", to: "/feature/integrations", icon: Blocks },
-    ],
-  },
-  {
-    id: "configuracoes",
-    title: "Configurações",
-    icon: Settings,
-    items: [
-      { label: "Notificações", to: "/feature/notifications", icon: Bell },
-      { label: "Configurações", to: "/configuracoes", icon: Settings },
-    ],
-  },
-  {
-    id: "suporte",
-    title: "Suporte",
-    icon: LifeBuoy,
-    items: [
-      { label: "Suporte", to: "/feature/contacts", icon: LifeBuoy },
+      { label: "Sharkbot", to: "/feature/integrations", icon: Blocks },
     ],
   },
 ];
@@ -190,7 +161,6 @@ const botDirect: NavItem[] = [
   { label: "Funis", to: "/bot/funis", icon: GitBranch },
   { label: "Bots", to: "/bot/robos", icon: Bot },
   { label: "Vendas", to: "/bot/vendas", icon: Receipt },
-  { label: "Carteira", to: "/carteira", icon: Wallet },
 ];
 
 const botGroups: NavGroup[] = [
@@ -201,6 +171,7 @@ const botGroups: NavGroup[] = [
     items: [
       { label: "Painel", to: "/bot", icon: LayoutDashboard },
       { label: "Análises", to: "/bot/analises", icon: BarChart3 },
+      { label: "Geral", to: "/carteira", icon: Wallet },
     ],
   },
   {
@@ -229,7 +200,6 @@ const botGroups: NavGroup[] = [
     icon: Receipt,
     items: [
       { label: "Leads, starts e vendas", short: "Vendas", to: "/bot/vendas", icon: Receipt },
-      { label: "Carteira e saques", short: "Carteira", to: "/carteira", icon: Wallet },
     ],
   },
   {
@@ -239,28 +209,13 @@ const botGroups: NavGroup[] = [
     items: [{ label: "Gateways", to: "/bot/gateways", icon: CreditCard }],
   },
   {
-    id: "bot-socios",
-    title: "Sócios e comissões",
-    icon: Handshake,
-    items: [{ label: "Sócios, convites e comissões", short: "Sócios", to: "/feature/affiliates", icon: Handshake }],
-  },
-  {
-    id: "bot-parceiros-bot",
-    title: "Parceiros do bot",
+    id: "bot-socios-parceiros",
+    title: "Sócios e parceiros",
     icon: Handshake,
     items: [
+      { label: "Sócios, convites e comissões", short: "Sócios", to: "/feature/affiliates", icon: Handshake },
       { label: "Parceiros do bot", short: "Parceiros", to: "/bot/parceiros", icon: Handshake },
       { label: "Bots de parceiros", short: "De parceiros", to: "/bot/bots-compartilhados", icon: Share2 },
-    ],
-  },
-  {
-    id: "bot-conta",
-    title: "Conta",
-    icon: Settings,
-    items: [
-      { label: "Notificações", to: "/feature/notifications", icon: Send },
-      { label: "Avisos", to: "/avisos", icon: Bell },
-      { label: "Configurações", to: "/configuracoes", icon: Settings },
     ],
   },
 ];
