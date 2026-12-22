@@ -9,6 +9,13 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Urbanist:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
+/* ── CSS property for shimmer ── */
+@property --shimmer-angle {
+  syntax: '<angle>';
+  initial-value: 0deg;
+  inherits: false;
+}
+
 /* ── Base ── */
 :root {
   --bg: #060608;
@@ -25,7 +32,6 @@
   --text3: rgba(255,255,255,.4);
   --line: rgba(255,255,255,.08);
   --line2: rgba(255,255,255,.14);
-  --card-bg: rgba(10,10,20,.72);
   --ease: cubic-bezier(.4,0,.2,1);
   --ease-spring: cubic-bezier(.34,1.56,.64,1);
   --font-body: 'Urbanist', system-ui, sans-serif;
@@ -48,31 +54,34 @@ ul { list-style: none; }
 /* ── Scroll reveal ── */
 .reveal {
   opacity: 0;
-  transform: translateY(28px);
+  transform: translateY(32px);
   transition: opacity .7s var(--ease), transform .9s var(--ease);
 }
-.reveal.in { opacity: 1; transform: none; }
+.reveal.from-left {
+  transform: translateX(-48px);
+}
+.reveal.from-right {
+  transform: translateX(48px);
+}
+.reveal.in {
+  opacity: 1;
+  transform: translate(0, 0) !important;
+}
 .reveal-d1 { transition-delay: .08s; }
 .reveal-d2 { transition-delay: .16s; }
 .reveal-d3 { transition-delay: .24s; }
 .reveal-d4 { transition-delay: .32s; }
+.reveal-d5 { transition-delay: .40s; }
+.reveal-d6 { transition-delay: .48s; }
 
-/* ── Float animation ── */
+/* ── Keyframes ── */
 @keyframes float {
   0%, 100% { transform: translateY(0px); }
   50% { transform: translateY(-10px); }
 }
-@keyframes float2 {
-  0%, 100% { transform: translateY(0px) rotate(-1deg); }
-  50% { transform: translateY(-13px) rotate(1deg); }
-}
 @keyframes marquee {
   from { transform: translateX(0); }
   to { transform: translateX(-50%); }
-}
-@keyframes glow-pulse {
-  0%, 100% { opacity: .5; }
-  50% { opacity: 1; }
 }
 @keyframes orb-drift {
   0% { transform: translate(0, 0) scale(1); }
@@ -83,6 +92,41 @@ ul { list-style: none; }
 @keyframes card-enter {
   from { opacity: 0; transform: translateY(16px) scale(.96); }
   to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes shimmer-rotate {
+  to { --shimmer-angle: 360deg; }
+}
+@keyframes bg-shift {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+@keyframes pulse-glow {
+  0%, 100% { box-shadow: 0 0 20px rgba(var(--blue-rgb),.2); }
+  50% { box-shadow: 0 0 40px rgba(var(--neon-rgb),.4), 0 0 80px rgba(var(--blue-rgb),.2); }
+}
+
+/* ── Shimmer card mixin ── */
+.shimmer {
+  position: relative;
+  isolation: isolate;
+}
+.shimmer::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  background: conic-gradient(from var(--shimmer-angle), transparent 65%, rgba(var(--neon-rgb),.7) 80%, rgba(var(--blue-rgb),.8) 90%, transparent 100%);
+  animation: shimmer-rotate 4s linear infinite;
+  z-index: -1;
+}
+.shimmer::after {
+  content: '';
+  position: absolute;
+  inset: 1px;
+  border-radius: calc(inherit - 1px);
+  background: inherit;
+  z-index: -1;
 }
 
 /* ── Container ── */
@@ -115,22 +159,11 @@ ul { list-style: none; }
   gap: 12px;
   padding: 0 8px 0 20px;
   border-radius: 999px;
-  background: rgba(6,6,8,.55);
-  background-image: linear-gradient(180deg, rgba(255,255,255,.08), rgba(255,255,255,.03), rgba(255,255,255,.06));
-  box-shadow: inset 0 1px .5px rgba(255,255,255,.18), inset 0 -1px .5px rgba(255,255,255,.06), 0 12px 32px -16px rgba(0,0,0,.8);
+  background: rgba(6,6,8,.65);
+  box-shadow: inset 0 1px .5px rgba(255,255,255,.18), 0 12px 32px -16px rgba(0,0,0,.8);
   backdrop-filter: blur(24px) saturate(160%);
   -webkit-backdrop-filter: blur(24px) saturate(160%);
-}
-.nav__bar::before {
-  content: '';
-  position: absolute; inset: 0;
-  border-radius: inherit;
-  padding: 1px;
-  background: linear-gradient(135deg, rgba(255,255,255,.32), rgba(255,255,255,.08) 25%, rgba(255,255,255,.05) 60%, rgba(21,214,254,.18));
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
-  pointer-events: none;
+  border: 1px solid rgba(255,255,255,.1);
 }
 .nav__logo {
   display: inline-flex;
@@ -146,6 +179,11 @@ ul { list-style: none; }
   border-radius: 10px;
   display: grid; place-items: center;
   box-shadow: 0 0 16px rgba(var(--neon-rgb),.4);
+  overflow: hidden;
+}
+.nav__logo-icon img {
+  width: 24px; height: 24px;
+  object-fit: contain;
 }
 .nav__links {
   display: none;
@@ -157,7 +195,6 @@ ul { list-style: none; }
   .nav__links { display: flex; }
 }
 .nav__link {
-  position: relative;
   display: inline-flex;
   align-items: center;
   height: 38px;
@@ -360,7 +397,6 @@ ul { list-style: none; }
   color: var(--text2);
   max-width: 32em;
   margin-bottom: 28px;
-  text-wrap: balance;
 }
 .hero__sub strong { color: #fff; font-weight: 600; }
 .hero__cta {
@@ -378,12 +414,11 @@ ul { list-style: none; }
   font-size: 12.5px;
   color: var(--text3);
   line-height: 1.5;
-  text-align: left;
 }
 .hero__pricing-note strong { color: rgba(255,255,255,.65); }
 
 /* ════════════════════════════════
-   LOGIN / REGISTER FORM CARD
+   AUTH CARD
 ════════════════════════════════ */
 .auth-card {
   grid-area: form;
@@ -393,29 +428,50 @@ ul { list-style: none; }
   margin: 32px auto 0;
   padding: 28px 28px 24px;
   border-radius: 24px;
-  border: 1px solid rgba(255,255,255,.12);
-  background: linear-gradient(180deg, rgba(255,255,255,.07) 0%, rgba(255,255,255,.03) 100%), rgba(10,10,16,.85);
-  box-shadow:
-    inset 0 1px 0 rgba(255,255,255,.12),
-    0 40px 80px -20px rgba(0,0,0,.7),
-    0 0 0 1px rgba(var(--blue-rgb),.1);
+  background: linear-gradient(180deg, rgba(255,255,255,.07) 0%, rgba(255,255,255,.03) 100%), rgba(10,10,16,.92);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
   animation: float 7s ease-in-out infinite;
+  /* Shimmer border via box-shadow + pseudo */
+  --shimmer-angle: 0deg;
+  animation: shimmer-rotate 4s linear infinite, float 7s ease-in-out infinite;
+  border: 1px solid transparent;
+  background-clip: padding-box;
+  box-shadow:
+    0 0 0 1px rgba(255,255,255,.1),
+    0 40px 80px -20px rgba(0,0,0,.7),
+    0 0 60px -20px rgba(var(--blue-rgb),.15);
 }
-.auth-card::before {
+.auth-card-wrap {
+  grid-area: form;
+  position: relative;
+  width: 100%;
+  max-width: 400px;
+  margin: 32px auto 0;
+  border-radius: 24px;
+  animation: float 7s ease-in-out infinite;
+  --shimmer-angle: 0deg;
+}
+.auth-card-wrap::before {
   content: '';
-  position: absolute; inset: 0;
-  border-radius: inherit;
-  padding: 1px;
-  background: linear-gradient(135deg, rgba(255,255,255,.24), rgba(255,255,255,.06) 40%, rgba(21,214,254,.18));
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
-  pointer-events: none;
+  position: absolute;
+  inset: -1.5px;
+  border-radius: 25.5px;
+  background: conic-gradient(from var(--shimmer-angle), transparent 60%, rgba(var(--neon-rgb),.8) 78%, rgba(var(--blue-rgb),.9) 88%, rgba(var(--neon-rgb),.4) 95%, transparent);
+  animation: shimmer-rotate 4s linear infinite;
+  z-index: 0;
+}
+.auth-card {
+  position: relative;
+  z-index: 1;
+  margin: 0;
+  animation: none;
+  border-radius: 24px;
+  border: none;
+  box-shadow: 0 40px 80px -20px rgba(0,0,0,.7);
 }
 @media (min-width: 1024px) {
-  .auth-card {
+  .auth-card-wrap {
     margin: 0;
     max-width: 100%;
     align-self: start;
@@ -424,7 +480,6 @@ ul { list-style: none; }
   }
 }
 
-/* Tab switcher */
 .auth-tabs {
   display: flex;
   gap: 4px;
@@ -450,7 +505,6 @@ ul { list-style: none; }
 }
 .auth-tab:not(.active):hover { color: var(--text); }
 
-/* Form panels */
 .auth-panel { display: none; }
 .auth-panel.active { display: flex; flex-direction: column; gap: 12px; }
 
@@ -520,22 +574,6 @@ ul { list-style: none; }
   transition: color .2s;
 }
 .form-link:hover { color: var(--neon); }
-.form-divider {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 11px;
-  color: var(--text3);
-  font-weight: 600;
-  margin: 2px 0;
-}
-.form-divider::before,
-.form-divider::after {
-  content: '';
-  flex: 1;
-  height: 1px;
-  background: var(--line);
-}
 .auth-brand {
   display: flex;
   align-items: center;
@@ -549,6 +587,11 @@ ul { list-style: none; }
   background: linear-gradient(135deg, var(--blue1), var(--blue3));
   display: grid; place-items: center;
   box-shadow: 0 0 20px rgba(var(--neon-rgb),.4);
+  overflow: hidden;
+}
+.auth-brand-icon img {
+  width: 28px; height: 28px;
+  object-fit: contain;
 }
 .auth-brand-name {
   font-size: 20px;
@@ -569,6 +612,58 @@ ul { list-style: none; }
   margin-top: 14px;
 }
 .auth-pricing-pill .hl { color: var(--neon); font-weight: 700; }
+
+/* Support pending panel */
+.support-panel {
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 16px;
+  padding: 8px 0;
+}
+.support-panel.active { display: flex; animation: card-enter .4s var(--ease) both; }
+.support-icon {
+  width: 56px; height: 56px;
+  border-radius: 18px;
+  background: linear-gradient(135deg, var(--blue1), var(--blue3));
+  display: grid; place-items: center;
+  font-size: 26px;
+  box-shadow: 0 8px 24px -8px rgba(var(--blue-rgb),.6);
+}
+.support-title {
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: -.03em;
+}
+.support-desc {
+  font-size: 13.5px;
+  color: var(--text2);
+  line-height: 1.6;
+}
+.btn-support {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 50px;
+  border-radius: 14px;
+  font-size: 15px;
+  font-weight: 800;
+  color: #fff;
+  background: linear-gradient(135deg, #25d366, #128c3e);
+  box-shadow: 0 6px 20px -6px rgba(37,211,102,.5);
+  transition: all .2s;
+  width: 100%;
+}
+.btn-support:hover { transform: translateY(-1px); box-shadow: 0 10px 28px -6px rgba(37,211,102,.6); }
+.btn-back {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text3);
+  transition: color .2s;
+}
+.btn-back:hover { color: var(--text); }
 
 /* ════════════════════════════════
    GATEWAY MARQUEE
@@ -692,7 +787,7 @@ ul { list-style: none; }
 .stat-label { font-size: 13px; color: var(--text3); font-weight: 600; }
 
 /* ════════════════════════════════
-   PRICING SECTION
+   PRICING
 ════════════════════════════════ */
 .pricing-section {
   padding: 100px 0;
@@ -716,24 +811,26 @@ ul { list-style: none; }
   background: var(--bg);
   overflow: hidden;
   transition: all .3s var(--ease);
-}
-.price-card--featured {
-  border-color: rgba(var(--blue-rgb),.4);
-  background: linear-gradient(180deg, rgba(var(--blue-rgb),.08), rgba(var(--blue-rgb),.02)), var(--bg);
-  box-shadow: 0 0 60px -20px rgba(var(--blue-rgb),.2);
+  --shimmer-angle: 0deg;
 }
 .price-card::before {
   content: '';
   position: absolute;
-  top: 0; left: 0; right: 0;
-  height: 2px;
-  background: linear-gradient(90deg, var(--blue1), var(--blue3));
-  opacity: 0;
-  transition: opacity .3s;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: conic-gradient(from var(--shimmer-angle), transparent 65%, rgba(var(--neon-rgb),.5) 80%, rgba(var(--blue-rgb),.6) 90%, transparent);
+  animation: shimmer-rotate 6s linear infinite;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
 }
-.price-card--featured::before { opacity: 1; }
-.price-card:hover { transform: translateY(-4px); border-color: rgba(var(--blue-rgb),.35); }
-.price-card:hover::before { opacity: 1; }
+.price-card--featured {
+  background: linear-gradient(180deg, rgba(var(--blue-rgb),.08), rgba(var(--blue-rgb),.02)), var(--bg);
+  box-shadow: 0 0 60px -20px rgba(var(--blue-rgb),.2);
+}
+.price-card:hover { transform: translateY(-4px); }
 .price-badge {
   display: inline-flex;
   align-items: center;
@@ -746,16 +843,8 @@ ul { list-style: none; }
   letter-spacing: .06em;
   margin-bottom: 20px;
 }
-.price-badge--post {
-  background: rgba(var(--blue-rgb),.15);
-  color: var(--blue2);
-  border: 1px solid rgba(var(--blue-rgb),.3);
-}
-.price-badge--bot {
-  background: rgba(var(--neon-rgb),.12);
-  color: var(--neon);
-  border: 1px solid rgba(var(--neon-rgb),.25);
-}
+.price-badge--post { background: rgba(var(--blue-rgb),.15); color: var(--blue2); border: 1px solid rgba(var(--blue-rgb),.3); }
+.price-badge--bot { background: rgba(var(--neon-rgb),.12); color: var(--neon); border: 1px solid rgba(var(--neon-rgb),.25); }
 .price-product { font-size: 22px; font-weight: 900; letter-spacing: -.04em; margin-bottom: 6px; }
 .price-desc { font-size: 14px; color: var(--text2); line-height: 1.6; margin-bottom: 24px; }
 .price-main {
@@ -774,11 +863,7 @@ ul { list-style: none; }
   background-clip: text;
   -webkit-text-fill-color: transparent;
 }
-.price-period {
-  font-size: 14px;
-  color: var(--text3);
-  font-weight: 600;
-}
+.price-period { font-size: 14px; color: var(--text3); font-weight: 600; }
 .price-scale-note {
   font-size: 13px;
   color: var(--text2);
@@ -790,11 +875,7 @@ ul { list-style: none; }
   margin-bottom: 24px;
 }
 .price-scale-note strong { color: var(--neon); }
-.price-features {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
+.price-features { display: flex; flex-direction: column; gap: 10px; }
 .price-feat {
   display: flex;
   align-items: center;
@@ -818,7 +899,6 @@ ul { list-style: none; }
 ════════════════════════════════ */
 .section { padding: 100px 0; }
 .section-head { text-align: center; margin-bottom: 64px; }
-.section-head--left { text-align: left; }
 .kicker {
   display: inline-flex;
   align-items: center;
@@ -913,12 +993,28 @@ ul { list-style: none; }
 .tabs-panel { flex: 1; min-width: 0; }
 .tab-pane { display: none; }
 .tab-pane.active { display: block; animation: card-enter .4s var(--ease) both; }
+
 .feature-card {
   padding: 32px;
   border-radius: 20px;
-  border: 1px solid var(--line2);
+  border: 1px solid transparent;
   background: linear-gradient(180deg, rgba(var(--blue-rgb),.06), rgba(var(--blue-rgb),.02)), var(--bg2);
   box-shadow: inset 0 1px 0 rgba(255,255,255,.06);
+  position: relative;
+  --shimmer-angle: 0deg;
+}
+.feature-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: conic-gradient(from var(--shimmer-angle), transparent 65%, rgba(var(--neon-rgb),.5) 80%, rgba(var(--blue-rgb),.6) 90%, transparent);
+  animation: shimmer-rotate 5s linear infinite;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
 }
 .feature-card__visual {
   width: 100%;
@@ -971,57 +1067,72 @@ ul { list-style: none; }
 /* ════════════════════════════════
    AWARDS
 ════════════════════════════════ */
-.awards-scroll {
-  display: flex;
-  gap: 14px;
+.awards-track {
   overflow-x: auto;
   scrollbar-width: none;
-  padding-bottom: 8px;
   scroll-snap-type: x mandatory;
+  -webkit-overflow-scrolling: touch;
+  padding-bottom: 12px;
 }
-.awards-scroll::-webkit-scrollbar { display: none; }
+.awards-track::-webkit-scrollbar { display: none; }
+.awards-belt {
+  display: flex;
+  gap: 16px;
+  width: max-content;
+}
 .award-card {
   flex-shrink: 0;
-  width: 170px;
+  width: 220px;
   scroll-snap-align: start;
-  padding: 22px 18px;
-  border-radius: 18px;
-  border: 1px solid var(--line);
+  border-radius: 20px;
+  border: 1px solid rgba(255,255,255,.08);
   background: var(--bg2);
+  overflow: hidden;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  text-align: center;
-  gap: 8px;
   transition: all .3s var(--ease);
   cursor: pointer;
   position: relative;
-  overflow: hidden;
+  --shimmer-angle: 0deg;
 }
 .award-card::before {
   content: '';
   position: absolute;
-  top: 0; left: 0; right: 0;
-  height: 2px;
-  background: linear-gradient(90deg, transparent, var(--award-color, var(--blue2)), transparent);
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: conic-gradient(from var(--shimmer-angle), transparent 70%, rgba(var(--neon-rgb),.6) 85%, rgba(var(--blue-rgb),.7) 93%, transparent);
+  animation: shimmer-rotate 5s linear infinite paused;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
   opacity: 0;
   transition: opacity .3s;
 }
 .award-card:hover, .award-card.active {
-  border-color: rgba(var(--neon-rgb),.3);
-  background: var(--bg3);
-  transform: translateY(-4px);
+  border-color: rgba(var(--neon-rgb),.2);
+  transform: translateY(-6px) scale(1.02);
+  box-shadow: 0 20px 50px -15px rgba(var(--blue-rgb),.4);
 }
-.award-card:hover::before, .award-card.active::before { opacity: 1; }
-.award-card.active {
-  border-color: rgba(var(--blue-rgb),.4);
-  background: linear-gradient(180deg, rgba(var(--blue-rgb),.1), rgba(var(--blue-rgb),.03)), var(--bg2);
+.award-card:hover::before, .award-card.active::before {
+  animation-play-state: running;
+  opacity: 1;
 }
-.award-emoji { font-size: 32px; }
-.award-name { font-size: 14px; font-weight: 800; letter-spacing: -.02em; }
-.award-value { font-size: 11px; font-weight: 700; color: var(--text3); }
-.award-value.highlight { color: var(--neon); }
-.award-desc { font-size: 10.5px; color: var(--text3); line-height: 1.4; }
+.award-img {
+  width: 100%;
+  aspect-ratio: 4/5;
+  object-fit: cover;
+  display: block;
+}
+.award-info {
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.award-name { font-size: 13px; font-weight: 800; letter-spacing: -.02em; }
+.award-value { font-size: 11px; font-weight: 700; color: var(--neon); }
 
 /* ════════════════════════════════
    MIGRATION
@@ -1033,9 +1144,7 @@ ul { list-style: none; }
   position: relative;
 }
 @media (min-width: 768px) {
-  .migration-steps {
-    grid-template-columns: repeat(3, 1fr);
-  }
+  .migration-steps { grid-template-columns: repeat(3, 1fr); }
   .migration-steps::before {
     content: '';
     position: absolute;
@@ -1055,18 +1164,26 @@ ul { list-style: none; }
   flex-direction: column;
   gap: 14px;
   position: relative;
+  transition: border-color .3s, transform .3s;
+  --shimmer-angle: 0deg;
 }
 .step-card::before {
   content: '';
   position: absolute;
-  top: -1px; left: -1px; right: -1px;
-  height: 2px;
-  border-radius: 18px 18px 0 0;
-  background: linear-gradient(90deg, var(--blue1), var(--blue3));
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: conic-gradient(from var(--shimmer-angle), transparent 65%, rgba(var(--neon-rgb),.4) 80%, rgba(var(--blue-rgb),.5) 90%, transparent);
+  animation: shimmer-rotate 7s linear infinite paused;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
   opacity: 0;
   transition: opacity .3s;
 }
-.step-card:hover::before { opacity: 1; }
+.step-card:hover { transform: translateY(-4px); }
+.step-card:hover::before { animation-play-state: running; opacity: 1; }
 .step-num {
   width: 40px; height: 40px;
   border-radius: 12px;
@@ -1110,8 +1227,6 @@ ul { list-style: none; }
   cursor: pointer;
   transition: color .2s;
 }
-.faq-btn:hover { color: #fff; }
-.faq-item.open .faq-btn { color: #fff; }
 .faq-ico {
   flex-shrink: 0;
   width: 32px; height: 32px;
@@ -1149,18 +1264,24 @@ ul { list-style: none; }
   position: relative;
   padding: 72px 48px;
   border-radius: 28px;
-  border: 1px solid rgba(var(--blue-rgb),.3);
+  border: 1px solid rgba(var(--blue-rgb),.2);
   background: linear-gradient(180deg, rgba(var(--blue-rgb),.1), rgba(var(--blue-rgb),.03)), var(--bg2);
   overflow: hidden;
   text-align: center;
-  box-shadow: 0 40px 100px -30px rgba(var(--blue-rgb),.2);
+  --shimmer-angle: 0deg;
 }
 .cta-box::before {
   content: '';
   position: absolute;
-  top: 0; left: 20%; right: 20%;
-  height: 2px;
-  background: linear-gradient(90deg, transparent, var(--blue2), var(--blue3), transparent);
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.5px;
+  background: conic-gradient(from var(--shimmer-angle), transparent 55%, rgba(var(--neon-rgb),.7) 72%, rgba(var(--blue-rgb),.8) 84%, rgba(var(--neon-rgb),.4) 92%, transparent);
+  animation: shimmer-rotate 5s linear infinite;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
 }
 .cta-box__title {
   font-size: clamp(28px, 4vw, 52px);
@@ -1237,10 +1358,7 @@ ul { list-style: none; }
   <div class="nav__bar">
     <a href="#" class="nav__logo">
       <div class="nav__logo-icon">
-        <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
-          <path d="M10.5 2L4 10h6l-1.5 6L16 8h-6l.5-6z" fill="url(#lg1)"/>
-          <defs><linearGradient id="lg1" x1="4" y1="2" x2="16" y2="16" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#fff"/><stop offset="100%" stop-color="rgba(255,255,255,.7)"/></linearGradient></defs>
-        </svg>
+        <img src="/premiacoes/flash-logo-new.png" alt="Flash" onerror="this.style.display='none';this.parentNode.innerHTML='<svg width=18 height=18 viewBox=&quot;0 0 18 18&quot; fill=none><path d=&quot;M10.5 2L4 10h6l-1.5 6L16 8h-6l.5-6z&quot; fill=url(#lg1)/><defs><linearGradient id=lg1 x1=4 y1=2 x2=16 y2=16 gradientUnits=userSpaceOnUse><stop offset=0% stop-color=#fff/><stop offset=100% stop-color=rgba(255,255,255,.7)/></linearGradient></defs></svg>'">
       </div>
       Flash
     </a>
@@ -1253,7 +1371,7 @@ ul { list-style: none; }
     </nav>
     <div class="nav__actions">
       <a href="https://flashpost.tech/login" class="btn btn--ghost">Entrar</a>
-      <a href="https://flashpost.tech/register" class="btn btn--primary">Criar conta →</a>
+      <a href="#" class="btn btn--primary" id="navRegisterBtn">Criar conta →</a>
     </div>
   </div>
 </nav>
@@ -1285,75 +1403,86 @@ ul { list-style: none; }
       </p>
 
       <div class="hero__cta reveal reveal-d3">
-        <a href="https://flashpost.tech/register" class="btn btn--primary btn--xl">
+        <button class="btn btn--primary btn--xl" id="heroRegisterBtn">
           Criar minha conta
           <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M2 7h10M8 3l4 4-4 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </a>
+        </button>
         <a href="#precos" class="btn btn--ghost btn--lg">Ver preços</a>
         <div class="hero__pricing-note">
           <strong>FlashBot: a partir de R$0,40/venda</strong><br>Acima de R$500/dia, taxas caem progressivamente
         </div>
       </div>
 
-      <!-- AUTH CARD -->
-      <div class="auth-card reveal reveal-d2">
-        <div class="auth-brand">
-          <div class="auth-brand-icon">
-            <svg width="20" height="20" viewBox="0 0 18 18" fill="none">
-              <path d="M10.5 2L4 10h6l-1.5 6L16 8h-6l.5-6z" fill="url(#lg_auth)"/>
-              <defs><linearGradient id="lg_auth" x1="4" y1="2" x2="16" y2="16" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#fff"/><stop offset="100%" stop-color="rgba(255,255,255,.7)"/></linearGradient></defs>
-            </svg>
+      <!-- AUTH CARD WRAP -->
+      <div class="auth-card-wrap reveal reveal-d2">
+        <div class="auth-card">
+          <div class="auth-brand">
+            <div class="auth-brand-icon">
+              <img src="/premiacoes/flash-logo-new.png" alt="Flash" onerror="this.style.display='none';this.parentNode.innerHTML='⚡'">
+            </div>
+            <span class="auth-brand-name">Flash</span>
           </div>
-          <span class="auth-brand-name">Flash</span>
-        </div>
 
-        <div class="auth-tabs">
-          <button class="auth-tab active" data-auth="login">Entrar</button>
-          <button class="auth-tab" data-auth="register">Criar conta</button>
-        </div>
+          <div class="auth-tabs">
+            <button class="auth-tab active" data-auth="login">Entrar</button>
+            <button class="auth-tab" data-auth="register">Criar conta</button>
+          </div>
 
-        <!-- Login panel -->
-        <div class="auth-panel active" id="auth-login">
-          <div class="form-group">
-            <label class="form-label">E-mail</label>
-            <input type="email" class="form-input" placeholder="seu@email.com" autocomplete="email">
+          <!-- Login panel -->
+          <div class="auth-panel active" id="auth-login">
+            <div class="form-group">
+              <label class="form-label">E-mail</label>
+              <input type="email" class="form-input" placeholder="seu@email.com" autocomplete="email">
+            </div>
+            <div class="form-group">
+              <label class="form-label">Senha</label>
+              <input type="password" class="form-input" placeholder="••••••••" autocomplete="current-password">
+            </div>
+            <button class="form-submit" onclick="window.location.href='https://flashpost.tech/login'">
+              Entrar
+              <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M2 7h10M8 3l4 4-4 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+            <div class="form-footer">
+              <a href="https://flashpost.tech/forgot-password" class="form-link">Esqueci minha senha</a>
+            </div>
           </div>
-          <div class="form-group">
-            <label class="form-label">Senha</label>
-            <input type="password" class="form-input" placeholder="••••••••" autocomplete="current-password">
-          </div>
-          <button class="form-submit" onclick="window.location.href='https://flashpost.tech/login'">
-            Entrar
-            <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M2 7h10M8 3l4 4-4 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          </button>
-          <div class="form-footer">
-            <a href="https://flashpost.tech/forgot-password" class="form-link">Esqueci minha senha</a>
-          </div>
-        </div>
 
-        <!-- Register panel -->
-        <div class="auth-panel" id="auth-register">
-          <div class="form-group">
-            <label class="form-label">Nome completo</label>
-            <input type="text" class="form-input" placeholder="Seu nome" autocomplete="name">
+          <!-- Register panel -->
+          <div class="auth-panel" id="auth-register">
+            <div class="form-group">
+              <label class="form-label">Nome completo</label>
+              <input type="text" class="form-input" placeholder="Seu nome" autocomplete="name">
+            </div>
+            <div class="form-group">
+              <label class="form-label">E-mail</label>
+              <input type="email" class="form-input" placeholder="seu@email.com" autocomplete="email">
+            </div>
+            <div class="form-group">
+              <label class="form-label">Senha</label>
+              <input type="password" class="form-input" placeholder="Mínimo 8 caracteres" autocomplete="new-password">
+            </div>
+            <button class="form-submit" id="registerSubmitBtn">
+              Criar conta na Flash
+              <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M2 7h10M8 3l4 4-4 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
           </div>
-          <div class="form-group">
-            <label class="form-label">E-mail</label>
-            <input type="email" class="form-input" placeholder="seu@email.com" autocomplete="email">
-          </div>
-          <div class="form-group">
-            <label class="form-label">Senha</label>
-            <input type="password" class="form-input" placeholder="Mínimo 8 caracteres" autocomplete="new-password">
-          </div>
-          <button class="form-submit" onclick="window.location.href='https://flashpost.tech/register'">
-            Criar conta na Flash
-            <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M2 7h10M8 3l4 4-4 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          </button>
-        </div>
 
-        <div class="auth-pricing-pill">
-          <span>⚡</span>
-          <span>FlashBot: <span class="hl">R$0,40/venda</span> · Escale e pague menos</span>
+          <!-- Support pending panel -->
+          <div class="support-panel" id="support-panel">
+            <div class="support-icon">⚡</div>
+            <div class="support-title">Solicitação recebida!</div>
+            <p class="support-desc">Sua solicitação foi enviada. <strong>Aguarde o nosso suporte liberar seu acesso.</strong> Normalmente respondemos em poucos minutos.</p>
+            <a href="https://wa.me/5500000000000?text=Ol%C3%A1%21+Quero+criar+minha+conta+no+Flash." class="btn-support" target="_blank" rel="noopener">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>
+              Falar com o suporte
+            </a>
+            <button class="btn-back" id="backToRegisterBtn">← Voltar</button>
+          </div>
+
+          <div class="auth-pricing-pill">
+            <span>⚡</span>
+            <span>FlashBot: <span class="hl">R$0,40/venda</span> · Escale e pague menos</span>
+          </div>
         </div>
       </div>
 
@@ -1394,19 +1523,19 @@ ul { list-style: none; }
 <section class="stats">
   <div class="container">
     <div class="stats__grid">
-      <div class="stat-item reveal">
+      <div class="stat-item reveal from-left">
         <div class="stat-num" data-count="12480">0</div>
         <div class="stat-label">Contas conectadas</div>
       </div>
-      <div class="stat-item reveal reveal-d1">
+      <div class="stat-item reveal">
         <div class="stat-num" data-count="3200000" data-prefix="R$" data-abbr="MM">0</div>
         <div class="stat-label">Faturado pelos clientes</div>
       </div>
-      <div class="stat-item reveal reveal-d2">
+      <div class="stat-item reveal">
         <div class="stat-num" data-count="99">0</div>
         <div class="stat-label">% uptime garantido</div>
       </div>
-      <div class="stat-item reveal reveal-d3">
+      <div class="stat-item reveal from-right">
         <div class="stat-num" data-count="4">0</div>
         <div class="stat-label">Gateways ativos</div>
       </div>
@@ -1423,8 +1552,7 @@ ul { list-style: none; }
       <p class="section-sub">FlashPost cobra uma mensalidade fixa. FlashBot começa em R$0,40 por venda — quanto maior sua operação, menores as taxas.</p>
     </div>
     <div class="pricing-grid">
-      <!-- FlashPost -->
-      <div class="price-card reveal">
+      <div class="price-card reveal from-left">
         <div class="price-badge price-badge--post">📸 FlashPost</div>
         <div class="price-product">FlashPost</div>
         <p class="price-desc">Automação de Instagram. Loops, agendamento, multi-conta e ManyChat. Pague um valor fixo mensal e use à vontade.</p>
@@ -1432,7 +1560,7 @@ ul { list-style: none; }
           <span class="price-amount">Mensalidade</span>
         </div>
         <div class="price-scale-note">
-          Valor fixo mensal. Sem taxa por post, sem limite de publicações. Escale quantas contas quiser dentro do seu plano.
+          Valor fixo mensal. Sem taxa por post, sem limite de publicações.
         </div>
         <div class="price-features">
           <div class="price-feat"><span class="price-check">✓</span>Loops ilimitados de publicação</div>
@@ -1442,12 +1570,10 @@ ul { list-style: none; }
           <div class="price-feat"><span class="price-check">✓</span>Biblioteca de mídias centralizada</div>
         </div>
       </div>
-
-      <!-- FlashBot -->
-      <div class="price-card price-card--featured reveal reveal-d1">
+      <div class="price-card price-card--featured reveal from-right">
         <div class="price-badge price-badge--bot">🤖 FlashBot</div>
         <div class="price-product">FlashBot</div>
-        <p class="price-desc">Funis de venda no Telegram com PIX automático. Pague só quando vender — e quanto mais você vende, menos você paga.</p>
+        <p class="price-desc">Funis de venda no Telegram com PIX automático. Pague só quando vender — quanto mais você vende, menos você paga.</p>
         <div class="price-main">
           <span class="price-amount">R$0,40</span>
           <span class="price-period">/ venda</span>
@@ -1459,7 +1585,7 @@ ul { list-style: none; }
           <div class="price-feat"><span class="price-check">✓</span>PIX automático + QR Code</div>
           <div class="price-feat"><span class="price-check">✓</span>Funis com upsell e downsell</div>
           <div class="price-feat"><span class="price-check">✓</span>Remarketing automatizado</div>
-          <div class="price-feat"><span class="price-check">✓</span>Fallback de gateways (SmokePay, AtenasPay, NexusPag, Stripe)</div>
+          <div class="price-feat"><span class="price-check">✓</span>Fallback de gateways automático</div>
           <div class="price-feat"><span class="price-check">✓</span>Taxas zeradas em alto volume</div>
         </div>
       </div>
@@ -1475,7 +1601,7 @@ ul { list-style: none; }
       <h2 class="section-title">Tudo que você precisa para <span class="accent">dominar o mercado.</span></h2>
     </div>
     <div class="tabs-wrap">
-      <div class="tabs-list" id="tabList">
+      <div class="tabs-list reveal from-left" id="tabList">
         <button class="tab-btn active" data-tab="loops">
           <div class="tab-btn__ico">🔄</div>
           <div class="tab-btn__body">
@@ -1519,7 +1645,7 @@ ul { list-style: none; }
           </div>
         </button>
       </div>
-      <div class="tabs-panel" id="tabPanel">
+      <div class="tabs-panel reveal from-right" id="tabPanel">
         <div class="tab-pane active" data-pane="loops">
           <div class="feature-card">
             <div class="feature-card__visual">
@@ -1571,7 +1697,7 @@ ul { list-style: none; }
               </div>
             </div>
             <div class="feature-card__title">Zero vendas perdidas por gateway</div>
-            <p class="feature-card__desc">Configure múltiplos gateways (SmokePay, AtenasPay, NexusPag, Stripe) em sequência. Se o primário cair, o próximo assume — o cliente nem percebe.</p>
+            <p class="feature-card__desc">Configure múltiplos gateways em sequência. Se o primário cair, o próximo assume — o cliente nem percebe.</p>
             <div class="feature-tags">
               <span class="feature-tag">Fallback automático</span>
               <span class="feature-tag">4 gateways</span>
@@ -1590,7 +1716,7 @@ ul { list-style: none; }
               </div>
             </div>
             <div class="feature-card__title">Recupere quem não comprou</div>
-            <p class="feature-card__desc">Configure campanhas de remarketing para leads que viram mas não compraram. Ofereça desconto, mude o pitch, envie uma oferta diferente — automaticamente.</p>
+            <p class="feature-card__desc">Configure campanhas de remarketing para leads que viram mas não compraram. Ofereça desconto, mude o pitch — automaticamente.</p>
             <div class="feature-tags">
               <span class="feature-tag">Campanha automática</span>
               <span class="feature-tag">Desconto dinâmico</span>
@@ -1610,7 +1736,7 @@ ul { list-style: none; }
               </div>
             </div>
             <div class="feature-card__title">Uma operação, dezenas de contas</div>
-            <p class="feature-card__desc">Gerencie toda sua operação de um único painel. Adicione sócios com permissões separadas, agrupe contas em pastas, e veja tudo acontecendo em tempo real.</p>
+            <p class="feature-card__desc">Gerencie toda sua operação de um único painel. Adicione sócios com permissões separadas, agrupe contas em pastas.</p>
             <div class="feature-tags">
               <span class="feature-tag">Gestão centralizada</span>
               <span class="feature-tag">Sócios com permissão</span>
@@ -1629,7 +1755,7 @@ ul { list-style: none; }
               </div>
             </div>
             <div class="feature-card__title">Veja cada centavo em tempo real</div>
-            <p class="feature-card__desc">Dashboard completo com vendas, visualizações, taxa de conversão, ticket médio e performance por conta. Tome decisões baseadas em dados.</p>
+            <p class="feature-card__desc">Dashboard completo com vendas, visualizações, taxa de conversão e performance por conta. Tome decisões baseadas em dados.</p>
             <div class="feature-tags">
               <span class="feature-tag">Tempo real</span>
               <span class="feature-tag">Por conta</span>
@@ -1648,50 +1774,59 @@ ul { list-style: none; }
     <div class="section-head reveal">
       <div class="kicker"><span class="kicker-dot"></span>Premiações</div>
       <h2 class="section-title">Você sobe de nível.<br><span class="accent">A Flash te recompensa.</span></h2>
-      <p class="section-sub">Quanto mais você fatura com a Flash, mais você ganha. Desde sua primeira venda até os 7 dígitos — cada marco vem com prêmios reais.</p>
+      <p class="section-sub">Desde sua primeira venda até os 8 dígitos — cada marco vem com prêmios físicos reais, enviados na sua porta.</p>
     </div>
-    <div class="awards-scroll reveal">
-      <div class="award-card active">
-        <div class="award-emoji">⚡</div>
-        <div class="award-name">Iniciante</div>
-        <div class="award-value">Começo</div>
-        <div class="award-desc">Bem-vindo à Flash. Acesso completo à plataforma.</div>
-      </div>
-      <div class="award-card">
-        <div class="award-emoji">🚀</div>
-        <div class="award-name">Lança</div>
-        <div class="award-value highlight">R$ 10K</div>
-        <div class="award-desc">Placa de conquista + treinamentos exclusivos.</div>
-      </div>
-      <div class="award-card">
-        <div class="award-emoji">⚙️</div>
-        <div class="award-name">Turbina</div>
-        <div class="award-value highlight">R$ 50K</div>
-        <div class="award-desc">Kit Flash + suporte prioritário 24h.</div>
-      </div>
-      <div class="award-card">
-        <div class="award-emoji">💎</div>
-        <div class="award-name">Seis Dígitos</div>
-        <div class="award-value highlight">R$ 100K</div>
-        <div class="award-desc">Troféu exclusivo + mentoria com o time Flash.</div>
-      </div>
-      <div class="award-card">
-        <div class="award-emoji">👑</div>
-        <div class="award-name">Diamante</div>
-        <div class="award-value highlight">R$ 500K</div>
-        <div class="award-desc">Placa Diamond + evento exclusivo + VIP Flash.</div>
-      </div>
-      <div class="award-card">
-        <div class="award-emoji">🏆</div>
-        <div class="award-name">Élite</div>
-        <div class="award-value highlight">R$ 1MM</div>
-        <div class="award-desc">Troféu 7 dígitos + viagem + partnership Flash.</div>
-      </div>
-      <div class="award-card">
-        <div class="award-emoji">🌩️</div>
-        <div class="award-name">Flash</div>
-        <div class="award-value highlight">R$ 5MM</div>
-        <div class="award-desc">O topo. Você é a Flash. Premio exclusivo + legado.</div>
+    <div class="awards-track reveal">
+      <div class="awards-belt">
+        <div class="award-card active">
+          <img src="/premiacoes/award-10k.png" alt="10K Bronze" class="award-img">
+          <div class="award-info">
+            <div class="award-name">10K Bronze</div>
+            <div class="award-value">R$ 10.000 faturados</div>
+          </div>
+        </div>
+        <div class="award-card">
+          <img src="/premiacoes/award-50k.png" alt="50K Bronze Elite" class="award-img">
+          <div class="award-info">
+            <div class="award-name">50K Bronze Elite</div>
+            <div class="award-value">R$ 50.000 faturados</div>
+          </div>
+        </div>
+        <div class="award-card">
+          <img src="/premiacoes/award-100k.png" alt="100K Prata" class="award-img">
+          <div class="award-info">
+            <div class="award-name">100K Prata</div>
+            <div class="award-value">R$ 100.000 faturados</div>
+          </div>
+        </div>
+        <div class="award-card">
+          <img src="/premiacoes/award-500k.png" alt="500K Prata Elite" class="award-img">
+          <div class="award-info">
+            <div class="award-name">500K Prata Elite</div>
+            <div class="award-value">R$ 500.000 faturados</div>
+          </div>
+        </div>
+        <div class="award-card">
+          <img src="/premiacoes/award-1mm.png" alt="1 Milhão Ouro" class="award-img">
+          <div class="award-info">
+            <div class="award-name">1 Milhão Ouro</div>
+            <div class="award-value">R$ 1.000.000 faturados</div>
+          </div>
+        </div>
+        <div class="award-card">
+          <img src="/premiacoes/award-5mm.png" alt="5 Milhões Ouro Elite" class="award-img">
+          <div class="award-info">
+            <div class="award-name">5MM Ouro Elite</div>
+            <div class="award-value">R$ 5.000.000 faturados</div>
+          </div>
+        </div>
+        <div class="award-card">
+          <img src="/premiacoes/award-10mm.png" alt="10 Milhões Diamante" class="award-img">
+          <div class="award-info">
+            <div class="award-name">10MM Diamante</div>
+            <div class="award-value">R$ 10.000.000 faturados</div>
+          </div>
+        </div>
       </div>
     </div>
   </div>
@@ -1703,23 +1838,22 @@ ul { list-style: none; }
     <div class="section-head reveal">
       <div class="kicker"><span class="kicker-dot"></span>Migração</div>
       <h2 class="section-title">Troca em <span class="accent">3 passos.</span><br>Sem perder nada.</h2>
-      <p class="section-sub">Migrando do concorrente? A Flash importa seus funis, contas e configurações em minutos. Você não começa do zero — você começa na frente.</p>
     </div>
     <div class="migration-steps">
-      <div class="step-card reveal">
+      <div class="step-card reveal from-left">
         <div class="step-num">1</div>
         <div class="step-title">Crie sua conta Flash</div>
-        <p class="step-desc">Cadastro em menos de 1 minuto. Acesso imediato à plataforma completa assim que você criar sua conta.</p>
+        <p class="step-desc">Cadastro em menos de 1 minuto. Acesso imediato à plataforma completa assim que o suporte liberar.</p>
       </div>
-      <div class="step-card reveal reveal-d1">
+      <div class="step-card reveal">
         <div class="step-num">2</div>
         <div class="step-title">Importe seus dados</div>
         <p class="step-desc">Use nossa ferramenta de importação. Cole o código do seu funil atual e importamos tudo: estrutura, mídias, mensagens e gateways.</p>
       </div>
-      <div class="step-card reveal reveal-d2">
+      <div class="step-card reveal from-right">
         <div class="step-num">3</div>
         <div class="step-title">Ligue e venda mais</div>
-        <p class="step-desc">Conecte suas contas, ative seus bots e comece. Suporte dedicado disponível durante toda a migração para garantir que nada se perca.</p>
+        <p class="step-desc">Conecte suas contas, ative seus bots e comece. Suporte dedicado disponível durante toda a migração.</p>
       </div>
     </div>
   </div>
@@ -1733,61 +1867,61 @@ ul { list-style: none; }
       <h2 class="section-title">Perguntas <span class="accent">frequentes.</span></h2>
     </div>
     <div class="faq-grid">
-      <div class="faq-item">
+      <div class="faq-item reveal from-left">
         <button class="faq-btn">
           <span class="faq-ico">+</span>
           <span class="faq-text">Como funciona a cobrança do FlashBot?</span>
         </button>
-        <div class="faq-answer"><div class="faq-answer-inner">O FlashBot cobra R$0,40 por venda aprovada para quem está começando. À medida que sua operação escala e ultrapassa R$500/dia em vendas, as taxas diminuem progressivamente — podendo zerar para operações de alto volume.</div></div>
+        <div class="faq-answer"><div class="faq-answer-inner">O FlashBot cobra R$0,40 por venda aprovada. À medida que sua operação escala e ultrapassa R$500/dia, as taxas diminuem progressivamente — podendo zerar para operações de alto volume.</div></div>
       </div>
-      <div class="faq-item">
+      <div class="faq-item reveal from-right">
         <button class="faq-btn">
           <span class="faq-ico">+</span>
           <span class="faq-text">O FlashPost tem mensalidade?</span>
         </button>
-        <div class="faq-answer"><div class="faq-answer-inner">Sim. O FlashPost funciona com mensalidade fixa. Você paga um valor mensal e tem acesso completo — sem limite de posts, sem taxa por publicação. Quanto mais você usa, mais diluído fica o custo por post.</div></div>
+        <div class="faq-answer"><div class="faq-answer-inner">Sim. O FlashPost funciona com mensalidade fixa. Você paga um valor mensal e tem acesso completo — sem limite de posts, sem taxa por publicação.</div></div>
       </div>
-      <div class="faq-item">
+      <div class="faq-item reveal from-left">
         <button class="faq-btn">
           <span class="faq-ico">+</span>
           <span class="faq-text">Quais gateways de pagamento posso usar?</span>
         </button>
-        <div class="faq-answer"><div class="faq-answer-inner">A Flash suporta 4 gateways atualmente: SmokePay, AtenasPay, NexusPag e Stripe (cartão internacional). Você pode configurar múltiplos com fallback automático — se um cair, o próximo assume sem perder a venda.</div></div>
+        <div class="faq-answer"><div class="faq-answer-inner">A Flash suporta 4 gateways: SmokePay, AtenasPay, NexusPag e Stripe (cartão internacional). Você pode configurar múltiplos com fallback automático.</div></div>
       </div>
-      <div class="faq-item">
+      <div class="faq-item reveal from-right">
         <button class="faq-btn">
           <span class="faq-ico">+</span>
-          <span class="faq-text">Posso gerenciar múltiplas contas do Instagram?</span>
+          <span class="faq-text">Como faço para criar minha conta?</span>
         </button>
-        <div class="faq-answer"><div class="faq-answer-inner">Sim. O FlashPost foi feito para isso. Você pode conectar dezenas de contas, agrupá-las em pastas, criar loops diferentes para cada uma e gerenciar tudo de um único painel centralizado.</div></div>
+        <div class="faq-answer"><div class="faq-answer-inner">Preencha o formulário de cadastro nesta página. Nossa equipe libera o acesso rapidamente. Fale com o suporte pelo WhatsApp para agilizar.</div></div>
       </div>
-      <div class="faq-item">
+      <div class="faq-item reveal from-left">
         <button class="faq-btn">
           <span class="faq-ico">+</span>
           <span class="faq-text">O FlashBot funciona sem minha intervenção?</span>
         </button>
-        <div class="faq-answer"><div class="faq-answer-inner">100%. O bot responde leads, gera PIX, confirma pagamento, libera acesso e faz upsell — tudo automaticamente. Você configura uma vez e ele roda 24/7 no piloto automático.</div></div>
+        <div class="faq-answer"><div class="faq-answer-inner">100%. O bot responde leads, gera PIX, confirma pagamento, libera acesso e faz upsell — tudo automaticamente 24/7.</div></div>
       </div>
-      <div class="faq-item">
+      <div class="faq-item reveal from-right">
         <button class="faq-btn">
           <span class="faq-ico">+</span>
-          <span class="faq-text">Como funciona a migração de outro sistema?</span>
+          <span class="faq-text">Como são as premiações FlashBot Awards?</span>
         </button>
-        <div class="faq-answer"><div class="faq-answer-inner">Nossa ferramenta de importação aceita funis de outros sistemas. Você cola o código de exportação e importamos estrutura, mensagens e configurações. O time de suporte fica disponível durante a transição.</div></div>
+        <div class="faq-answer"><div class="faq-answer-inner">As premiações são prêmios físicos reais enviados para você quando atinge os marcos de faturamento: de 10K Bronze até 10 Milhões Diamante. Prêmios incluem pulseira, caneca, placas e troféus exclusivos.</div></div>
       </div>
-      <div class="faq-item">
+      <div class="faq-item reveal from-left">
         <button class="faq-btn">
           <span class="faq-ico">+</span>
-          <span class="faq-text">Posso adicionar sócios com acesso limitado?</span>
+          <span class="faq-text">Posso gerenciar múltiplas contas do Instagram?</span>
         </button>
-        <div class="faq-answer"><div class="faq-answer-inner">Sim. Você pode adicionar sócios com permissões granulares — deixar eles verem apenas certas contas, certos funis, ou ter acesso completo ao painel. O controle é todo seu.</div></div>
+        <div class="faq-answer"><div class="faq-answer-inner">Sim. O FlashPost foi feito para isso. Conecte dezenas de contas, agrupe em pastas, crie loops diferentes para cada uma e gerencie tudo de um painel.</div></div>
       </div>
-      <div class="faq-item">
+      <div class="faq-item reveal from-right">
         <button class="faq-btn">
           <span class="faq-ico">+</span>
           <span class="faq-text">A plataforma tem suporte técnico?</span>
         </button>
-        <div class="faq-answer"><div class="faq-answer-inner">Sim. Suporte via chat na plataforma. Clientes com maior volume de faturamento têm acesso a suporte prioritário com atendimento mais rápido e canal dedicado.</div></div>
+        <div class="faq-answer"><div class="faq-answer-inner">Sim. Suporte via WhatsApp e chat. Clientes com maior volume têm atendimento prioritário com canal dedicado.</div></div>
       </div>
     </div>
   </div>
@@ -1803,12 +1937,12 @@ ul { list-style: none; }
         Automatize sua operação.<br>
         <span style="background: linear-gradient(90deg, var(--blue2), var(--blue3)); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;">Seja o Flash do seu mercado.</span>
       </h2>
-      <p class="cta-box__sub">Junte-se a milhares de operadores que já vendem no automático com FlashPost e FlashBot. R$0,40 por venda — taxa zero quando você escala.</p>
+      <p class="cta-box__sub">Junte-se a milhares de operadores que já vendem no automático. R$0,40 por venda — taxa zero quando você escala.</p>
       <div style="display:flex; gap:12px; justify-content:center; flex-wrap:wrap;">
-        <a href="https://flashpost.tech/register" class="btn btn--primary btn--xl">
+        <button class="btn btn--primary btn--xl" id="ctaRegisterBtn">
           Criar conta grátis
           <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M2 7h10M8 3l4 4-4 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </a>
+        </button>
         <a href="https://flashpost.tech/login" class="btn btn--ghost btn--lg">Já tenho conta</a>
       </div>
     </div>
@@ -1822,20 +1956,16 @@ ul { list-style: none; }
       <div class="footer__brand">
         <div class="footer__logo">
           <div class="nav__logo-icon" style="width:28px;height:28px;">
-            <svg width="16" height="16" viewBox="0 0 18 18" fill="none">
-              <path d="M10.5 2L4 10h6l-1.5 6L16 8h-6l.5-6z" fill="url(#lg2)"/>
-              <defs><linearGradient id="lg2" x1="4" y1="2" x2="16" y2="16" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#fff"/><stop offset="100%" stop-color="rgba(255,255,255,.7)"/></linearGradient></defs>
-            </svg>
+            <img src="/premiacoes/flash-logo-new.png" alt="Flash" width="20" height="20" style="object-fit:contain" onerror="this.style.display='none'">
           </div>
           Flash
         </div>
-        <p class="footer__copy">© 2024 Flash Technology. Todos os direitos reservados.<br>CNPJ 00.000.000/0001-00 — São Paulo, SP</p>
+        <p class="footer__copy">© 2024 Flash Technology. Todos os direitos reservados.</p>
       </div>
       <div>
         <div class="footer__links">
           <a href="#" class="footer__link">Termos de uso</a>
           <a href="#" class="footer__link">Privacidade</a>
-          <a href="#" class="footer__link">Política de cookies</a>
           <a href="https://flashpost.tech" class="footer__link">flashpost.tech</a>
         </div>
       </div>
@@ -1848,13 +1978,16 @@ ul { list-style: none; }
 </footer>
 
 <script>
-// ── Scroll reveal ──
+// ── Scroll reveal with directional animations ──
 const revealEls = document.querySelectorAll('.reveal');
 const io = new IntersectionObserver((entries) => {
   entries.forEach(e => {
-    if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); }
+    if (e.isIntersecting) {
+      e.target.classList.add('in');
+      io.unobserve(e.target);
+    }
   });
-}, { threshold: 0.1 });
+}, { threshold: 0.12 });
 revealEls.forEach(el => io.observe(el));
 
 // ── Animated counters ──
@@ -1891,10 +2024,32 @@ authTabs.forEach(tab => {
   tab.addEventListener('click', () => {
     const target = tab.dataset.auth;
     authTabs.forEach(t => t.classList.remove('active'));
-    document.querySelectorAll('.auth-panel').forEach(p => p.classList.remove('active'));
+    document.querySelectorAll('.auth-panel, .support-panel').forEach(p => p.classList.remove('active'));
     tab.classList.add('active');
     document.getElementById('auth-' + target)?.classList.add('active');
   });
+});
+
+// ── Open register tab + scroll to form ──
+function openRegister() {
+  authTabs.forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.auth-panel, .support-panel').forEach(p => p.classList.remove('active'));
+  document.querySelector('[data-auth="register"]').classList.add('active');
+  document.getElementById('auth-register').classList.add('active');
+  document.querySelector('.auth-card-wrap')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+document.getElementById('heroRegisterBtn')?.addEventListener('click', openRegister);
+document.getElementById('navRegisterBtn')?.addEventListener('click', (e) => { e.preventDefault(); openRegister(); });
+document.getElementById('ctaRegisterBtn')?.addEventListener('click', openRegister);
+
+// ── Register submit → show support panel ──
+document.getElementById('registerSubmitBtn')?.addEventListener('click', () => {
+  document.querySelectorAll('.auth-panel, .support-panel').forEach(p => p.classList.remove('active'));
+  document.getElementById('support-panel').classList.add('active');
+});
+document.getElementById('backToRegisterBtn')?.addEventListener('click', () => {
+  document.querySelectorAll('.auth-panel, .support-panel').forEach(p => p.classList.remove('active'));
+  document.getElementById('auth-register').classList.add('active');
 });
 
 // ── Feature tabs ──
