@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useCallback } from "react";
+import { ProfileMenu } from "@/components/ProfileMenu";
 import { useNotices, usePartnerMe } from "@/features/partners/api";
 import { playCashSound, unlockCashSound } from "@/lib/cashSound";
 import { RevenueBadge } from "@/features/wallet/RevenueBadge";
@@ -637,15 +638,14 @@ export function AppShell() {
           </div>
         </main>
       </div>
-      {/* Mobile: person icon FAB bottom-left (replaces refresh) */}
-      <Link
-        aria-label="Perfil"
-        className="glass-bar fixed bottom-[calc(env(safe-area-inset-bottom)+92px)] left-4 z-30 grid size-12 place-items-center rounded-full text-accent shadow-lg transition-transform hover:-translate-y-0.5 active:scale-95 lg:hidden [body[data-flow-editor]_&]:hidden [body[data-bottom-tabs]_&]:hidden [body[data-chat-open]_&]:hidden"
-        title="Perfil"
-        to="/profile"
-      >
-        <UserRound size={19} />
-      </Link>
+      {/* Mobile: person icon FAB bottom-left — opens the user menu (tema/conta/notificações) */}
+      <div className="fixed bottom-[calc(env(safe-area-inset-bottom)+92px)] left-4 z-30 lg:hidden [body[data-flow-editor]_&]:hidden [body[data-bottom-tabs]_&]:hidden [body[data-chat-open]_&]:hidden">
+        <ProfileMenu
+          menuPlacement="top"
+          triggerClassName="glass-bar grid size-12 place-items-center rounded-full text-accent shadow-lg transition-transform hover:-translate-y-0.5 active:scale-95"
+          triggerContent={<UserRound size={19} />}
+        />
+      </div>
       {hasWorkspaceOwnerAccess && !isAdminRoute && (
         // Phones: the other tool is one tap away in the bottom-right corner (refresh sits on the left).
         <Link

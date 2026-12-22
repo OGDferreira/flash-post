@@ -4,6 +4,7 @@ import { Check, Palette, RotateCcw } from "lucide-react";
 import {
   DEFAULT_ACCENT,
   accentPresets,
+  defaultAccentFor,
   getAccent,
   getGalaxy,
   getMono,
@@ -170,7 +171,7 @@ export function AppearanceCard() {
               value={/^#[0-9a-f]{6}$/i.test(accent) ? accent : DEFAULT_ACCENT}
             />
           </label>
-          <button className="btn-ghost btn-sm" onClick={() => choose(DEFAULT_ACCENT)} type="button">
+          <button className="btn-ghost btn-sm" onClick={() => choose(defaultAccentFor(panel))} type="button">
             <RotateCcw size={14} />
             Padrão
           </button>

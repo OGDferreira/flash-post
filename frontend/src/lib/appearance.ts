@@ -26,6 +26,12 @@ export const accentPresets = [
   { name: "Ciano", hex: "#06b6d4" },
 ] as const;
 export const DEFAULT_ACCENT = "#1e9cfd";
+export const DEFAULT_ACCENT_BOT = "#8b5cf6";
+
+/** Default accent per panel: Flash Post blue, Flash Bot purple. */
+export function defaultAccentFor(panel?: "post" | "bot"): string {
+  return (panel ?? currentPanel()) === "bot" ? DEFAULT_ACCENT_BOT : DEFAULT_ACCENT;
+}
 
 function read(key: string): string | null {
   try {
@@ -98,13 +104,15 @@ export function applyAccent(hex: string | null, theme: "dark" | "light") {
 }
 
 export function getAccent(panel?: "post" | "bot"): string {
-  const key = accentKeyForPanel(panel);
+  const p = panel ?? currentPanel();
+  const key = accentKeyForPanel(p);
   // Fall back to legacy global key for backwards compat
-  return read(key) ?? read(ACCENT_KEY) ?? DEFAULT_ACCENT;
+  return read(key) ?? read(ACCENT_KEY) ?? defaultAccentFor(p);
 }
 export function setAccent(hex: string, theme: "dark" | "light", panel?: "post" | "bot") {
-  const key = accentKeyForPanel(panel);
-  write(key, hex.toLowerCase() === DEFAULT_ACCENT ? null : hex);
+  const p = panel ?? currentPanel();
+  const key = accentKeyForPanel(p);
+  write(key, hex.toLowerCase() === defaultAccentFor(p).toLowerCase() ? null : hex);
   // Clear legacy key when per-panel keys are set
   write(ACCENT_KEY, null);
   applyAccent(hex, theme);
