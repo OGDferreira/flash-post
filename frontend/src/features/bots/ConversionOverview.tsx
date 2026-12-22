@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { Activity, CalendarDays, CircleDollarSign, Clock, Handshake, Plus, Receipt, TrendingUp, X, Zap } from "lucide-react";
+import { Activity, CalendarDays, CircleDollarSign, Clock, Handshake, Plus, Receipt, TrendingUp, Users, X, Zap } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { PeriodFilter, isPeriodReady, periodParams, type MetricsPeriod } from "@/features/analytics/period";
@@ -304,7 +304,150 @@ function RecentTransactionsCard() {
   );
 }
 
-/** Flash home: SharkBot-style KPI cards, daily revenue chart, lead log, next award and the partners' ranking. */
+/** Full-width hero card for faturamento with mini sparkline in the background. */
+function FaturamentoHeroCard({
+  t,
+  recent,
+  onShowPlans,
+}: {
+  t: BotStats["totals"] | undefined;
+  recent: { date: string; revenue: number; sales: number }[];
+  onShowPlans: () => void;
+}) {
+  const paidShare = t?.conversion ?? 0;
+  return (
+    <div className="dashboard-card relative overflow-hidden rounded-2xl p-5" style={{ background: "linear-gradient(135deg, hsl(275 100% 65% / 0.12) 0%, transparent 60%)" }}>
+      {/* Flash color gradient overlay */}
+      <div className="pointer-events-none absolute inset-0 rounded-2xl" style={{ background: "linear-gradient(135deg, hsl(275 100% 65% / 0.08) 0%, hsl(275 100% 50% / 0.04) 40%, transparent 70%)" }} />
+      {/* Decorative mini sparkline — background, right side */}
+      <div className="pointer-events-none absolute inset-y-0 right-0 w-2/5 opacity-20">
+        <ResponsiveContainer height="100%" width="100%">
+          <AreaChart data={recent} margin={{ left: 0, right: 0, top: 8, bottom: 0 }}>
+            <defs>
+              <linearGradient id="heroFill" x1="0" x2="0" y1="0" y2="1">
+                <stop offset="0%" stopColor="var(--grad-a)" stopOpacity={0.8} />
+                <stop offset="100%" stopColor="var(--grad-a)" stopOpacity={0} />
+              </linearGradient>
+            </defs>
+            <Area dataKey="revenue" fill="url(#heroFill)" stroke="var(--grad-a)" strokeWidth={2.5} type="monotone" dot={false} />
+          </AreaChart>
+        </ResponsiveContainer>
+      </div>
+
+      {/* Content */}
+      <div className="relative">
+        <div className="mb-1 flex items-center justify-between">
+          <span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted">
+            <CircleDollarSign size={12} /> Faturamento
+          </span>
+          <button
+            className="flex items-center gap-1 rounded-md px-2 py-1 text-[10px] text-muted hover:bg-surface-inset hover:text-fg touch-manipulation"
+            title="Ver por plano"
+            type="button"
+            onClick={onShowPlans}
+          >
+            <Plus size={11} /> Planos
+          </button>
+        </div>
+
+        <p className="text-4xl font-bold tracking-tight text-fg">{t ? money(t.revenue) : "—"}</p>
+
+        <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-[11px] text-muted">
+          <span>
+            VENDAS{" "}
+            <strong className="text-sm font-bold text-fg">{t ? count(t.sales) : "—"}</strong>
+          </span>
+          <span className="h-3 w-px bg-line" />
+          <span>
+            TICKET{" "}
+            <strong className="text-sm font-bold text-fg">{t ? money(t.ticket) : "—"}</strong>
+          </span>
+          <span className="h-3 w-px bg-line" />
+          <span>
+            APROV.{" "}
+            <strong className="text-sm font-bold text-fg">
+              {paidShare.toLocaleString("pt-BR", { maximumFractionDigits: 0 })}%
+            </strong>
+          </span>
+        </div>
+
+        <div className="mt-3 space-y-1">
+          <ProgressBar percent={paidShare} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Conversão card matching reference layout: gauge + pagos/gerados counts. */
+function ConversaoCard({ t, pix }: { t: BotStats["totals"] | undefined; pix: number }) {
+  return (
+    <div className="dashboard-card flex flex-col rounded-2xl p-4">
+      <div className="mb-3 flex items-center gap-2">
+        <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-surface-inset text-accent">
+          <TrendingUp size={16} />
+        </span>
+        <h3 className="text-sm font-semibold text-fg">Taxa de conversão</h3>
+      </div>
+
+      <div className="flex flex-1 items-center justify-around gap-2">
+        <div className="text-center">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">Pagos</p>
+          <p className="text-2xl font-bold text-fg">{t ? count(t.pix_paid) : "—"}</p>
+        </div>
+
+        <div className="flex-1">
+          <Gauge percent={t?.conversion ?? 0} />
+        </div>
+
+        <div className="text-center">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">Gerados</p>
+          <p className="text-2xl font-bold text-fg">{t ? count(pix) : "—"}</p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Starts card: big number + conversion % + starts-per-sale + bars. */
+function StartsHeroCard({
+  t,
+  recent,
+  peak,
+}: {
+  t: BotStats["totals"] | undefined;
+  recent: { date: string; leads: number; sales: number }[];
+  peak: number;
+}) {
+  const conversionPct = t && t.leads > 0 ? ((t.sales / t.leads) * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) : null;
+  return (
+    <div className="dashboard-card flex flex-col rounded-2xl p-4">
+      <div className="mb-3 flex items-center gap-2">
+        <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-surface-inset text-accent">
+          <Zap size={16} />
+        </span>
+        <h3 className="text-sm font-semibold text-fg">Starts</h3>
+      </div>
+
+      <p className="text-3xl font-bold text-fg">{t ? count(t.leads) : "—"}</p>
+      {conversionPct && (
+        <p className="mt-0.5 text-[11px] text-muted">
+          <span className="font-semibold text-accent">{conversionPct}%</span> viram venda
+        </p>
+      )}
+      <p className="mt-1 text-[11px] text-muted">
+        POR VENDA{" "}
+        <span className="font-semibold text-fg">
+          {t && t.sales ? count(Math.round(t.leads / t.sales)) : "—"}
+        </span>
+      </p>
+
+      <StartsBars days={recent} peak={peak} />
+    </div>
+  );
+}
+
+/** Flash home: reference-style stacked KPI cards + 30-day chart + extras. */
 export function ConversionOverview({ period, onPeriod }: { period: MetricsPeriod; onPeriod: (value: MetricsPeriod) => void }) {
   const [showPlans, setShowPlans] = useState(false);
   const stats = useBotStats(period);
@@ -316,18 +459,17 @@ export function ConversionOverview({ period, onPeriod }: { period: MetricsPeriod
   const commission = partnerRows.reduce((sum, row) => sum + Number(row.commission_received), 0);
   const t = stats.data?.totals;
   const pix = t?.pix_generated ?? 0;
-  const paidShare = t?.conversion ?? 0;
   const series = (chart.data?.series ?? []).map((day) => ({
     ...day,
     label: (chart.data?.series.length ?? 0) <= 7 ? weekday(day.date) : `${day.date.slice(8, 10)}/${day.date.slice(5, 7)}`,
   }));
-  // The mini chart always shows the last 7 days (like SharkBot), whatever the period above.
   const recent = (chart.data?.series ?? []).slice(-7);
   const showCommission = (chart.data?.totals.commission ?? 0) > 0;
   const peak = Math.max(1, ...recent.map((day) => day.leads));
 
   return (
     <section className="space-y-3">
+      {/* Period filter */}
       <div className="dashboard-card flex flex-wrap items-center justify-between gap-2 rounded-2xl px-4 py-3">
         <span className="flex items-center gap-2 text-[11px] font-medium uppercase tracking-[0.16em] text-muted">
           <CalendarDays size={14} /> Período
@@ -335,132 +477,89 @@ export function ConversionOverview({ period, onPeriod }: { period: MetricsPeriod
         <PeriodFilter onChange={onPeriod} value={period} />
       </div>
 
-      <div className="grid gap-3 xl:grid-cols-5">
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:col-span-2">
-          <StatCard
-            icon={<CircleDollarSign size={16} />}
-            title="Vendas aprovadas"
-            action={
-              <button
-                className="grid size-8 place-items-center rounded-md text-muted hover:bg-surface-inset hover:text-fg touch-manipulation"
-                title="Ver por plano"
-                type="button"
-                onClick={() => setShowPlans(true)}
-              >
-                <Plus size={14} />
-              </button>
-            }
-          >
-            <p className="text-2xl font-bold text-fg">{t ? money(t.revenue) : "—"}</p>
-            <div className="mt-auto space-y-1 pt-3">
-              <ProgressBar percent={paidShare} />
-              <p className="text-right text-[10px] text-muted">
-                {t ? `${count(t.sales)} vendas · ${paidShare.toLocaleString("pt-BR", { maximumFractionDigits: 0 })}% aprov.` : ""}
-              </p>
-            </div>
-          </StatCard>
-          {showPlans && <PlansBreakdownModal period={period} onClose={() => setShowPlans(false)} />}
+      {/* Hero: Faturamento — full width */}
+      <FaturamentoHeroCard t={t} recent={recent} onShowPlans={() => setShowPlans(true)} />
+      {showPlans && <PlansBreakdownModal period={period} onClose={() => setShowPlans(false)} />}
 
-          <StatCard icon={<TrendingUp size={16} />} title="Taxa de conversão">
-            <Gauge percent={t?.conversion ?? 0} />
-            <p className="mt-2 text-center text-[10px] text-muted">{t ? `${count(t.pix_paid)} PIX pagos / ${count(pix)} PIX gerados` : ""}</p>
-          </StatCard>
+      {/* Conversão + Starts side by side */}
+      <div className="grid gap-3 sm:grid-cols-2">
+        <ConversaoCard t={t} pix={pix} />
+        <StartsHeroCard t={t} recent={recent} peak={peak} />
+      </div>
 
-          <StatCard icon={<Zap size={16} />} title="Total de starts">
-            <p className="text-2xl font-bold text-fg">{t ? count(t.leads) : "—"}</p>
-            <p className="text-[10px] text-muted">leads iniciaram conversa</p>
-            <p className="mt-1 text-[10px] text-muted">
-              <span className="font-semibold text-fg">{t && t.sales ? count(Math.round(t.leads / t.sales)) : "—"}</span> starts por venda
-            </p>
-            <StartsBars days={recent} peak={peak} />
-          </StatCard>
-
-          <StatCard icon={<Receipt size={16} />} title="Ticket médio">
-            <p className="text-2xl font-bold text-fg">{t ? money(t.ticket) : "—"}</p>
-            <p className="text-[10px] text-muted">
-              Vendas: <span className="font-semibold text-fg">{t ? money(t.revenue) : "—"}</span>
-            </p>
-            <div className="mt-auto space-y-1 pt-3">
-              <p className="flex justify-between text-[10px] text-muted">
-                <span>Pix pagos</span>
-                <span className="font-semibold text-fg">{t ? count(t.sales) : "—"}</span>
-              </p>
-              <ProgressBar percent={paidShare} />
-              <p className="text-right text-[10px] text-muted">de {count(pix)} Pix gerados</p>
-            </div>
-          </StatCard>
+      {/* 30-day performance chart */}
+      <div className="dashboard-card flex flex-col rounded-2xl p-4">
+        <div className="mb-2 flex items-center gap-2">
+          <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-surface-inset text-accent">
+            <Activity size={16} />
+          </span>
+          <div>
+            <h3 className="text-sm font-semibold text-fg">Desempenho</h3>
+            <p className="text-[10px] uppercase tracking-[0.14em] text-muted">Últimos 30 dias · {chart.data?.period_label ?? ""}</p>
+          </div>
         </div>
-
-        <div className="dashboard-card flex flex-col rounded-2xl p-4 xl:col-span-3">
-          <div className="mb-2 flex items-center gap-2">
-            <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-surface-inset text-accent"><Activity size={16} /></span>
-            <div>
-              <h3 className="text-sm font-semibold text-fg">Seu desempenho</h3>
-              <p className="text-[10px] uppercase tracking-[0.14em] text-muted">Últimos 30 dias · {chart.data?.period_label ?? ""}</p>
-            </div>
-          </div>
-          <p className="mb-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted">
-            <span className="flex items-center gap-1.5"><span className="size-2 rounded-full bg-accent" /> Faturamento por dia</span>
-            {showCommission && (
-              <span className="flex items-center gap-1.5">
-                <span className="h-0.5 w-3 rounded-full" style={{ background: COMMISSION_COLOR }} /> Comissão dos sócios
-              </span>
-            )}
-          </p>
-          <div className="min-h-[240px] flex-1">
-            <ResponsiveContainer height="100%" minHeight={240} width="100%">
-              <AreaChart data={series} margin={{ left: 4, right: 8, top: 10, bottom: 0 }}>
-                <defs>
-                  <linearGradient id="revenueFill" x1="0" x2="0" y1="0" y2="1">
-                    <stop offset="0%" stopColor="var(--grad-a)" stopOpacity={0.45} />
-                    <stop offset="100%" stopColor="var(--grad-a)" stopOpacity={0} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid stroke="var(--color-line-soft)" strokeDasharray="3 3" vertical={false} />
-                <XAxis axisLine={false} dataKey="label" fontSize={10} minTickGap={16} stroke="var(--color-muted)" tickLine={false} />
-                <YAxis
-                  axisLine={false}
-                  fontSize={10}
-                  stroke="var(--color-muted)"
-                  tickFormatter={(value: number) => value.toLocaleString("pt-BR", { notation: "compact", maximumFractionDigits: 1 })}
-                  tickLine={false}
-                  width={44}
-                />
-                <Tooltip
-                  contentStyle={{ background: "var(--nm-bg)", border: "1px solid var(--color-line)", borderRadius: 12, fontSize: 12 }}
-                  formatter={(value, name, item) => {
-                    if (name === "commission") return [money(Number(value ?? 0)), "Comissão"];
-                    const sales = Number(item?.payload?.sales ?? 0);
-                    return [`${money(Number(value ?? 0))} · ${count(sales)} ${sales === 1 ? "venda" : "vendas"}`, "Faturamento"];
-                  }}
-                  labelFormatter={(_, payload) => {
-                    const date = payload?.[0]?.payload?.date as string | undefined;
-                    return date ? `${date.slice(8, 10)}/${date.slice(5, 7)}` : "";
-                  }}
-                />
-                <Area dataKey="revenue" fill="url(#revenueFill)" stroke="var(--grad-a)" strokeWidth={2.5} type="monotone" />
-                {showCommission && (
-                  <Area dataKey="commission" fill="none" stroke={COMMISSION_COLOR} strokeDasharray="5 4" strokeWidth={2} type="monotone" />
-                )}
-              </AreaChart>
-            </ResponsiveContainer>
-          </div>
+        <p className="mb-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted">
+          <span className="flex items-center gap-1.5"><span className="size-2 rounded-full bg-accent" /> Faturamento por dia</span>
+          {showCommission && (
+            <span className="flex items-center gap-1.5">
+              <span className="h-0.5 w-3 rounded-full" style={{ background: COMMISSION_COLOR }} /> Comissão dos sócios
+            </span>
+          )}
+        </p>
+        <div className="min-h-[200px] flex-1">
+          <ResponsiveContainer height="100%" minHeight={200} width="100%">
+            <AreaChart data={series} margin={{ left: 4, right: 8, top: 10, bottom: 0 }}>
+              <defs>
+                <linearGradient id="revenueFill" x1="0" x2="0" y1="0" y2="1">
+                  <stop offset="0%" stopColor="var(--grad-a)" stopOpacity={0.45} />
+                  <stop offset="100%" stopColor="var(--grad-a)" stopOpacity={0} />
+                </linearGradient>
+              </defs>
+              <CartesianGrid stroke="var(--color-line-soft)" strokeDasharray="3 3" vertical={false} />
+              <XAxis axisLine={false} dataKey="label" fontSize={10} minTickGap={16} stroke="var(--color-muted)" tickLine={false} />
+              <YAxis
+                axisLine={false}
+                fontSize={10}
+                stroke="var(--color-muted)"
+                tickFormatter={(value: number) => value.toLocaleString("pt-BR", { notation: "compact", maximumFractionDigits: 1 })}
+                tickLine={false}
+                width={44}
+              />
+              <Tooltip
+                contentStyle={{ background: "var(--nm-bg)", border: "1px solid var(--color-line)", borderRadius: 12, fontSize: 12 }}
+                formatter={(value, name, item) => {
+                  if (name === "commission") return [money(Number(value ?? 0)), "Comissão"];
+                  const sales = Number(item?.payload?.sales ?? 0);
+                  return [`${money(Number(value ?? 0))} · ${count(sales)} ${sales === 1 ? "venda" : "vendas"}`, "Faturamento"];
+                }}
+                labelFormatter={(_, payload) => {
+                  const date = payload?.[0]?.payload?.date as string | undefined;
+                  return date ? `${date.slice(8, 10)}/${date.slice(5, 7)}` : "";
+                }}
+              />
+              <Area dataKey="revenue" fill="url(#revenueFill)" stroke="var(--grad-a)" strokeWidth={2.5} type="monotone" />
+              {showCommission && (
+                <Area dataKey="commission" fill="none" stroke={COMMISSION_COLOR} strokeDasharray="5 4" strokeWidth={2} type="monotone" />
+              )}
+            </AreaChart>
+          </ResponsiveContainer>
         </div>
       </div>
 
+      {/* Partners */}
       {partnerRows.length > 0 && (
         <div className="grid gap-3 sm:grid-cols-2">
           <StatCard icon={<Handshake size={16} />} title="Vendas dos sócios">
             <p className="text-2xl font-bold text-fg">{money(partnerRevenue)}</p>
             <p className="mt-auto pt-3 text-[10px] text-muted">
-              {count(partnerSales)} {partnerSales === 1 ? "venda" : "vendas"} no Flash de {count(partnerRows.length)}{" "}
+              {count(partnerSales)} {partnerSales === 1 ? "venda" : "vendas"} de {count(partnerRows.length)}{" "}
               {partnerRows.length === 1 ? "sócio" : "sócios"} · {stats.data?.period_label ?? ""}
             </p>
           </StatCard>
-          <StatCard icon={<CircleDollarSign size={16} />} title="Comissão">
+          <StatCard icon={<Users size={16} />} title="Comissão recebida">
             <p className="text-2xl font-bold text-success">{money(commission)}</p>
             <p className="mt-auto pt-3 text-[10px] text-muted">
-              Recebida das vendas dos sócios{partnerRevenue > 0 ? ` · ${((100 * commission) / partnerRevenue).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}% do faturamento deles` : ""}
+              {partnerRevenue > 0 ? `${((100 * commission) / partnerRevenue).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}% do faturamento deles` : "Comissão dos sócios"}
             </p>
           </StatCard>
         </div>

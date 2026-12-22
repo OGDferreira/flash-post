@@ -73,9 +73,11 @@ type ProfileHeaderPillProps = {
   user: { full_name?: string; nickname?: string; avatar_url?: string | null; role?: string } | null | undefined;
   onLogout: () => void;
   logoutPending: boolean;
+  app?: "post" | "bot";
 };
 
-function ProfileHeaderPill({ user, onLogout, logoutPending }: ProfileHeaderPillProps) {
+function ProfileHeaderPill({ user, onLogout, logoutPending, app }: ProfileHeaderPillProps) {
+  const nameColor = app === "bot" ? "hsl(275 100% 65%)" : "var(--accent)";
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -91,7 +93,7 @@ function ProfileHeaderPill({ user, onLogout, logoutPending }: ProfileHeaderPillP
   const initials = (user?.full_name || user?.nickname || "F").slice(0, 1).toUpperCase();
 
   return (
-    <div className="relative ml-auto shrink-0" ref={ref}>
+    <div className="relative shrink-0" ref={ref}>
       <button
         aria-expanded={open}
         aria-haspopup="true"
@@ -107,7 +109,7 @@ function ProfileHeaderPill({ user, onLogout, logoutPending }: ProfileHeaderPillP
             {initials}
           </span>
         )}
-        <span className="hidden max-w-[100px] truncate text-sm font-medium text-fg lg:block">
+        <span className="hidden max-w-[100px] truncate text-sm font-medium lg:block" style={{ color: nameColor }}>
           {user?.full_name ?? user?.nickname}
         </span>
         <ChevronDown className={`hidden text-muted transition-transform lg:block ${open ? "rotate-180" : ""}`} size={14} />
@@ -704,11 +706,24 @@ export function AppShell() {
         {sidebar}
       </aside>
       <div className={`transition-[padding] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${pinned ? "lg:pl-[252px]" : "lg:pl-[68px]"}`}>
-        <header className="app-shell-header glass-bar sticky top-0 z-20 flex items-center justify-between !border-x-0 !border-t-0 px-4 sm:px-6">
-          {/* Flash Wallet pill — upper left corner */}
+        <header className="app-shell-header sticky top-0 z-20 flex items-center px-4 sm:px-6">
+          {/* Left: logo + name on mobile (desktop uses sidebar) */}
           <div className="flex shrink-0 items-center">
-            <RevenueBadge enabled={hasWorkspaceOwnerAccess && !isAdminRoute} />
-            {(!hasWorkspaceOwnerAccess || isAdminRoute) && (
+            {hasWorkspaceOwnerAccess && !isAdminRoute ? (
+              <Link
+                aria-label="Ir ao painel"
+                className="flex items-center gap-2 lg:hidden"
+                to={APPS[app].home}
+              >
+                <BrandLogo app={app} className="size-7 shrink-0" />
+                <span className="font-display text-sm font-semibold text-fg">
+                  Flash <span className="text-muted">|</span>{" "}
+                  <span className={app === "bot" ? "text-[hsl(275,100%,65%)]" : "text-accent"}>
+                    {app === "bot" ? "Bot" : "Post"}
+                  </span>
+                </span>
+              </Link>
+            ) : (
               <Link aria-label={isAdminRoute ? "Flash Adm" : APPS[app].name} className="flex items-center gap-2" to={isAdminRoute ? "/admin" : APPS[app].home}>
                 {isAdminRoute ? <AdminEmblem className="size-8 shrink-0 lg:hidden" /> : <BrandLogo app={app} className="size-8 shrink-0 lg:hidden" />}
                 <span className={`font-display text-base font-semibold ${isAdminRoute ? "falcon-adm-text" : "text-fg"} lg:hidden`}>{isAdminRoute ? "Flash Adm" : APPS[app].name}</span>
@@ -716,25 +731,11 @@ export function AppShell() {
             )}
           </div>
 
-          {/* Mobile: centered platform title "Flash Post | Flash Bot" */}
-          {!isAdminRoute && hasWorkspaceOwnerAccess && (
-            <Link
-              aria-label="Ir ao painel"
-              className="absolute left-1/2 -translate-x-1/2 flex items-center gap-2 lg:hidden"
-              to={APPS[app].home}
-            >
-              <BrandLogo app={app} className="size-7 shrink-0" />
-              <span className="font-display text-sm font-semibold text-fg">
-                Flash <span className="text-muted">|</span>{" "}
-                <span className={app === "bot" ? "text-[hsl(275,100%,65%)]" : "text-accent"}>
-                  {app === "bot" ? "Bot" : "Post"}
-                </span>
-              </span>
-            </Link>
-          )}
-
-          {/* Right: profile pill */}
-          <ProfileHeaderPill user={user} onLogout={() => logout.mutate()} logoutPending={logout.isPending} />
+          {/* Right: Flash Wallet pill + profile pill */}
+          <div className="ml-auto flex shrink-0 items-center gap-2">
+            <RevenueBadge enabled={hasWorkspaceOwnerAccess && !isAdminRoute} />
+            <ProfileHeaderPill user={user} onLogout={() => logout.mutate()} logoutPending={logout.isPending} app={app} />
+          </div>
         </header>
         <main className="app-shell-content min-h-[calc(100dvh-72px)] w-full px-4 py-4 sm:px-6 sm:py-6">
           <PushPrompt />
@@ -758,6 +759,15 @@ export function AppShell() {
           <Bot size={20} strokeWidth={1.8} />
         </span>
       </a>
+      {/* Mobile: person icon FAB bottom-left (replaces refresh) */}
+      <Link
+        aria-label="Perfil"
+        className="glass-bar fixed bottom-[calc(env(safe-area-inset-bottom)+92px)] left-4 z-30 grid size-12 place-items-center rounded-full text-accent shadow-lg transition-transform hover:-translate-y-0.5 active:scale-95 lg:hidden [body[data-flow-editor]_&]:hidden [body[data-bottom-tabs]_&]:hidden [body[data-chat-open]_&]:hidden"
+        title="Perfil"
+        to="/profile"
+      >
+        <UserRound size={19} />
+      </Link>
       <RefreshFab />
       {hasWorkspaceOwnerAccess && !isAdminRoute && (
         // Phones: the other tool is one tap away in the bottom-right corner (refresh sits on the left).

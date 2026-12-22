@@ -357,6 +357,20 @@ aside.glass-bar {
   padding: 6px;
   border-radius: 28px;
   box-shadow: 8px 8px 20px var(--nm-sd), -6px -6px 16px var(--nm-sl);
+  animation: nav-float-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.app-mobile-nav > * {
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.18s ease;
+}
+
+.app-mobile-nav > *:hover {
+  transform: translateY(-2px);
+}
+
+@keyframes nav-float-in {
+  from { opacity: 0; transform: translateY(16px); }
+  to   { opacity: 1; transform: none; }
 }
 
 @media (min-width: 1024px) {
@@ -365,9 +379,45 @@ aside.glass-bar {
   }
 }
 
+/* ---------- Animated background orbs ---------- */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+  background:
+    radial-gradient(ellipse 60% 40% at 15% 60%, rgb(var(--brand-rgb) / 0.045) 0%, transparent 70%),
+    radial-gradient(ellipse 50% 35% at 85% 25%, rgb(var(--brand-rgb) / 0.03) 0%, transparent 65%);
+  animation: bg-orbs 10s ease-in-out infinite alternate;
+}
+
+@keyframes bg-orbs {
+  0%   { opacity: 1; transform: scale(1) translate(0, 0); }
+  50%  { opacity: 0.7; transform: scale(1.06) translate(1%, -1%); }
+  100% { opacity: 1; transform: scale(1.1) translate(-1%, 1%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body::before { animation: none; }
+  .app-mobile-nav { animation: none; }
+  .app-mobile-nav > *:hover { transform: none; }
+}
+
 .dashboard-ambient {
   position: relative;
   isolation: isolate;
+}
+
+/* ---------- Animated card border ---------- */
+@property --border-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@keyframes border-spin {
+  to { --border-angle: 360deg; }
 }
 
 .dashboard-card {
@@ -375,10 +425,36 @@ aside.glass-bar {
   isolation: isolate;
 }
 
+.dashboard-card::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  background: conic-gradient(
+    from var(--border-angle),
+    transparent 0%,
+    transparent 70%,
+    rgb(var(--brand-rgb) / 0.55) 85%,
+    transparent 100%
+  );
+  z-index: -1;
+  animation: border-spin 4s linear infinite;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+
+.dashboard-card:hover::after {
+  opacity: 1;
+}
+
 @media (hover: hover) {
   .dashboard-card:hover {
     transform: translateY(-1px);
   }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dashboard-card::after { animation: none; }
 }
 
 

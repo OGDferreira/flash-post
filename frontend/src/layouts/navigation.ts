@@ -13,18 +13,14 @@ import {
   Infinity as InfinityIcon,
   Inbox,
   LayoutDashboard,
-  LifeBuoy,
   Megaphone,
   MessageCircle,
   Receipt,
-  Send,
-  Settings,
   Settings2,
   Trophy,
   Users,
   UsersRound,
   Wallet,
-  Bell,
   BellRing,
   type LucideIcon,
   Share2,
@@ -129,15 +125,8 @@ const postGroups: NavGroup[] = [
       { label: "Pastas de perfis", short: "Pastas", to: "/feature/profile-folders", icon: Folder },
       { label: "Loops", to: "/feature/loops", icon: InfinityIcon },
       { label: "Publicações", to: "/feature/publications", icon: CalendarClock },
-      { label: "Colaboradores", to: "/feature/collaborators", icon: UsersRound },
-    ],
-  },
-  {
-    id: "metricas",
-    title: "Métricas e Relatórios",
-    icon: ChartNoAxesCombined,
-    items: [
       { label: "Métricas", to: "/feature/analytics", icon: ChartNoAxesCombined },
+      { label: "Colaboradores", to: "/feature/collaborators", icon: UsersRound },
     ],
   },
   {
@@ -146,24 +135,7 @@ const postGroups: NavGroup[] = [
     icon: Blocks,
     items: [
       { label: "Apps Meta", to: "/feature/meta-apps", icon: Settings2 },
-      { label: "Webhooks", to: "/feature/integrations", icon: Blocks },
-    ],
-  },
-  {
-    id: "configuracoes",
-    title: "Configurações",
-    icon: Settings,
-    items: [
-      { label: "Notificações", to: "/feature/notifications", icon: Bell },
-      { label: "Configurações", to: "/configuracoes", icon: Settings },
-    ],
-  },
-  {
-    id: "suporte",
-    title: "Suporte",
-    icon: LifeBuoy,
-    items: [
-      { label: "Suporte", to: "/feature/contacts", icon: LifeBuoy },
+      { label: "Sharkbot", to: "/feature/integrations", icon: Blocks },
     ],
   },
 ];
@@ -251,16 +223,6 @@ const botGroups: NavGroup[] = [
     items: [
       { label: "Parceiros do bot", short: "Parceiros", to: "/bot/parceiros", icon: Handshake },
       { label: "Bots de parceiros", short: "De parceiros", to: "/bot/bots-compartilhados", icon: Share2 },
-    ],
-  },
-  {
-    id: "bot-conta",
-    title: "Conta",
-    icon: Settings,
-    items: [
-      { label: "Notificações", to: "/feature/notifications", icon: Send },
-      { label: "Avisos", to: "/avisos", icon: Bell },
-      { label: "Configurações", to: "/configuracoes", icon: Settings },
     ],
   },
 ];
