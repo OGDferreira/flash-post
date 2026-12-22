@@ -1,6 +1,7 @@
 """Flash > Gateways: the Super Admin releases centrally managed gateways and configures
 which PIX gateway charges each operation's bots."""
 
+import asyncio
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -8,7 +9,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select, update
 
 from app.auth.dependencies import AuthenticatedUser, DbSession, OwnerAccess, SuperAdminUser, require_csrf
-from app.bots import atenaspay, engine, gateways, nexuspag, snakepay, stripe_gateway
+from app.bots import atenaspay, engine, gateways, nexuspag, smokepay, snakepay, stripe_gateway
 from app.core.config import get_settings
 from app.core.crypto import encrypt_value
 from app.models import SystemSetting, TgBot, TgFlow, TgGatewaySetting, TgOrder, User, Workspace
@@ -103,8 +104,22 @@ async def _has_own_flow(db, workspace_id) -> bool:
     return row is not None
 
 
+async def _safe_balance(coro):
+    try:
+        return float(await coro)
+    except Exception:
+        return None
+
 async def _state(db, user, workspace) -> dict:
     admin = user.platform_role == "SUPER_ADMIN"
+    if admin:
+        bal_smoke, bal_atenas, bal_nexus = await asyncio.gather(
+            _safe_balance(smokepay.main_balance()),
+            _safe_balance(atenaspay.main_balance()),
+            _safe_balance(nexuspag.main_balance()),
+        )
+    else:
+        bal_smoke = bal_atenas = bal_nexus = None
     enabled = await gateways.snakepay_enabled(db)
     snake_configured = await gateways.snakepay_configured(db)
     atenas_enabled = await gateways.atenaspay_enabled(db)
@@ -137,26 +152,31 @@ async def _state(db, user, workspace) -> dict:
             {
                 "id": "smokepay", "name": "SmokePay", "available": _smokepay_configured(),
                 "fee": await _smokepay_fee_text(db), "description": "Pix com subconta própria e saque pelo Flash.",
+                "site_url": "https://smokepay.com.br", "balance": bal_smoke,
             },
             {
                 "id": "snakepay", "name": "SnakePay", "available": snake_configured and enabled,
                 "fee": "3% + R$ 0,25 por venda · saque pela SnakePay",
                 "description": "Pix com repasse automático (split) para a sua conta SnakePay.",
+                "site_url": "https://snakepay.com.br", "balance": None,
             },
             {
                 "id": "atenaspay", "name": "Athenas Pay", "available": atenaspay.configured(),
                 "fee": "Taxas conforme seu contrato Atenas Pay",
                 "description": "Pix com subcontas e divisão automática das vendas.",
+                "site_url": "https://atenaspay.com.br/", "balance": bal_atenas,
             },
             {
                 "id": "stripe", "name": "Vendas Internacionais", "available": stripe_gateway.configured() and stripe_enabled,
                 "fee": "Cartão via Stripe · taxas conforme o cartão",
                 "description": "Cartão de crédito (nacional e internacional) por link de pagamento, via Stripe.",
+                "site_url": "https://stripe.com/br", "balance": None,
             },
             {
                 "id": "nexuspag", "name": "NexusPag", "available": nexuspag.configured() and nexus_enabled,
                 "fee": "Taxas conforme seu contrato NexusPag",
                 "description": "Pix com subcontas e idempotência nativa via NexusPag.",
+                "site_url": "https://nexuspag.com/", "balance": bal_nexus,
             },
         ],
     }
@@ -259,6 +279,14 @@ async def save_priority(payload: PriorityRequest, access: OwnerAccess, user: Aut
     not touched: they always follow their owner's rules."""
     workspace = access.workspace
     admin = user.platform_role == "SUPER_ADMIN"
+    if admin:
+        bal_smoke, bal_atenas, bal_nexus = await asyncio.gather(
+            _safe_balance(smokepay.main_balance()),
+            _safe_balance(atenaspay.main_balance()),
+            _safe_balance(nexuspag.main_balance()),
+        )
+    else:
+        bal_smoke = bal_atenas = bal_nexus = None
     names = [item.gateway for item in payload.items]
     if len(set(names)) != len(names):
         raise HTTPException(status_code=422, detail="Cada gateway aparece uma vez só.")
@@ -310,6 +338,12 @@ async def save_priority(payload: PriorityRequest, access: OwnerAccess, user: Aut
     engine.resume_snakepay()
     return await _state(db, user, workspace)
 
+
+async def _safe_balance(coro):
+    try:
+        return float(await coro)
+    except Exception:
+        return None
 
 async def _state_catalog(db) -> list[dict]:
     enabled = await gateways.snakepay_enabled(db)
