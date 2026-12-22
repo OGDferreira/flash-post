@@ -555,7 +555,7 @@ export function DashboardPage({ partner = false, belowTop, showAccounts = true, 
       <div className={`grid gap-4 ${showAccounts ? "xl:grid-cols-[minmax(0,1fr)_320px]" : ""}`}>
         <section
           aria-label="Indicadores numéricos do workspace"
-          className="grid auto-rows-fr grid-cols-2 gap-3 md:grid-cols-4"
+          className="grid auto-rows-fr grid-cols-2 gap-3 md:grid-cols-4 lg:grid-cols-5"
         >
           <article className="dashboard-card dashboard-metric-card">
             <div className="dashboard-metric-heading">
