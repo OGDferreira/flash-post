@@ -324,7 +324,7 @@ export function PartnersRanking(_props: { period?: MetricsPeriod }) {
   const members = ranking.data?.members ?? [];
   return (
     <section className="dashboard-card flex flex-col rounded-2xl p-4">
-      <PanelHeader icon={<Crown size={16} />} subtitle="Corrida de faturamento" title="Ranking dos sócios">
+      <PanelHeader icon={<Crown size={16} />} subtitle="Corrida de faturamento" title="Ranking">
         <span className="rounded-full bg-surface-inset px-2 py-1 text-[10px] capitalize text-muted">
           {new Date().toLocaleDateString("pt-BR", { month: "long" })}
         </span>
@@ -334,7 +334,7 @@ export function PartnersRanking(_props: { period?: MetricsPeriod }) {
           [0, 1, 2, 3].map((key) => <div className="skeleton h-14" key={key} />)
         ) : members.length <= 1 ? (
           <p className="rounded-xl bg-surface-inset px-3 py-6 text-center text-xs text-muted">
-            Quando você tiver sócios, a posição e o faturamento de cada um aparecem aqui.
+            Quando você tiver membros no ranking, a posição e o faturamento de cada um aparecem aqui.
           </p>
         ) : (
           members.map((member) => {
@@ -353,7 +353,7 @@ export function PartnersRanking(_props: { period?: MetricsPeriod }) {
                     <span className={`shrink-0 rounded px-1 text-[10px] font-bold ${member.position === 1 ? "bg-warning text-black" : "bg-well text-muted"}`}>#{member.position}</span>
                   </span>
                   <span className="mt-0.5 inline-block rounded bg-brand-soft px-1.5 text-[9px] font-bold uppercase tracking-wider text-accent">
-                    {member.is_me ? "Você" : member.is_chief ? "Dono da operação" : "Sócio"}
+                    {member.is_me ? "Você" : member.is_chief ? "Dono da operação" : "Membro"}
                   </span>
                   {!member.has_sales && <span className="ml-1.5 text-[10px] text-muted">sem vendas</span>}
                 </span>
