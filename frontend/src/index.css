@@ -1255,6 +1255,7 @@ html[data-theme="light"]:not([data-galaxy]) body::after { opacity: 0.14; }
   .bg-orb  { animation: none; }
 }
 
+
 .glass-panel,
 .glass-modal,
 .glass-bar,
