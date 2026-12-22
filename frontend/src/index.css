@@ -1384,6 +1384,13 @@ html[data-app="bot"] .dashboard-card:hover {
   }
 }
 
+/* FlashBot mobile: cards slightly more compact */
+@media (max-width: 768px) {
+  html[data-app="bot"] .dashboard-card {
+    padding: 0.75rem !important;
+  }
+}
+
 .bg-surface,
 .bg-surface-raised {
   background: rgb(255 255 255 / 0.05);
