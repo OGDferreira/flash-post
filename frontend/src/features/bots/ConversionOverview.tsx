@@ -360,7 +360,7 @@ function FaturamentoHeroCard({
           </button>
         </div>
 
-        <p className="text-4xl font-bold tracking-tight text-fg">{t ? money(t.revenue) : "—"}</p>
+        <p className="text-4xl font-bold tracking-tight text-accent">{t ? money(t.revenue) : "—"}</p>
 
         <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-[11px] text-muted">
           <span>
@@ -484,7 +484,11 @@ export function ConversionOverview({ period, onPeriod }: { period: MetricsPeriod
   }, []);
 
   const dateLabel = useMemo(() => {
-    return new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+    const now = new Date();
+    const weekday = now.toLocaleDateString("pt-BR", { weekday: "long" }).toUpperCase().replace(".", "");
+    const day = now.getDate();
+    const month = now.toLocaleDateString("pt-BR", { month: "long" }).toUpperCase();
+    return `${weekday}, ${day} DE ${month}`;
   }, []);
 
   return (
@@ -492,16 +496,16 @@ export function ConversionOverview({ period, onPeriod }: { period: MetricsPeriod
       {/* Greeting header */}
       <div className="flex flex-wrap items-center justify-between gap-2 px-1">
         <div>
+          <p className="mb-0.5 text-[10px] font-semibold uppercase tracking-widest text-muted">{dateLabel}</p>
           <h2 className="text-xl font-bold tracking-tight text-fg sm:text-2xl">
             {greeting},{" "}
             <span className="text-accent">{user?.nickname ?? user?.full_name ?? "bem-vindo"}</span>
             .
           </h2>
-          <p className="mt-0.5 text-xs capitalize text-muted">{dateLabel}</p>
         </div>
         <div className="flex items-center gap-2">
-          <span className="flex items-center gap-1 rounded-full bg-green-500/10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-widest text-green-400">
-            <span className="size-1.5 animate-pulse rounded-full bg-green-400" />
+          <span className="flex items-center gap-1 rounded-full bg-accent/10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-widest text-accent">
+            <span className="size-1.5 animate-pulse rounded-full bg-accent" />
             Ao vivo
           </span>
           <PeriodFilter onChange={onPeriod} value={period} />
