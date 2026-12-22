@@ -464,14 +464,14 @@ export function ConversionOverview({ period, onPeriod }: { period: MetricsPeriod
         <PeriodFilter onChange={onPeriod} value={period} />
       </div>
 
-      {/* Hero: Faturamento — full width */}
-      <FaturamentoHeroCard t={t} recent={recent} onShowPlans={() => setShowPlans(true)} />
       {showPlans && <PlansBreakdownModal period={period} onClose={() => setShowPlans(false)} />}
 
-      {/* Conversão + Starts side by side */}
-      <div className="grid gap-3 sm:grid-cols-2">
+      {/* 4 stat cards in a row */}
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <FaturamentoHeroCard t={t} recent={recent} onShowPlans={() => setShowPlans(true)} />
         <ConversaoCard t={t} pix={pix} />
         <StartsHeroCard t={t} recent={recent} peak={peak} />
+        <SalesByHourCard period={period} />
       </div>
 
       {/* 30-day performance chart */}
@@ -552,13 +552,8 @@ export function ConversionOverview({ period, onPeriod }: { period: MetricsPeriod
         </div>
       )}
 
-      {/* Sales by hour + Recent transactions */}
-      <div className="grid gap-3 xl:grid-cols-5">
-        <div className="xl:col-span-2">
-          <SalesByHourCard period={period} />
-        </div>
-        <RecentTransactionsCard />
-      </div>
+      {/* Recent transactions */}
+      <RecentTransactionsCard />
 
       <div className="grid gap-3 lg:grid-cols-2 xl:grid-cols-3">
         <ActivityLog />
