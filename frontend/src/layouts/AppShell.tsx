@@ -107,6 +107,8 @@ export function AppShell() {
     rememberPath(app, location.pathname + location.search);
   }, [app, isAdminRoute, location.pathname, location.search]);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [switchingTo, setSwitchingTo] = useState<AppId | null>(null);
+  useEffect(() => { setSwitchingTo(null); }, [location.pathname]);
   const [toast, setToast] = useState<string | null>(null);
   const [installGuideOpen, setInstallGuideOpen] = useState(false);
   const [isStandalone, setIsStandalone] = useState(false);
@@ -718,11 +720,13 @@ export function AppShell() {
               <Link
                 key={target}
                 aria-label={`Ir para o ${APPS[target].name}`}
-                className="shrink-0 rounded-full shadow-lg transition-transform active:scale-95"
+                aria-busy={switchingTo === target}
+                className={`shrink-0 rounded-full shadow-lg transition-transform touch-manipulation ${switchingTo === target ? "pointer-events-none scale-90 opacity-60" : "active:scale-95"}`}
+                onClick={() => setSwitchingTo(target)}
                 title={`Ir para o ${APPS[target].name}`}
                 to={lastPath(target)}
               >
-                <BrandLogo app={target} className="size-12" round />
+                <BrandLogo app={target} className={`size-12 ${switchingTo === target ? "animate-pulse" : ""}`} round />
               </Link>
             ))}
           </div>
