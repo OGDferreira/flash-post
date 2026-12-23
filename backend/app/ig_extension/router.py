@@ -1,39 +1,27 @@
-"""IG Extension — per-workspace PIN auth and profile config for the FlashPost Chrome extension."""
+"""IG Extension — per-workspace config and license gate for the FlashPost Chrome extension."""
 
 import io
-import secrets
 import uuid
 import zipfile
 from datetime import datetime
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, Header, HTTPException, status
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.dependencies import DbSession, OwnerAccess, require_csrf
 from app.core.database import get_db
-from app.core.security import hash_password, verify_password
-from app.models import IgExtensionConfig
+from app.models import IgExtensionConfig, PlatformSubscription, Workspace
+from app.subscriptions.service import is_active as sub_is_active
 
 _EXTENSION_ZIP = Path(__file__).parent.parent.parent.parent / "extensions" / "flashpost-ig-extension.zip"
 
 router = APIRouter(prefix="/api/ig-extension", tags=["IG Extension"])
 
 # ─── Schemas ───────────────────────────────────────────────────────────────────
-
-
-class PinPayload(BaseModel):
-    pin: str = Field(min_length=4, max_length=4)
-
-    @field_validator("pin")
-    @classmethod
-    def digits_only(cls, v: str) -> str:
-        if not v.isdigit():
-            raise ValueError("PIN deve conter apenas dígitos.")
-        return v
 
 
 class ConfigPayload(BaseModel):
@@ -64,23 +52,7 @@ class ConfigResponse(BaseModel):
     sticker_x: float | None
     sticker_y: float | None
     sticker_rotation: float | None
-    has_password: bool
     updated_at: datetime
-
-
-class AuthPayload(BaseModel):
-    pin: str = Field(min_length=4, max_length=4)
-
-    @field_validator("pin")
-    @classmethod
-    def digits_only(cls, v: str) -> str:
-        if not v.isdigit():
-            raise ValueError("PIN deve conter apenas dígitos.")
-        return v
-
-
-class AuthResponse(BaseModel):
-    token: str
 
 
 # ─── Helpers ───────────────────────────────────────────────────────────────────
@@ -100,9 +72,45 @@ def _config_response(item: IgExtensionConfig) -> ConfigResponse:
         sticker_x=item.sticker_x,
         sticker_y=item.sticker_y,
         sticker_rotation=item.sticker_rotation,
-        has_password=item.password_hash is not None,
         updated_at=item.updated_at,
     )
+
+
+def _build_ext_zip(workspace_id: uuid.UUID, item: IgExtensionConfig | None) -> io.BytesIO:
+    """Generate a customised extension ZIP for this workspace."""
+    if not _EXTENSION_ZIP.is_file():
+        raise HTTPException(status_code=404, detail="Arquivo de extensão não encontrado.")
+
+    wid_str = str(workspace_id)
+    persona = (item.full_name or "Alice").strip() if item else "Alice"
+    link = (item.link_url or "").strip() if item else ""
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(_EXTENSION_ZIP, "r") as src, zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as dst:
+        for info in src.infolist():
+            data = src.read(info.filename)
+            try:
+                text = data.decode("utf-8")
+                # Inject workspace ID (placeholder in background-entry.js)
+                text = text.replace("__FLASHPOST_WID__", wid_str)
+                # Replace persona name (visible label "Alice" → user's name)
+                if persona != "Alice":
+                    text = text.replace("Painel Alice", f"Painel {persona}")
+                    text = text.replace("'Alice🌸'", f"'{persona}🌸'")
+                    text = text.replace('"Alice🌸"', f'"{persona}🌸"')
+                # Replace preset Telegram link if user configured one
+                if link:
+                    text = text.replace(
+                        "https://t.me/alicemont_bot?start=init",
+                        link,
+                    )
+                data = text.encode("utf-8")
+            except (UnicodeDecodeError, ValueError):
+                pass  # binary file (images, etc.) — keep as-is
+            dst.writestr(info, data)
+
+    buf.seek(0)
+    return buf
 
 
 async def _get_or_create(db: AsyncSession, workspace_id: uuid.UUID) -> IgExtensionConfig:
@@ -152,66 +160,12 @@ async def put_config_platform(
     return _config_response(item)
 
 
-@router.post(
-    "/password",
-    response_model=ConfigResponse,
-    dependencies=[Depends(require_csrf)],
-)
-async def set_extension_password(
-    payload: PinPayload, access: OwnerAccess, db: DbSession
-) -> ConfigResponse:
-    item = await _get_or_create(db, access.workspace.id)
-    item.password_hash = hash_password(payload.pin)
-    item.config_token = secrets.token_urlsafe(32)
-    await db.commit()
-    await db.refresh(item)
-    return _config_response(item)
-
-
 @router.get("/download")
-async def download_extension(access: OwnerAccess) -> FileResponse:
-    if not _EXTENSION_ZIP.is_file():
-        raise HTTPException(status_code=404, detail="Arquivo de extensão não encontrado.")
-    return FileResponse(
-        _EXTENSION_ZIP,
-        media_type="application/zip",
-        filename="flashpost-ig-extension.zip",
-    )
-
-
-@router.get("/download-with-token")
-async def download_extension_with_token(access: OwnerAccess, db: DbSession) -> StreamingResponse:
-    if not _EXTENSION_ZIP.is_file():
-        raise HTTPException(status_code=404, detail="Arquivo de extensão não encontrado.")
-
+async def download_extension(access: OwnerAccess, db: DbSession) -> StreamingResponse:
+    """Generate and return a customised extension ZIP tied to this workspace."""
     item = await _get_or_create(db, access.workspace.id)
     await db.commit()
-
-    if not item.config_token:
-        raise HTTPException(
-            status_code=400,
-            detail="Configure um PIN primeiro para gerar a extensão com credencial.",
-        )
-
-    token = item.config_token
-
-    buf = io.BytesIO()
-    with zipfile.ZipFile(_EXTENSION_ZIP, "r") as src_zip, zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as dst_zip:
-        for info in src_zip.infolist():
-            data = src_zip.read(info.filename)
-            if info.filename == "popup.js":
-                inject = f'const FLASHPOST_EMBEDDED_TOKEN = "{token}";\n'
-                # Replace the placeholder line; if not present, prepend
-                text = data.decode("utf-8")
-                if "const FLASHPOST_EMBEDDED_TOKEN" in text:
-                    lines = text.splitlines(keepends=True)
-                    lines = [inject if "const FLASHPOST_EMBEDDED_TOKEN" in l else l for l in lines]
-                    data = "".join(lines).encode("utf-8")
-                else:
-                    data = (inject + text).encode("utf-8")
-            dst_zip.writestr(info, data)
-
-    buf.seek(0)
+    buf = _build_ext_zip(access.workspace.id, item)
     return StreamingResponse(
         buf,
         media_type="application/zip",
@@ -219,48 +173,58 @@ async def download_extension_with_token(access: OwnerAccess, db: DbSession) -> S
     )
 
 
-# ─── Extension-facing routes (public → token) ──────────────────────────────────
+# ─── Public extension-facing route ─────────────────────────────────────────────
 
 
-@router.post("/auth", response_model=AuthResponse)
-async def auth_extension(payload: AuthPayload, db: DbSession) -> AuthResponse:
-    """Find the workspace config whose PIN hash matches, return its token."""
-    result = await db.execute(
-        select(IgExtensionConfig).where(IgExtensionConfig.password_hash.is_not(None))
-    )
-    configs = result.scalars().all()
+@router.get("/validate")
+async def validate_license(wid: str, db: AsyncSession = Depends(get_db)) -> dict:
+    """Called by the installed extension on startup to verify the account is active."""
+    try:
+        workspace_id = uuid.UUID(wid)
+    except (ValueError, AttributeError):
+        return {"active": False}
 
-    matched: IgExtensionConfig | None = None
-    for cfg in configs:
-        if verify_password(payload.pin, cfg.password_hash):
-            matched = cfg
-            break
+    ws = await db.scalar(select(Workspace).where(Workspace.id == workspace_id))
+    if ws is None or ws.status != "ACTIVE":
+        return {"active": False}
 
-    if matched is None:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="PIN inválido ou extensão não configurada.",
+    # Super admin workspaces are always active
+    from app.models import User
+    from app.core.security import PlatformRole
+    owner = await db.scalar(select(User).where(User.id == ws.owner_id))
+    if owner and owner.platform_role == PlatformRole.SUPER_ADMIN.value:
+        item = await db.scalar(
+            select(IgExtensionConfig).where(IgExtensionConfig.workspace_id == workspace_id)
         )
+        return {"active": True, "config": _ext_config_dict(item)}
 
-    if not matched.config_token:
-        matched.config_token = secrets.token_urlsafe(32)
-        await db.commit()
-        await db.refresh(matched)
-
-    return AuthResponse(token=matched.config_token)
-
-
-@router.get("/config", response_model=ConfigResponse)
-async def get_config_extension(
-    authorization: str | None = Header(default=None),
-    db: AsyncSession = Depends(get_db),
-) -> ConfigResponse:
-    if not authorization or not authorization.startswith("Bearer "):
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token não fornecido.")
-    token = authorization.removeprefix("Bearer ").strip()
-    item = await db.scalar(
-        select(IgExtensionConfig).where(IgExtensionConfig.config_token == token)
+    # Check subscription
+    sub = await db.scalar(
+        select(PlatformSubscription).where(PlatformSubscription.user_id == ws.owner_id)
     )
+    if sub is None or not sub_is_active(sub):
+        return {"active": False}
+
+    item = await db.scalar(
+        select(IgExtensionConfig).where(IgExtensionConfig.workspace_id == workspace_id)
+    )
+    return {"active": True, "config": _ext_config_dict(item)}
+
+
+def _ext_config_dict(item: IgExtensionConfig | None) -> dict:
     if item is None:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token inválido.")
-    return _config_response(item)
+        return {}
+    return {
+        "full_name": item.full_name,
+        "username": item.username,
+        "bio": item.bio,
+        "profile_photo_url": item.profile_photo_url,
+        "story_photo_url": item.story_photo_url,
+        "link_url": item.link_url,
+        "sticker_text": item.sticker_text,
+        "highlight_title": item.highlight_title,
+        "sticker_size": item.sticker_size,
+        "sticker_x": item.sticker_x,
+        "sticker_y": item.sticker_y,
+        "sticker_rotation": item.sticker_rotation,
+    }

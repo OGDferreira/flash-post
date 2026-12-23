@@ -1,6 +1,6 @@
 import { useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Chrome, Download, Eye, EyeOff, KeyRound, Pencil, Plus, Puzzle, Trash2, Upload } from "lucide-react";
+import { Chrome, Download, Eye, EyeOff, Pencil, Plus, Puzzle, Trash2, Upload } from "lucide-react";
 
 import { EmptyState, ErrorState, LoadingState } from "@/components/PageState";
 import { Modal } from "@/components/ui/Modal";
@@ -138,7 +138,6 @@ type IgExtensionConfig = {
   sticker_x: number | null;
   sticker_y: number | null;
   sticker_rotation: number | null;
-  has_password: boolean;
   updated_at: string;
 };
 
@@ -146,8 +145,6 @@ type IgExtensionConfig = {
 
 function IgExtensionTab() {
   const queryClient = useQueryClient();
-  const [password, setPassword] = useState("");
-  const [pwdError, setPwdError] = useState<string | null>(null);
   const [configError, setConfigError] = useState<string | null>(null);
   const [configSuccess, setConfigSuccess] = useState(false);
 
@@ -181,23 +178,6 @@ function IgExtensionTab() {
     onError: (e) => setConfigError(errorText(e)),
   });
 
-  const savePassword = useMutation({
-    mutationFn: () => apiRequest<IgExtensionConfig>("/api/ig-extension/password", { method: "POST", body: { pin: password } }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["ig-extension"] });
-      setPassword("");
-      setPwdError(null);
-    },
-    onError: (e) => setPwdError(errorText(e)),
-  });
-
-  const submitPwd = (e: FormEvent) => {
-    e.preventDefault();
-    if (!/^\d{4}$/.test(password)) return setPwdError("O PIN deve ter exatamente 4 dígitos numéricos.");
-    setPwdError(null);
-    savePassword.mutate();
-  };
-
   const submitConfig = (e: FormEvent) => {
     e.preventDefault();
     setConfigError(null);
@@ -213,58 +193,16 @@ function IgExtensionTab() {
 
   return (
     <div className="space-y-6">
-      {/* PIN section */}
-      <section className="glass-panel space-y-3 p-4">
-        <h3 className="flex items-center gap-2 font-medium text-fg">
-          <KeyRound size={16} className="text-accent" />
-          {data?.has_password ? "Alterar PIN da extensão" : "Criar PIN da extensão"}
-        </h3>
-        <p className="text-sm text-muted">
-          {data?.has_password
-            ? "Digite um novo PIN de 4 dígitos para substituir o atual."
-            : "Crie um PIN de 4 dígitos para liberar o uso da extensão FlashPost no navegador."}
-        </p>
-        <form className="flex flex-wrap items-end gap-3" onSubmit={submitPwd}>
-          <label className="block text-sm">
-            <span className="mb-1 block text-fg-2">PIN (4 dígitos)</span>
-            <input
-              className="field w-32 text-center tracking-widest text-lg"
-              inputMode="numeric"
-              maxLength={4}
-              minLength={4}
-              onChange={(e) => setPassword(e.target.value.replace(/\D/g, "").slice(0, 4))}
-              pattern="\d{4}"
-              placeholder="••••"
-              type="password"
-              value={password}
-            />
-          </label>
-          <button className="btn-primary" disabled={savePassword.isPending} type="submit">
-            {savePassword.isPending ? "Salvando…" : data?.has_password ? "Alterar PIN" : "Criar PIN"}
-          </button>
-        </form>
-        {pwdError && <p className="text-xs text-danger" role="alert">{pwdError}</p>}
-        {savePassword.isSuccess && <p className="text-xs text-green-400">PIN atualizado. Um novo token foi gerado para a extensão.</p>}
-      </section>
-
       {/* Download section */}
       <section className="glass-panel p-4 space-y-3">
-        <h3 className="font-medium text-fg">Baixar extensão</h3>
+        <h3 className="font-medium text-fg">Baixar extensão personalizada</h3>
         <p className="text-sm text-muted">
-          Instale no Chrome: baixe o ZIP, descompacte e carregue em <strong>chrome://extensions</strong> com o modo desenvolvedor ativado.
+          Gera um ZIP personalizado com o seu nome, fotos e link. Instale no Chrome: descompacte e carregue em{" "}
+          <strong>chrome://extensions</strong> com o modo desenvolvedor ativado. A extensão funciona enquanto sua assinatura FlashPost estiver ativa.
         </p>
-        <div className="flex flex-col gap-2">
-          <a className="btn-primary inline-flex items-center gap-2 justify-center" download href="/api/ig-extension/download-with-token">
-            <Download size={15} /> Baixar com credencial <span className="text-xs opacity-70">(sem PIN)</span>
-          </a>
-          <a className="btn-secondary inline-flex items-center gap-2 justify-center text-sm" download href="/api/ig-extension/download">
-            <Download size={14} /> Baixar sem credencial <span className="text-xs opacity-60">(pede PIN ao abrir)</span>
-          </a>
-        </div>
-        <p className="text-xs text-muted">
-          <strong>Com credencial</strong>: abre direto, sem PIN. Ideal para uso pessoal.
-          &nbsp;·&nbsp;<strong>Sem credencial</strong>: genérico, pede o PIN de 4 dígitos na primeira abertura.
-        </p>
+        <a className="btn-primary inline-flex items-center gap-2 justify-center" download href="/api/ig-extension/download">
+          <Download size={15} /> Baixar extensão personalizada
+        </a>
       </section>
 
       {/* Config section */}
