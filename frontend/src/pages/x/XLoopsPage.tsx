@@ -27,7 +27,7 @@ function LoopStatusBadge({ status }: { status: XLoop["status"] }) {
       </span>
     );
   return (
-    <span className="inline-flex items-center gap-1 rounded-full bg-zinc-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-zinc-400">
+    <span className="inline-flex items-center gap-1 rounded-full bg-zinc-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted">
       Arquivado
     </span>
   );
@@ -63,21 +63,21 @@ function LoopCard({ loop }: { loop: XLoop }) {
   })();
 
   return (
-    <div className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-4 backdrop-blur-sm">
+    <div className="dashboard-card rounded-xl">
       <div className="flex items-start justify-between gap-2">
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="font-semibold text-sm text-white truncate">{loop.name}</span>
+            <span className="font-semibold text-sm text-fg truncate">{loop.name}</span>
             <LoopStatusBadge status={loop.status} />
           </div>
-          <div className="mt-1 flex flex-wrap gap-3 text-xs text-zinc-400">
+          <div className="mt-1 flex flex-wrap gap-3 text-xs text-muted">
             <span>Intervalo: {intervalLabel}</span>
             <span>Limite diário: {loop.daily_limit}/conta</span>
             <span>{loop.account_ids.length} conta{loop.account_ids.length !== 1 ? "s" : ""}</span>
             <span>{loop.content_items.length} tweet{loop.content_items.length !== 1 ? "s" : ""} no playlist</span>
           </div>
           {loop.next_run_at && loop.status === "active" && (
-            <p className="text-xs text-zinc-500 mt-1">
+            <p className="text-xs text-muted mt-1">
               Próxima publicação:{" "}
               {new Date(loop.next_run_at).toLocaleString("pt-BR", {
                 day: "2-digit",
@@ -90,7 +90,7 @@ function LoopCard({ loop }: { loop: XLoop }) {
         </div>
         <div className="flex gap-1 shrink-0">
           <button
-            className="p-1.5 rounded-lg hover:bg-zinc-800 transition-colors text-zinc-400 hover:text-white"
+            className="p-1.5 rounded-lg hover:bg-surface-raised transition-colors text-muted hover:text-fg"
             disabled={toggle.isPending}
             onClick={() => toggle.mutate()}
             type="button"
@@ -105,7 +105,7 @@ function LoopCard({ loop }: { loop: XLoop }) {
             )}
           </button>
           <button
-            className="p-1.5 rounded-lg hover:bg-red-950/50 transition-colors text-zinc-400 hover:text-red-400"
+            className="p-1.5 rounded-lg hover:bg-red-950/50 transition-colors text-muted hover:text-red-400"
             disabled={remove.isPending}
             onClick={handleDelete}
             type="button"
@@ -134,52 +134,52 @@ function CreateLoopModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm">
-      <div className="w-full max-w-sm rounded-2xl border border-zinc-800 bg-zinc-950 p-6 shadow-2xl">
+      <div className="w-full max-w-sm rounded-2xl border border-line bg-zinc-950 p-6 shadow-2xl">
         <div className="flex items-center justify-between mb-5">
-          <h2 className="font-bold text-white">Novo loop X</h2>
-          <button className="text-zinc-400 hover:text-white" onClick={onClose} type="button">
+          <h2 className="font-bold text-fg">Novo loop X</h2>
+          <button className="text-muted hover:text-fg" onClick={onClose} type="button">
             <X size={18} />
           </button>
         </div>
         <div className="space-y-4">
           <div>
-            <label className="block text-xs text-zinc-400 mb-1">Nome do loop</label>
+            <label className="block text-xs text-muted mb-1">Nome do loop</label>
             <input
               autoFocus
-              className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-white placeholder-zinc-500 focus:outline-none focus:ring-1 focus:ring-zinc-500"
+              className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-fg placeholder-zinc-500 focus:outline-none focus:ring-1 focus:ring-zinc-500"
               placeholder="ex: Conteúdo motivacional"
               value={name}
               onChange={(e) => setName(e.target.value)}
             />
           </div>
           <div>
-            <label className="block text-xs text-zinc-400 mb-1">Intervalo entre publicações (minutos)</label>
+            <label className="block text-xs text-muted mb-1">Intervalo entre publicações (minutos)</label>
             <input
               type="number"
               min={15}
               max={10080}
-              className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-white focus:outline-none focus:ring-1 focus:ring-zinc-500"
+              className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-fg focus:outline-none focus:ring-1 focus:ring-zinc-500"
               value={interval}
               onChange={(e) => setInterval(Number(e.target.value))}
             />
-            <p className="text-xs text-zinc-500 mt-1">Mínimo 15 min; plano free: 17 tweets/conta/dia</p>
+            <p className="text-xs text-muted mt-1">Mínimo 15 min; plano free: 17 tweets/conta/dia</p>
           </div>
           <div>
-            <label className="block text-xs text-zinc-400 mb-1">Limite diário por conta</label>
+            <label className="block text-xs text-muted mb-1">Limite diário por conta</label>
             <input
               type="number"
               min={1}
               max={17}
-              className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-white focus:outline-none focus:ring-1 focus:ring-zinc-500"
+              className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-fg focus:outline-none focus:ring-1 focus:ring-zinc-500"
               value={daily}
               onChange={(e) => setDaily(Number(e.target.value))}
             />
-            <p className="text-xs text-zinc-500 mt-1">Máximo 17 no plano free do X</p>
+            <p className="text-xs text-muted mt-1">Máximo 17 no plano free do X</p>
           </div>
         </div>
         <div className="flex gap-2 mt-5">
           <button
-            className="flex-1 rounded-lg border border-zinc-700 py-2 text-sm text-zinc-300 hover:bg-zinc-800 transition-colors"
+            className="flex-1 rounded-lg border border-line py-2 text-sm text-fg-2 hover:bg-surface-raised transition-colors"
             onClick={onClose}
             type="button"
           >
@@ -221,12 +221,12 @@ export function XLoopsPage() {
     <div className="mx-auto max-w-2xl px-4 py-8 space-y-6">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <div className="size-9 rounded-xl bg-zinc-800 flex items-center justify-center">
-            <InfinityIcon size={18} className="text-white" />
+          <div className="size-9 rounded-xl bg-surface-raised flex items-center justify-center">
+            <InfinityIcon size={18} className="text-fg" />
           </div>
           <div>
-            <h1 className="text-lg font-bold text-white">Loops X</h1>
-            <p className="text-xs text-zinc-400">Publicação recorrente automática nas suas contas</p>
+            <h1 className="text-lg font-bold text-fg">Loops X</h1>
+            <p className="text-xs text-muted">Publicação recorrente automática nas suas contas</p>
           </div>
         </div>
         <button
@@ -240,7 +240,7 @@ export function XLoopsPage() {
 
       {list.length === 0 ? (
         <EmptyState
-          icon={<InfinityIcon size={32} className="text-zinc-500" />}
+          icon={<InfinityIcon size={32} className="text-muted" />}
           message="Nenhum loop criado Loops publicam tweets automaticamente em intervalo programado em múltiplas contas."
           action={
             <button

@@ -19,19 +19,16 @@ function QuickCard({
   to: string;
 }) {
   return (
-    <Link
-      to={to}
-      className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-4 backdrop-blur-sm hover:border-zinc-600 transition-colors group"
-    >
+    <Link to={to} className="dashboard-card rounded-xl p-4 hover:opacity-90 transition-opacity group block">
       <div className="flex items-start justify-between">
-        <div className="size-8 rounded-lg bg-zinc-800 flex items-center justify-center group-hover:bg-zinc-700 transition-colors">
+        <div className="size-8 rounded-lg bg-surface-raised flex items-center justify-center">
           {icon}
         </div>
-        <ArrowRight size={14} className="text-zinc-600 group-hover:text-zinc-400 transition-colors" />
+        <ArrowRight size={14} className="text-muted group-hover:text-fg-2 transition-colors" />
       </div>
-      <p className="mt-3 text-2xl font-bold text-white">{value}</p>
-      <p className="text-sm font-medium text-zinc-300 mt-0.5">{title}</p>
-      <p className="text-xs text-zinc-500 mt-0.5">{sub}</p>
+      <p className="mt-3 text-2xl font-bold text-fg">{value}</p>
+      <p className="text-sm font-medium text-fg-2 mt-0.5">{title}</p>
+      <p className="text-xs text-muted mt-0.5">{sub}</p>
     </Link>
   );
 }
@@ -52,33 +49,33 @@ export function XDashboardPage() {
     <div className="mx-auto max-w-2xl px-4 py-8 space-y-8">
       {/* Header */}
       <div className="flex items-center gap-4">
-        <div className="size-12 rounded-2xl bg-zinc-800 flex items-center justify-center">
-          <Twitter size={22} className="text-white" />
+        <div className="size-12 rounded-2xl bg-surface-raised flex items-center justify-center">
+          <Twitter size={22} className="text-brand" />
         </div>
         <div>
-          <h1 className="text-xl font-bold text-white">Flash X</h1>
-          <p className="text-sm text-zinc-400">Automação e publicação no X (Twitter)</p>
+          <h1 className="text-xl font-bold text-fg">Flash X</h1>
+          <p className="text-sm text-muted">Automação e publicação no X (Twitter)</p>
         </div>
       </div>
 
       {/* Quick stats */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         <QuickCard
-          icon={<Twitter size={14} className="text-zinc-300" />}
+          icon={<Twitter size={14} className="text-brand" />}
           title="Contas X"
           value={connected}
           sub={`de ${accs.length} conectada${connected !== 1 ? "s" : ""}`}
           to="/x/contas"
         />
         <QuickCard
-          icon={<InfinityIcon size={14} className="text-zinc-300" />}
+          icon={<InfinityIcon size={14} className="text-brand" />}
           title="Loops ativos"
           value={activeLoops}
           sub="publicação recorrente"
           to="/x/loops"
         />
         <QuickCard
-          icon={<CalendarDays size={14} className="text-zinc-300" />}
+          icon={<CalendarDays size={14} className="text-brand" />}
           title="Total publicado"
           value={totalPubs.toLocaleString("pt-BR")}
           sub="tweets publicados"
@@ -88,7 +85,7 @@ export function XDashboardPage() {
 
       {/* Quick actions */}
       <div>
-        <h2 className="text-xs uppercase tracking-wide text-zinc-500 font-semibold mb-3">Ações rápidas</h2>
+        <h2 className="text-xs uppercase tracking-wide text-muted font-semibold mb-3">Ações rápidas</h2>
         <div className="space-y-2">
           {[
             { label: "Conectar uma conta X", to: "/x/contas", desc: "Autorizar conta via OAuth 2.0 PKCE" },
@@ -99,25 +96,24 @@ export function XDashboardPage() {
             <Link
               key={to}
               to={to}
-              className="flex items-center gap-3 rounded-xl border border-zinc-800 bg-zinc-900/60 p-3.5 hover:border-zinc-600 transition-colors group backdrop-blur-sm"
+              className="dashboard-card flex items-center gap-3 rounded-xl p-3.5 hover:opacity-90 transition-opacity group"
             >
               <div className="flex-1 min-w-0">
-                <p className="text-sm font-medium text-white">{label}</p>
-                <p className="text-xs text-zinc-500 mt-0.5">{desc}</p>
+                <p className="text-sm font-medium text-fg">{label}</p>
+                <p className="text-xs text-muted mt-0.5">{desc}</p>
               </div>
-              <ArrowRight size={14} className="text-zinc-600 group-hover:text-zinc-400 transition-colors shrink-0" />
+              <ArrowRight size={14} className="text-muted group-hover:text-fg-2 transition-colors shrink-0" />
             </Link>
           ))}
         </div>
       </div>
 
-      {/* Warning if not configured */}
       {connected === 0 && (
-        <div className="rounded-xl border border-zinc-700/50 bg-zinc-900/40 p-4 text-center">
-          <p className="text-sm text-zinc-300 font-medium mb-1">Nenhuma conta X conectada</p>
-          <p className="text-xs text-zinc-500">
+        <div className="dashboard-card rounded-xl p-4 text-center">
+          <p className="text-sm text-fg font-medium mb-1">Nenhuma conta X conectada</p>
+          <p className="text-xs text-muted">
             Configure o Developer App em{" "}
-            <Link to="/x/configuracoes" className="underline underline-offset-2 hover:text-zinc-300">
+            <Link to="/x/configuracoes" className="underline underline-offset-2 hover:text-fg-2">
               Configurações
             </Link>{" "}
             para começar.

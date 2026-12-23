@@ -23,15 +23,15 @@ function FolderCard({
   onDelete: (f: XFolder) => void;
 }) {
   return (
-    <div className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-4 backdrop-blur-sm">
+    <div className="dashboard-card rounded-xl">
       <div className="flex items-start justify-between gap-2">
         <div className="flex items-center gap-3">
-          <div className="size-9 rounded-lg bg-zinc-800 flex items-center justify-center">
-            <Folder size={16} className="text-zinc-300" />
+          <div className="size-9 rounded-lg bg-surface-raised flex items-center justify-center">
+            <Folder size={16} className="text-fg-2" />
           </div>
           <div>
-            <p className="font-semibold text-sm text-white">{folder.name}</p>
-            <p className="text-xs text-zinc-400 mt-0.5 flex items-center gap-1">
+            <p className="font-semibold text-sm text-fg">{folder.name}</p>
+            <p className="text-xs text-muted mt-0.5 flex items-center gap-1">
               <Users size={10} />
               {folder.accounts.length} conta{folder.accounts.length !== 1 ? "s" : ""}
             </p>
@@ -39,7 +39,7 @@ function FolderCard({
         </div>
         <div className="flex gap-1 shrink-0">
           <button
-            className="p-1.5 rounded-lg hover:bg-zinc-800 transition-colors text-zinc-400 hover:text-white"
+            className="p-1.5 rounded-lg hover:bg-surface-raised transition-colors text-muted hover:text-fg"
             onClick={() => onEdit(folder)}
             type="button"
             title="Renomear pasta"
@@ -47,7 +47,7 @@ function FolderCard({
             <Pencil size={14} />
           </button>
           <button
-            className="p-1.5 rounded-lg hover:bg-red-950/50 transition-colors text-zinc-400 hover:text-red-400"
+            className="p-1.5 rounded-lg hover:bg-red-950/50 transition-colors text-muted hover:text-red-400"
             onClick={() => onDelete(folder)}
             type="button"
             title="Excluir pasta"
@@ -59,19 +59,19 @@ function FolderCard({
       {folder.accounts.length > 0 && (
         <div className="mt-3 flex flex-wrap gap-2">
           {folder.accounts.slice(0, 6).map((acc) => (
-            <div key={acc.id} className="flex items-center gap-1.5 rounded-full bg-zinc-800/80 px-2.5 py-1 text-xs text-zinc-300">
+            <div key={acc.id} className="flex items-center gap-1.5 rounded-full bg-surface-raised/80 px-2.5 py-1 text-xs text-fg-2">
               {acc.profile_image_url ? (
                 <img src={acc.profile_image_url} alt="" className="size-4 rounded-full object-cover" />
               ) : (
                 <div className="size-4 rounded-full bg-zinc-600 flex items-center justify-center">
-                  <Twitter size={8} className="text-white" />
+                  <Twitter size={8} className="text-fg" />
                 </div>
               )}
               @{acc.username}
             </div>
           ))}
           {folder.accounts.length > 6 && (
-            <span className="rounded-full bg-zinc-800/80 px-2.5 py-1 text-xs text-zinc-500">
+            <span className="rounded-full bg-surface-raised/80 px-2.5 py-1 text-xs text-muted">
               +{folder.accounts.length - 6} mais
             </span>
           )}
@@ -95,16 +95,16 @@ function FolderModal({
   const [name, setName] = useState(initial ?? "");
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm">
-      <div className="w-full max-w-sm rounded-2xl border border-zinc-800 bg-zinc-950 p-6 shadow-2xl">
+      <div className="w-full max-w-sm rounded-2xl border border-line bg-zinc-950 p-6 shadow-2xl">
         <div className="flex items-center justify-between mb-5">
-          <h2 className="font-bold text-white">{initial ? "Renomear pasta" : "Nova pasta"}</h2>
-          <button className="text-zinc-400 hover:text-white" onClick={onClose} type="button">
+          <h2 className="font-bold text-fg">{initial ? "Renomear pasta" : "Nova pasta"}</h2>
+          <button className="text-muted hover:text-fg" onClick={onClose} type="button">
             <X size={18} />
           </button>
         </div>
         <input
           autoFocus
-          className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-white placeholder-zinc-500 focus:outline-none focus:ring-1 focus:ring-zinc-500"
+          className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-fg placeholder-zinc-500 focus:outline-none focus:ring-1 focus:ring-zinc-500"
           placeholder="Nome da pasta"
           value={name}
           onChange={(e) => setName(e.target.value)}
@@ -112,7 +112,7 @@ function FolderModal({
         />
         <div className="flex gap-2 mt-4">
           <button
-            className="flex-1 rounded-lg border border-zinc-700 py-2 text-sm text-zinc-300 hover:bg-zinc-800 transition-colors"
+            className="flex-1 rounded-lg border border-line py-2 text-sm text-fg-2 hover:bg-surface-raised transition-colors"
             onClick={onClose}
             type="button"
           >
@@ -168,12 +168,12 @@ export function XFoldersPage() {
     <div className="mx-auto max-w-2xl px-4 py-8 space-y-6">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <div className="size-9 rounded-xl bg-zinc-800 flex items-center justify-center">
-            <Folder size={18} className="text-white" />
+          <div className="size-9 rounded-xl bg-surface-raised flex items-center justify-center">
+            <Folder size={18} className="text-fg" />
           </div>
           <div>
-            <h1 className="text-lg font-bold text-white">Pastas X</h1>
-            <p className="text-xs text-zinc-400">Organize suas contas X em grupos</p>
+            <h1 className="text-lg font-bold text-fg">Pastas X</h1>
+            <p className="text-xs text-muted">Organize suas contas X em grupos</p>
           </div>
         </div>
         <button
@@ -187,7 +187,7 @@ export function XFoldersPage() {
 
       {list.length === 0 ? (
         <EmptyState
-          icon={<Folder size={32} className="text-zinc-500" />}
+          icon={<Folder size={32} className="text-muted" />}
           message="Nenhuma pasta criada Crie pastas para agrupar suas contas X e aplicar loops por grupo."
           action={
             <button

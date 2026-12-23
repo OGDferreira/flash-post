@@ -21,7 +21,7 @@ export const APPS: Record<AppId, { name: string; short: string; home: string; em
     name: "Flash X",
     short: "X",
     home: "/x",
-    emblem: "/brand/flash-emblem.svg",
+    emblem: "/brand/flash-x-emblem.png",
     tagline: "Contas X, loops e agendamentos",
   },
 };

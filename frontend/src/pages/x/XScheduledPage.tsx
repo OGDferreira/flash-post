@@ -18,11 +18,11 @@ const X_MAX_CHARS = 280;
 
 function StatusBadge({ status }: { status: XScheduledPost["status"] }) {
   const configs: Record<XScheduledPost["status"], { label: string; color: string }> = {
-    pending: { label: "Agendado", color: "text-blue-400 bg-blue-500/15" },
+    pending: { label: "Agendado", color: "text-brand bg-brand/15" },
     publishing: { label: "Publicando", color: "text-yellow-400 bg-yellow-500/15" },
     done: { label: "Publicado", color: "text-green-400 bg-green-500/15" },
     failed: { label: "Falhou", color: "text-red-400 bg-red-500/15" },
-    cancelled: { label: "Cancelado", color: "text-zinc-400 bg-zinc-500/15" },
+    cancelled: { label: "Cancelado", color: "text-muted bg-zinc-500/15" },
   };
   const { label, color } = configs[status];
   return (
@@ -46,12 +46,12 @@ function ScheduledPostCard({ post }: { post: XScheduledPost }) {
   };
 
   return (
-    <div className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-4 backdrop-blur-sm">
+    <div className="dashboard-card rounded-xl">
       <div className="flex items-start justify-between gap-2">
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap mb-1">
             <StatusBadge status={post.status} />
-            <span className="text-xs text-zinc-400">
+            <span className="text-xs text-muted">
               {new Date(post.scheduled_at).toLocaleString("pt-BR", {
                 day: "2-digit",
                 month: "2-digit",
@@ -60,18 +60,18 @@ function ScheduledPostCard({ post }: { post: XScheduledPost }) {
                 minute: "2-digit",
               })}
             </span>
-            <span className="text-xs text-zinc-500">
+            <span className="text-xs text-muted">
               {post.account_ids.length} conta{post.account_ids.length !== 1 ? "s" : ""}
             </span>
           </div>
-          <p className="text-sm text-zinc-200 line-clamp-2 leading-relaxed">{post.text}</p>
+          <p className="text-sm text-fg line-clamp-2 leading-relaxed">{post.text}</p>
           {post.thread_items.length > 0 && (
-            <p className="text-xs text-zinc-500 mt-1">+{post.thread_items.length} tweet{post.thread_items.length !== 1 ? "s" : ""} no fio</p>
+            <p className="text-xs text-muted mt-1">+{post.thread_items.length} tweet{post.thread_items.length !== 1 ? "s" : ""} no fio</p>
           )}
         </div>
         {post.status === "pending" && (
           <button
-            className="shrink-0 p-1.5 rounded-lg hover:bg-red-950/50 transition-colors text-zinc-400 hover:text-red-400"
+            className="shrink-0 p-1.5 rounded-lg hover:bg-red-950/50 transition-colors text-muted hover:text-red-400"
             disabled={cancel.isPending}
             onClick={handleCancel}
             type="button"
@@ -120,10 +120,10 @@ function ComposeModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/70 backdrop-blur-sm overflow-y-auto py-8 px-4">
-      <div className="w-full max-w-lg rounded-2xl border border-zinc-800 bg-zinc-950 p-6 shadow-2xl">
+      <div className="w-full max-w-lg rounded-2xl border border-line bg-zinc-950 p-6 shadow-2xl">
         <div className="flex items-center justify-between mb-5">
-          <h2 className="font-bold text-white">Agendar publicação</h2>
-          <button className="text-zinc-400 hover:text-white" onClick={onClose} type="button">
+          <h2 className="font-bold text-fg">Agendar publicação</h2>
+          <button className="text-muted hover:text-fg" onClick={onClose} type="button">
             <X size={18} />
           </button>
         </div>
@@ -131,17 +131,17 @@ function ComposeModal({
         <div className="space-y-4">
           {/* Tweet text */}
           <div>
-            <label className="block text-xs text-zinc-400 mb-1">Tweet</label>
+            <label className="block text-xs text-muted mb-1">Tweet</label>
             <textarea
               autoFocus
-              className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-white placeholder-zinc-500 focus:outline-none focus:ring-1 focus:ring-zinc-500 resize-none"
+              className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-fg placeholder-zinc-500 focus:outline-none focus:ring-1 focus:ring-zinc-500 resize-none"
               placeholder="O que está acontecendo?"
               rows={4}
               maxLength={X_MAX_CHARS}
               value={text}
               onChange={(e) => setText(e.target.value)}
             />
-            <p className={`text-xs mt-1 text-right ${text.length > X_MAX_CHARS * 0.9 ? "text-red-400" : "text-zinc-500"}`}>
+            <p className={`text-xs mt-1 text-right ${text.length > X_MAX_CHARS * 0.9 ? "text-red-400" : "text-muted"}`}>
               {text.length}/{X_MAX_CHARS}
             </p>
           </div>
@@ -152,7 +152,7 @@ function ComposeModal({
               <div className="absolute left-3 -top-2 w-px h-3 bg-zinc-700" />
               <div className="flex gap-2">
                 <textarea
-                  className="flex-1 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-white placeholder-zinc-500 focus:outline-none focus:ring-1 focus:ring-zinc-500 resize-none"
+                  className="flex-1 rounded-lg border border-line bg-surface px-3 py-2 text-sm text-fg placeholder-zinc-500 focus:outline-none focus:ring-1 focus:ring-zinc-500 resize-none"
                   placeholder={`Tweet ${i + 2} do fio`}
                   rows={3}
                   maxLength={X_MAX_CHARS}
@@ -160,7 +160,7 @@ function ComposeModal({
                   onChange={(e) => updateThreadItem(i, e.target.value)}
                 />
                 <button
-                  className="self-start p-1.5 text-zinc-400 hover:text-red-400"
+                  className="self-start p-1.5 text-muted hover:text-red-400"
                   onClick={() => removeThreadItem(i)}
                   type="button"
                 >
@@ -170,7 +170,7 @@ function ComposeModal({
             </div>
           ))}
           <button
-            className="text-xs text-zinc-400 hover:text-white flex items-center gap-1 transition-colors"
+            className="text-xs text-muted hover:text-fg flex items-center gap-1 transition-colors"
             onClick={addThreadItem}
             type="button"
           >
@@ -179,10 +179,10 @@ function ComposeModal({
 
           {/* Date/time */}
           <div>
-            <label className="block text-xs text-zinc-400 mb-1">Data e hora da publicação</label>
+            <label className="block text-xs text-muted mb-1">Data e hora da publicação</label>
             <input
               type="datetime-local"
-              className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-white focus:outline-none focus:ring-1 focus:ring-zinc-500"
+              className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-fg focus:outline-none focus:ring-1 focus:ring-zinc-500"
               value={scheduledAt}
               onChange={(e) => setScheduledAt(e.target.value)}
             />
@@ -190,9 +190,9 @@ function ComposeModal({
 
           {/* Account selector */}
           <div>
-            <label className="block text-xs text-zinc-400 mb-2">Contas</label>
+            <label className="block text-xs text-muted mb-2">Contas</label>
             {accounts.length === 0 ? (
-              <p className="text-xs text-zinc-500">Nenhuma conta X conectada.</p>
+              <p className="text-xs text-muted">Nenhuma conta X conectada.</p>
             ) : (
               <div className="flex flex-wrap gap-2">
                 {accounts.map((acc) => (
@@ -203,7 +203,7 @@ function ComposeModal({
                     className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition-colors border ${
                       selectedAccounts.includes(acc.id)
                         ? "border-white bg-white text-black"
-                        : "border-zinc-700 bg-zinc-900 text-zinc-300 hover:border-zinc-500"
+                        : "border-line bg-surface text-fg-2 hover:border-zinc-500"
                     }`}
                   >
                     <Twitter size={10} />@{acc.username}
@@ -216,7 +216,7 @@ function ComposeModal({
 
         <div className="flex gap-2 mt-5">
           <button
-            className="flex-1 rounded-lg border border-zinc-700 py-2 text-sm text-zinc-300 hover:bg-zinc-800 transition-colors"
+            className="flex-1 rounded-lg border border-line py-2 text-sm text-fg-2 hover:bg-surface-raised transition-colors"
             onClick={onClose}
             type="button"
           >
@@ -268,12 +268,12 @@ export function XScheduledPage() {
     <div className="mx-auto max-w-2xl px-4 py-8 space-y-6">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <div className="size-9 rounded-xl bg-zinc-800 flex items-center justify-center">
-            <CalendarDays size={18} className="text-white" />
+          <div className="size-9 rounded-xl bg-surface-raised flex items-center justify-center">
+            <CalendarDays size={18} className="text-fg" />
           </div>
           <div>
-            <h1 className="text-lg font-bold text-white">Agendamentos X</h1>
-            <p className="text-xs text-zinc-400">{pending.length} publicaç{pending.length !== 1 ? "ões" : "ão"} pendente{pending.length !== 1 ? "s" : ""}</p>
+            <h1 className="text-lg font-bold text-fg">Agendamentos X</h1>
+            <p className="text-xs text-muted">{pending.length} publicaç{pending.length !== 1 ? "ões" : "ão"} pendente{pending.length !== 1 ? "s" : ""}</p>
           </div>
         </div>
         <button
@@ -287,7 +287,7 @@ export function XScheduledPage() {
 
       {list.length === 0 ? (
         <EmptyState
-          icon={<CalendarDays size={32} className="text-zinc-500" />}
+          icon={<CalendarDays size={32} className="text-muted" />}
           message="Nenhum tweet agendado Agende tweets individuais ou em fio para múltiplas contas X."
           action={
             <button
@@ -303,7 +303,7 @@ export function XScheduledPage() {
         <div className="space-y-6">
           {pending.length > 0 && (
             <div>
-              <h2 className="text-xs uppercase tracking-wide text-zinc-500 font-semibold mb-3">Pendentes</h2>
+              <h2 className="text-xs uppercase tracking-wide text-muted font-semibold mb-3">Pendentes</h2>
               <div className="space-y-3">
                 {pending.map((p) => <ScheduledPostCard key={p.id} post={p} />)}
               </div>
@@ -311,7 +311,7 @@ export function XScheduledPage() {
           )}
           {done.length > 0 && (
             <div>
-              <h2 className="text-xs uppercase tracking-wide text-zinc-500 font-semibold mb-3">Histórico</h2>
+              <h2 className="text-xs uppercase tracking-wide text-muted font-semibold mb-3">Histórico</h2>
               <div className="space-y-3">
                 {done.slice(0, 20).map((p) => <ScheduledPostCard key={p.id} post={p} />)}
               </div>

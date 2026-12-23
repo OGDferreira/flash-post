@@ -2075,6 +2075,21 @@ html[data-app="bot"] {
   --tx-accent: #ea80ff;
 }
 
+/* Flash X — black/white theme */
+html[data-app="x"] {
+  --brand-c: #ffffff;
+  --brand-strong-c: #e4e4e7;
+  --grad-a: #a1a1aa;
+  --grad-b: #ffffff;
+  --brand-rgb: 255 255 255;
+  --brand-2-rgb: 228 228 231;
+  --accent: #ffffff;
+  --tx-accent: #ffffff;
+  --nm-bg: #000000;
+  --nm-sl: #0a0a0a;
+  --nm-sd: #000000;
+}
+
 html[data-theme="light"] {
   --nm-bg: #f5f6f9;
   --glass-fill: #ffffff;

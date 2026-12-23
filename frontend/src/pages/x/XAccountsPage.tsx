@@ -18,7 +18,7 @@ function XAvatar({ src, username, size = 36 }: { src: string | null; username: s
   if (!src)
     return (
       <div
-        className="shrink-0 rounded-full bg-[#1d9bf0] flex items-center justify-center text-white font-bold text-xs"
+        className="shrink-0 rounded-full bg-[#1d9bf0] flex items-center justify-center text-fg font-bold text-xs"
         style={{ width: size, height: size }}
       >
         {initials}
@@ -48,7 +48,7 @@ function StatusBadge({ status }: { status: XAccount["status"] }) {
       </span>
     );
   return (
-    <span className="inline-flex items-center gap-1 rounded-full bg-zinc-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-zinc-400">
+    <span className="inline-flex items-center gap-1 rounded-full bg-zinc-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted">
       Desconectada
     </span>
   );
@@ -75,17 +75,17 @@ function AccountCard({ account }: { account: XAccount }) {
   };
 
   return (
-    <div className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-4 flex items-start gap-3 backdrop-blur-sm">
+    <div className="dashboard-card rounded-xl">
       <XAvatar src={account.profile_image_url} username={account.username} size={44} />
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2 flex-wrap">
-          <span className="font-semibold text-sm text-white truncate">
+          <span className="font-semibold text-sm text-fg truncate">
             {account.display_name ?? `@${account.username}`}
           </span>
           <StatusBadge status={account.status} />
         </div>
-        <p className="text-xs text-zinc-400 mt-0.5">@{account.username}</p>
-        <p className="text-xs text-zinc-500 mt-1">
+        <p className="text-xs text-muted mt-0.5">@{account.username}</p>
+        <p className="text-xs text-muted mt-1">
           {account.publication_count} publicações • conectada em{" "}
           {new Date(account.connected_at).toLocaleDateString("pt-BR")}
         </p>
@@ -93,7 +93,7 @@ function AccountCard({ account }: { account: XAccount }) {
       <div className="flex gap-2 shrink-0">
         {account.status !== "connected" && (
           <button
-            className="btn-sm flex items-center gap-1.5 text-xs border border-zinc-700 rounded-lg px-3 py-1.5 hover:bg-zinc-800 transition-colors text-zinc-200"
+            className="btn-sm flex items-center gap-1.5 text-xs border border-line rounded-lg px-3 py-1.5 hover:bg-surface-raised transition-colors text-fg"
             disabled={reconnect.isPending || reconnect.isSuccess}
             onClick={() => reconnect.mutate()}
             type="button"
@@ -152,12 +152,12 @@ export function XAccountsPage() {
     <div className="mx-auto max-w-2xl px-4 py-8 space-y-6">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <div className="size-9 rounded-xl bg-zinc-800 flex items-center justify-center">
-            <Twitter size={18} className="text-white" />
+          <div className="size-9 rounded-xl bg-surface-raised flex items-center justify-center">
+            <Twitter size={18} className="text-fg" />
           </div>
           <div>
-            <h1 className="text-lg font-bold text-white">Contas X</h1>
-            <p className="text-xs text-zinc-400">{list.length} conta{list.length !== 1 ? "s" : ""} conectada{list.length !== 1 ? "s" : ""}</p>
+            <h1 className="text-lg font-bold text-fg">Contas X</h1>
+            <p className="text-xs text-muted">{list.length} conta{list.length !== 1 ? "s" : ""} conectada{list.length !== 1 ? "s" : ""}</p>
           </div>
         </div>
         <button
@@ -177,7 +177,7 @@ export function XAccountsPage() {
 
       {list.length === 0 ? (
         <EmptyState
-          icon={<Link2 size={32} className="text-zinc-500" />}
+          icon={<Link2 size={32} className="text-muted" />}
           message="Nenhuma conta X conectada Conecte uma conta X para começar a agendar e automatizar publicações."
           action={
             <button
