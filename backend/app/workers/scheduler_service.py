@@ -20,6 +20,7 @@ _SHARED_LOOPS_ADVISORY_LOCK_KEY = 731904285
 _CHAT_CLEANUP_ADVISORY_LOCK_KEY = 731904286
 _SUBSCRIPTIONS_ADVISORY_LOCK_KEY = 731904287
 _SCHEDULED_POSTS_ADVISORY_LOCK_KEY = 731904288
+_X_LOOPS_ADVISORY_LOCK_KEY = 731904290
 CHAT_CLEANUP_MINUTES = 30
 SUBSCRIPTIONS_SWEEP_MINUTES = 60
 # One-off scheduled posts/stories are checked often so they fire near their time.
@@ -332,6 +333,20 @@ async def _run_scheduled_posts_with_database_lock() -> None:
         logger.error("Scheduled publications tick failed (%s); it will retry.", type(exc).__name__)
 
 
+async def _run_x_loops_tick_with_database_lock() -> None:
+    """Publish due X loop jobs. The x.scheduler manages its own advisory lock internally."""
+    from app.x.scheduler import run_x_loop_scheduler_tick
+
+    try:
+        await run_x_loop_scheduler_tick()
+    except Exception as exc:
+        logger.error(
+            "X loop scheduler tick failed before completion (%s); "
+            "the next scheduled tick will retry.",
+            type(exc).__name__,
+        )
+
+
 def create_scheduler() -> AsyncIOScheduler:
     scheduler = AsyncIOScheduler(timezone="UTC")
     scheduler.add_job(
@@ -413,5 +428,15 @@ def create_scheduler() -> AsyncIOScheduler:
         coalesce=True,
         max_instances=1,
         misfire_grace_time=60,
+    )
+    scheduler.add_job(
+        _run_x_loops_tick_with_database_lock,
+        trigger="interval",
+        seconds=_LOOP_TICK_INTERVAL_SECONDS,
+        id="flashpost-x-loops",
+        replace_existing=True,
+        coalesce=True,
+        max_instances=1,
+        misfire_grace_time=30,
     )
     return scheduler

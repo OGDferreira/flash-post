@@ -78,6 +78,16 @@ const DashboardPage = lazyPage(() => import("@/pages/DashboardPage"), "Dashboard
 const PartnerDashboardPage = lazyPage(() => import("@/pages/PartnerDashboardPage"), "PartnerDashboardPage");
 const AnalyticsPage = lazyPage(() => import("@/pages/AnalyticsPage"), "AnalyticsPage");
 const FinancePage = lazyPage(() => import("@/pages/FinancePage"), "FinancePage");
+
+// Flash X pages
+const XDashboardPage = lazyPage(() => import("@/pages/x/XDashboardPage"), "XDashboardPage");
+const XAccountsPage = lazyPage(() => import("@/pages/x/XAccountsPage"), "XAccountsPage");
+const XFoldersPage = lazyPage(() => import("@/pages/x/XFoldersPage"), "XFoldersPage");
+const XLoopsPage = lazyPage(() => import("@/pages/x/XLoopsPage"), "XLoopsPage");
+const XScheduledPage = lazyPage(() => import("@/pages/x/XScheduledPage"), "XScheduledPage");
+const XPublicationsPage = lazyPage(() => import("@/pages/x/XPublicationsPage"), "XPublicationsPage");
+const XMetricsPage = lazyPage(() => import("@/pages/x/XMetricsPage"), "XMetricsPage");
+const XSettingsPage = lazyPage(() => import("@/pages/x/XSettingsPage"), "XSettingsPage");
 const CollaboratorDashboardPage = lazyPage(() => import("@/pages/CollaboratorDashboardPage"), "CollaboratorDashboardPage");
 const ChiefPartnersPage = lazyPage(() => import("@/pages/ChiefPartnersPage"), "ChiefPartnersPage");
 
@@ -149,6 +159,15 @@ export default function App() {
                       }
                     />
                     <Route path="/feature/:slug" element={<FeaturePlaceholderPage />} />
+                    {/* Flash X routes */}
+                    <Route path="/x" element={<XDashboardPage />} />
+                    <Route path="/x/contas" element={<XAccountsPage />} />
+                    <Route path="/x/pastas" element={<XFoldersPage />} />
+                    <Route path="/x/loops" element={<XLoopsPage />} />
+                    <Route path="/x/agendamentos" element={<XScheduledPage />} />
+                    <Route path="/x/publicacoes" element={<XPublicationsPage />} />
+                    <Route path="/x/metricas" element={<XMetricsPage />} />
+                    <Route path="/x/configuracoes" element={<XSettingsPage />} />
                   </Route>
                 </Route>
             </Route>
