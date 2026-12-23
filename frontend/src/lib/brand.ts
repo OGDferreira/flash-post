@@ -1,6 +1,6 @@
-/** Flash Post (accounts and publishing, blue) and Flash Bot (funnels, sales and money, purple):
- * two tools, one login. Paths decide which tool a screen belongs to. */
-export type AppId = "post" | "bot";
+/** Flash Post (Instagram, blue), Flash Bot (funnels, purple) and Flash X (X/Twitter, mono):
+ * three tools, one login. Paths decide which tool a screen belongs to. */
+export type AppId = "post" | "bot" | "x";
 
 export const APPS: Record<AppId, { name: string; short: string; home: string; emblem: string; tagline: string }> = {
   post: {
@@ -17,17 +17,26 @@ export const APPS: Record<AppId, { name: string; short: string; home: string; em
     emblem: "/brand/flash-emblem-bot.svg",
     tagline: "Funis, vendas, gateways e comissões",
   },
+  x: {
+    name: "Flash X",
+    short: "X",
+    home: "/x",
+    emblem: "/brand/flash-emblem.svg",
+    tagline: "Contas X, loops e agendamentos",
+  },
 };
 
 const BOT_PREFIXES = ["/bot", "/carteira", "/feature/affiliates", "/feature/bots"];
+const X_PREFIXES = ["/x"];
 
 export function appForPath(pathname: string): AppId {
+  if (X_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`))) return "x";
   return BOT_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)) ? "bot" : "post";
 }
 
 const isAdminPath = (path: string) => path === "/admin" || path.startsWith("/admin/") || path.startsWith("/admin?");
 
-export const otherApp = (app: AppId): AppId => (app === "bot" ? "post" : "bot");
+export const otherApp = (app: AppId): AppId => (app === "bot" ? "post" : app === "x" ? "post" : "bot");
 
 const LAST_KEY = "falcon-last-path-";
 
