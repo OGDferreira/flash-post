@@ -575,11 +575,11 @@ export function DashboardPage({ partner = false, belowTop, showAccounts = true, 
               )}
             </div>
             <div className="flex items-end gap-3 sm:gap-4">
-              <div>
+              <div className="flex-1 min-w-0">
                 <p className="dashboard-metric-value text-success">{formatCount(metrics?.connected_period)}</p>
                 <p className="text-[10px] text-muted sm:text-[11px]">conectadas</p>
               </div>
-              <div>
+              <div className="flex-1 min-w-0">
                 <p className="dashboard-metric-value text-danger">{formatCount(metrics?.disconnected_period)}</p>
                 <p className="text-[10px] text-muted sm:text-[11px]">desconectadas</p>
               </div>
