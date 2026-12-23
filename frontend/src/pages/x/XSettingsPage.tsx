@@ -32,7 +32,7 @@ function LinkCard({
   linkLabel: string;
 }) {
   return (
-    <div className="dashboard-card rounded-xl">
+    <div className="dashboard-card p-4">
       <div className="flex items-start gap-3">
         <div className="mt-0.5 size-8 rounded-lg bg-surface-raised flex items-center justify-center shrink-0">
           {icon}
@@ -65,7 +65,7 @@ function Step({
 }) {
   const [open, setOpen] = useState(number === 1);
   return (
-    <div className="dashboard-card rounded-xl">
+    <div className="dashboard-card overflow-hidden">
       <button
         className="w-full flex items-center gap-3 px-4 py-3.5 text-left hover:bg-surface-raised/40 transition-colors"
         onClick={() => setOpen((v) => !v)}
@@ -98,30 +98,32 @@ function ConfigStatusSection() {
   const enabled = status.data?.publishing_enabled ?? false;
 
   return (
-    <div className="dashboard-card rounded-xl">
+    <div className="dashboard-card p-4 flex flex-col gap-3">
       <div className="flex items-center gap-3">
-        <div className={`size-2.5 rounded-full ${enabled ? "bg-green-400" : "bg-red-400"}`} />
+        <div className={`size-2.5 rounded-full shrink-0 ${enabled ? "bg-green-400" : "bg-red-400"}`} />
         <span className="text-sm font-semibold text-fg">
           {enabled ? "X configurado e ativo" : "X não configurado"}
         </span>
       </div>
       {!enabled && (
-        <p className="text-xs text-muted">
+        <p className="text-xs text-muted leading-relaxed">
           As variáveis <code className="bg-surface-raised px-1 rounded text-fg">X_CLIENT_ID</code>,{" "}
           <code className="bg-surface-raised px-1 rounded text-fg">X_CLIENT_SECRET</code> e{" "}
           <code className="bg-surface-raised px-1 rounded text-fg">X_PUBLISHING_ENABLED=true</code>{" "}
           precisam estar no <code className="bg-surface-raised px-1 rounded text-fg">flashpost.env</code> da VPS.
         </p>
       )}
-      <button
-        className="flex items-center gap-2 text-xs rounded-lg border border-line px-3 py-2 text-fg hover:bg-surface-raised transition-colors disabled:opacity-50"
-        disabled={test.isPending}
-        onClick={() => test.mutate()}
-        type="button"
-      >
-        {test.isPending ? <Loader2 size={12} className="animate-spin" /> : <ShieldCheck size={12} />}
-        Testar conexão com a API X
-      </button>
+      <div>
+        <button
+          className="flex items-center gap-2 text-xs rounded-lg border border-line px-3 py-2 text-fg hover:bg-surface-raised transition-colors disabled:opacity-50"
+          disabled={test.isPending}
+          onClick={() => test.mutate()}
+          type="button"
+        >
+          {test.isPending ? <Loader2 size={12} className="animate-spin" /> : <ShieldCheck size={12} />}
+          Testar conexão com a API X
+        </button>
+      </div>
       {test.isSuccess && (
         <div className={`flex items-center gap-2 text-xs ${test.data.ok ? "text-green-400" : "text-red-400"}`}>
           {test.data.ok ? <CheckCircle2 size={12} /> : <XCircle size={12} />}
