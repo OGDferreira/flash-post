@@ -556,6 +556,7 @@ html:not([data-theme="light"]) .dashboard-date-range input { color-scheme: dark;
   align-items: start;
   gap: 10px;
   padding: 15px 16px;
+  container-type: inline-size;
 }
 
 .dashboard-metric-heading {
@@ -581,11 +582,10 @@ html:not([data-theme="light"]) .dashboard-date-range input { color-scheme: dark;
   max-width: 100%;
   overflow: hidden;
   color: var(--tx);
-  font-size: clamp(25px, 2vw, 32px);
+  font-size: clamp(14px, 10cqi, 32px);
   font-weight: 650;
   letter-spacing: -0.045em;
   line-height: 1.1;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -969,7 +969,7 @@ html:not([data-theme="light"]) .dashboard-date-range input { color-scheme: dark;
   .dashboard-metric-heading { gap: 8px; }
   .dashboard-metric-icon { width: 30px; height: 30px; }
   .dashboard-metric-title { font-size: 12px; line-height: 1.25; }
-  .dashboard-metric-value { font-size: clamp(22px, 7vw, 28px); }
+  .dashboard-metric-value { font-size: clamp(14px, 10cqi, 28px); }
   .dashboard-metric-detail {
     display: -webkit-box;
     overflow: hidden;
@@ -1498,7 +1498,7 @@ html[data-theme="light"] .bg-surface-raised { background: rgb(255 255 255 / 0.55
 /* Compact metric cards on desktop (no wide side-to-side bars). */
 @media (min-width: 720px) {
   .dashboard-metric-card { min-height: 118px; padding: 14px 16px; gap: 8px; }
-  .dashboard-metric-value { font-size: clamp(22px, 2vw, 30px); }
+  .dashboard-metric-value { font-size: clamp(14px, 8cqi, 30px); }
 }
 
 /* Sidebar and sheets sit over content: keep them mostly opaque for legibility. */
