@@ -60,6 +60,20 @@ from app.models.workspace import Workspace, WorkspaceMember
 from app.models.fee_change_log import FeeChangeLog
 from app.models.bot_partner import BotPartner, BotPartnerSale, BotPartnerPayout
 from app.models.forwarded_sale import ForwardedSale
+from app.models.x_account import XAccount, XProfileFolder
+from app.models.x_loop import (
+    XLoop,
+    XLoopAccount,
+    XLoopAccountState,
+    XLoopMedia,
+    XMedia,
+    XPublicationJob,
+)
+from app.models.x_scheduled_post import (
+    XScheduledPost,
+    XScheduledPostTarget,
+    XApiUsage,
+)
 from app.models.platform_subscription import (
     PlatformLiberationCode,
     PlatformPlan,
@@ -164,4 +178,15 @@ __all__ = [
     "User",
     "Workspace",
     "WorkspaceMember",
+    "XAccount",
+    "XProfileFolder",
+    "XLoop",
+    "XLoopAccount",
+    "XLoopAccountState",
+    "XLoopMedia",
+    "XMedia",
+    "XPublicationJob",
+    "XScheduledPost",
+    "XScheduledPostTarget",
+    "XApiUsage",
 ]

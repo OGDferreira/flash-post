@@ -47,6 +47,11 @@ from app.instagram.webhooks import router as instagram_webhooks_router
 from app.instagram.automation_router import router as instagram_automation_router
 from app.publications.router import router as publications_router
 from app.loops.router import router as loops_router
+from app.x.router import router as x_router
+from app.x.folders_router import router as x_folders_router
+from app.x.loops_router import router as x_loops_router
+from app.x.publications_router import router as x_publications_router
+from app.x.admin_router import router as x_admin_router
 from app.notifications.router import router as notifications_router
 from app.shark.router import router as shark_router
 from app.smokepay.router import router as smokepay_router
@@ -223,6 +228,12 @@ def create_app(static_assets_dir: Path | None = None) -> FastAPI:
     application.include_router(ranking_router)
     application.include_router(flash_funnel_router)
     application.include_router(links_router)
+    # X (Twitter) module
+    application.include_router(x_router)
+    application.include_router(x_folders_router)
+    application.include_router(x_loops_router)
+    application.include_router(x_publications_router)
+    application.include_router(x_admin_router)
 
     @application.get("/readiness", tags=["health"])
     async def readiness(

@@ -10,7 +10,7 @@ import { CollaboratorInvitePage } from "@/features/auth/CollaboratorInvitePage";
 import { ConnectPage } from "@/pages/ConnectPage";
 import { ConnectSuccessPage } from "@/pages/ConnectSuccessPage";
 import { ConnectInvalidPage } from "@/pages/ConnectInvalidPage";
-import { Suspense, lazy, type ComponentType } from "react";
+import React, { Suspense, lazy, type ComponentType } from "react";
 import {
   BrowserRouter,
   Navigate,
@@ -78,6 +78,16 @@ const DashboardPage = lazyPage(() => import("@/pages/DashboardPage"), "Dashboard
 const PartnerDashboardPage = lazyPage(() => import("@/pages/PartnerDashboardPage"), "PartnerDashboardPage");
 const AnalyticsPage = lazyPage(() => import("@/pages/AnalyticsPage"), "AnalyticsPage");
 const FinancePage = lazyPage(() => import("@/pages/FinancePage"), "FinancePage");
+
+// Flash X pages
+const XDashboardPage = lazyPage(() => import("@/pages/x/XDashboardPage"), "XDashboardPage");
+const XAccountsPage = lazyPage(() => import("@/pages/x/XAccountsPage"), "XAccountsPage");
+const XFoldersPage = lazyPage(() => import("@/pages/x/XFoldersPage"), "XFoldersPage");
+const XLoopsPage = lazyPage(() => import("@/pages/x/XLoopsPage"), "XLoopsPage");
+const XScheduledPage = lazyPage(() => import("@/pages/x/XScheduledPage"), "XScheduledPage");
+const XPublicationsPage = lazyPage(() => import("@/pages/x/XPublicationsPage"), "XPublicationsPage");
+const XMetricsPage = lazyPage(() => import("@/pages/x/XMetricsPage"), "XMetricsPage");
+const XSettingsPage = lazyPage(() => import("@/pages/x/XSettingsPage"), "XSettingsPage");
 const CollaboratorDashboardPage = lazyPage(() => import("@/pages/CollaboratorDashboardPage"), "CollaboratorDashboardPage");
 const ChiefPartnersPage = lazyPage(() => import("@/pages/ChiefPartnersPage"), "ChiefPartnersPage");
 
@@ -149,6 +159,15 @@ export default function App() {
                       }
                     />
                     <Route path="/feature/:slug" element={<FeaturePlaceholderPage />} />
+                    {/* Flash X routes — Em breve para usuários comuns, liberado para super admin */}
+                    <Route path="/x" element={<XComingSoonGate><XDashboardPage /></XComingSoonGate>} />
+                    <Route path="/x/contas" element={<XComingSoonGate><XAccountsPage /></XComingSoonGate>} />
+                    <Route path="/x/pastas" element={<XComingSoonGate><XFoldersPage /></XComingSoonGate>} />
+                    <Route path="/x/loops" element={<XComingSoonGate><XLoopsPage /></XComingSoonGate>} />
+                    <Route path="/x/agendamentos" element={<XComingSoonGate><XScheduledPage /></XComingSoonGate>} />
+                    <Route path="/x/publicacoes" element={<XComingSoonGate><XPublicationsPage /></XComingSoonGate>} />
+                    <Route path="/x/metricas" element={<XComingSoonGate><XMetricsPage /></XComingSoonGate>} />
+                    <Route path="/x/configuracoes" element={<XComingSoonGate><XSettingsPage /></XComingSoonGate>} />
                   </Route>
                 </Route>
             </Route>
@@ -285,6 +304,20 @@ function RequireSuperAdmin() {
     return <Navigate to="/dashboard" replace />;
   }
   return <Outlet />;
+}
+
+function XComingSoonGate({ children }: { children: React.ReactNode }) {
+  const { user } = useAuth();
+  if (user?.role === "SUPER_ADMIN") return <>{children}</>;
+  return (
+    <div className="flex flex-col items-center justify-center h-full min-h-[60vh] gap-4 text-center">
+      <div className="text-5xl">🐦</div>
+      <h2 className="text-2xl font-semibold text-white">Em breve</h2>
+      <p className="text-zinc-400 max-w-sm">
+        O Flash X está em desenvolvimento. Em breve você poderá gerenciar suas contas X, loops e agendamentos diretamente aqui.
+      </p>
+    </div>
+  );
 }
 
 function HomeRedirect() {

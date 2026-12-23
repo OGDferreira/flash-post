@@ -24,6 +24,11 @@ import {
   BellRing,
   type LucideIcon,
   Share2,
+  Twitter,
+  CalendarDays,
+  BarChart2,
+  SlidersHorizontal,
+  BookOpen,
 } from "lucide-react";
 
 import { appForPath, type AppId } from "@/lib/brand";
@@ -220,6 +225,49 @@ const botGroups: NavGroup[] = [
   },
 ];
 
+// ------------------------------------------------------------------ Flash X
+// X (Twitter) accounts, loops, scheduling and metrics.
+
+const xDirect: NavItem[] = [
+  { label: "Painel", to: "/x", icon: Home },
+  { label: "Contas", to: "/x/contas", icon: Twitter },
+  { label: "Loops", to: "/x/loops", icon: InfinityIcon },
+  { label: "Agendamentos", to: "/x/agendamentos", icon: CalendarDays },
+];
+
+const xGroups: NavGroup[] = [
+  {
+    id: "x-painel",
+    title: "Visão geral",
+    icon: Home,
+    items: [
+      { label: "Painel", to: "/x", icon: Home },
+    ],
+  },
+  {
+    id: "x-contas",
+    title: "Contas X",
+    icon: Twitter,
+    items: [
+      { label: "Contas conectadas", short: "Contas", to: "/x/contas", icon: Twitter },
+      { label: "Pastas de perfis", short: "Pastas", to: "/x/pastas", icon: Folder },
+      { label: "Loops", to: "/x/loops", icon: InfinityIcon },
+      { label: "Agendamentos", to: "/x/agendamentos", icon: CalendarDays },
+      { label: "Publicações", to: "/x/publicacoes", icon: CalendarClock },
+      { label: "Métricas", to: "/x/metricas", icon: BarChart2 },
+    ],
+  },
+  {
+    id: "x-config",
+    title: "Configurações",
+    icon: SlidersHorizontal,
+    items: [
+      { label: "Configurações do X", short: "Config X", to: "/x/configuracoes", icon: SlidersHorizontal },
+      { label: "Guia do desenvolvedor", short: "Dev Guide", to: "/x/configuracoes#dev-guide", icon: BookOpen },
+    ],
+  },
+];
+
 // A partner does not invite partners of their own.
 const partnerBotHidden = new Set(["/feature/affiliates", "/bot/compartilhei"]);
 
@@ -249,8 +297,8 @@ function buildNavigationFor(opts: {
   if (opts.workspaceRole === "OWNER") {
     if (restricted) {
       const keep = (to: string) => partnerCanOpen(opts.partnerPermissions, to);
-      const groups = app === "bot" ? botGroups : postGroups;
-      const direct = app === "bot" ? botDirect : postDirect;
+      const groups = app === "bot" ? botGroups : app === "x" ? xGroups : postGroups;
+      const direct = app === "bot" ? botDirect : app === "x" ? xDirect : postDirect;
       return { app, direct: direct.filter(({ to }) => keep(to)), flat: [], groups: only(groups, keep), admin };
     }
     // Full-panel sócio: same panel as an independent owner. The only thing they still can't do
@@ -260,6 +308,9 @@ function buildNavigationFor(opts: {
         return { app, direct: botDirect, flat: [], groups: only(botGroups, (to) => !partnerBotHidden.has(to)), admin };
       }
       return { app, direct: botDirect, flat: [], groups: botGroups, admin };
+    }
+    if (app === "x") {
+      return { app, direct: xDirect, flat: [], groups: xGroups, admin };
     }
     return { app, direct: postDirect, flat: [], groups: postGroups, admin };
   }

@@ -79,6 +79,13 @@ class Settings(BaseSettings):
     nexuspag_api_key: SecretStr | None = None
     nexuspag_webhook_secret: SecretStr | None = None
     nexuspag_base_url: str = "https://nexuspag.com"
+    # X (Twitter) Developer App credentials — OAuth 2.0 Authorization Code + PKCE.
+    # Set via env vars X_CLIENT_ID, X_CLIENT_SECRET, X_CALLBACK_URL in flashpost.env on the VPS.
+    x_client_id: str | None = None
+    x_client_secret: SecretStr | None = None
+    x_callback_url: str = "https://flashpost.tech/api/x/callback"
+    # Whether the X publishing worker is active. Flip to True once credentials are configured.
+    x_publishing_enabled: bool = False
     vapid_subject: str | None = None
     daily_views_goal_check_minutes: Annotated[int, Field(ge=5, le=240)] = 15
     session_max_age_seconds: Annotated[int, Field(ge=900, le=2592000)] = 2592000
