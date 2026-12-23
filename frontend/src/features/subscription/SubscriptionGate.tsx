@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Copy, LoaderCircle, TicketPercent } from "lucide-react";
+import QRCode from "qrcode";
 
 import { Modal } from "@/components/ui/Modal";
 import { useAuth } from "@/features/auth/AuthProvider";
@@ -42,6 +43,13 @@ export function SubscriptionGate() {
   const [charge, setCharge] = useState<Charge | null>(null);
   const [code, setCode] = useState("");
   const [copied, setCopied] = useState(false);
+  const qrCanvasRef = useRef<HTMLCanvasElement>(null);
+
+  useEffect(() => {
+    if (charge?.pix_copy_paste && qrCanvasRef.current) {
+      QRCode.toCanvas(qrCanvasRef.current, charge.pix_copy_paste, { width: 200, margin: 1, color: { dark: "#000000", light: "#ffffff" } }).catch(() => {});
+    }
+  }, [charge?.pix_copy_paste]);
   // Let the CPF completion gate go first; only paywall once the profile is complete.
   const enabled = Boolean(user && !user.impersonator_name && user.profile_complete !== false);
 
@@ -119,6 +127,12 @@ export function SubscriptionGate() {
             {charge.discount_percent ? ` (com ${Math.round(Number(charge.discount_percent))}% de desconto)` : ""} abaixo.
             A liberação é automática assim que o pagamento cair.
           </p>
+          <div className="hidden sm:flex justify-center">
+            <div className="flex flex-col items-center gap-1.5">
+              <canvas ref={qrCanvasRef} className="rounded-lg border border-line" />
+              <p className="text-xs text-muted">Escaneie com outro celular</p>
+            </div>
+          </div>
           <button
             type="button"
             onClick={() => {
