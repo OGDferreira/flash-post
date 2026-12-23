@@ -6,8 +6,8 @@
 <title>Flash — Automatize. Venda. Escale.</title>
 <meta name="description" content="A plataforma de automação que transforma seu Instagram e Telegram em máquinas de venda no automático.">
 <script>
-// Redirect logged-in users directly to the app
-(function(){try{var k='sb-kdtgokqsulmvhyacdmsn-auth-token';var r=localStorage.getItem(k);if(r){var s=JSON.parse(r);if(s&&s.expires_at&&s.expires_at*1000>Date.now()){window.location.replace('/dashboard');}}}catch(e){}})();
+// Redirect logged-in users directly to the app (checks server session via cookie)
+(function(){fetch('/api/auth/me',{credentials:'same-origin',headers:{Accept:'application/json'}}).then(function(r){if(r.ok)window.location.replace('/dashboard');}).catch(function(){});})();
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
