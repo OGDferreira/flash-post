@@ -706,17 +706,21 @@ export function AppShell() {
           triggerContent={<UserRound size={19} />}
         />
       </div>
-      {hasWorkspaceOwnerAccess && !isAdminRoute && (
-        // Phones: the other tool is one tap away in the bottom-right corner (refresh sits on the left).
+      {hasWorkspaceOwnerAccess && !isAdminRoute && switchApps.filter((a) => a !== app).map((target, idx) => (
+        // Each app that's not current gets a FAB in the bottom-right, stacked bottom-up.
         <Link
-          aria-label={`Ir para o ${APPS[other].name}`}
-          className="fixed bottom-6 right-4 z-30 shrink-0 rounded-full shadow-lg transition-transform active:scale-95 max-lg:bottom-[calc(env(safe-area-inset-bottom)+92px)] [body[data-bottom-tabs]_&]:hidden [body[data-flow-editor]_&]:hidden [body[data-chat-open]_&]:hidden"
-          title={`Ir para o ${APPS[other].name}`}
-          to={lastPath(other)}
+          key={target}
+          aria-label={`Ir para o ${APPS[target].name}`}
+          className="fixed right-4 z-30 shrink-0 rounded-full shadow-lg transition-transform active:scale-95 [body[data-bottom-tabs]_&]:hidden [body[data-flow-editor]_&]:hidden [body[data-chat-open]_&]:hidden"
+          style={{
+            bottom: `calc(${idx === 0 ? "1.5rem" : `${1.5 + (idx * 3.5)}rem`} + env(safe-area-inset-bottom, 0px))`,
+          }}
+          title={`Ir para o ${APPS[target].name}`}
+          to={lastPath(target)}
         >
-          <BrandLogo app={other} className="size-12" round />
+          <BrandLogo app={target} className="size-12" round />
         </Link>
-      )}
+      ))}
       <nav
         aria-label="Navegação principal"
         className="app-mobile-nav glass-bar fixed z-30 flex gap-0.5 lg:hidden"
