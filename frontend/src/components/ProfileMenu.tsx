@@ -4,9 +4,11 @@ import { Bell, Palette, UserRound, X } from "lucide-react";
 
 import { AppearanceCard } from "@/components/AppearanceCard";
 import { AccountSettingsCard } from "@/components/AccountSettingsCard";
+import { IphoneWidgetCard } from "@/components/IphoneWidgetCard";
 import { ChangePasswordCard } from "@/features/auth/ChangePasswordCard";
 import { AffiliateLinkCard } from "@/features/affiliates/AffiliateLinkCard";
 import { PushSwitch } from "@/components/PushSwitch";
+import { useAuth } from "@/features/auth/AuthProvider";
 
 type Panel = "tema" | "conta" | "notificacao";
 
@@ -63,6 +65,8 @@ export function ProfileMenu({
   triggerContent: ReactNode;
   menuPlacement?: "top" | "bottom";
 }) {
+  const { user } = useAuth();
+  const isOwner = user?.workspace_role === "OWNER" || user?.role === "SUPER_ADMIN";
   const [open, setOpen] = useState(false);
   const [panel, setPanel] = useState<Panel | null>(null);
   const ref = useRef<HTMLDivElement>(null);
@@ -125,7 +129,12 @@ export function ProfileMenu({
               <AffiliateLinkCard />
             </div>
           )}
-          {panel === "notificacao" && <PushSwitch />}
+          {panel === "notificacao" && (
+            <div className="space-y-5">
+              <PushSwitch />
+              {isOwner && <IphoneWidgetCard />}
+            </div>
+          )}
         </Modal>
       )}
     </>
