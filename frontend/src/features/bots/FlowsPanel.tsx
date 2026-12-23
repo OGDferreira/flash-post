@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Copy, Download, FlaskConical, GitBranch, KeyRound, Lock, Megaphone, Plus, Settings2, SplitSquareHorizontal, Trash2, Upload, Zap } from "lucide-react";
 
@@ -39,7 +40,8 @@ export function FlowsPanel({
   });
   const [exportError, setExportError] = useState<string | null>(null);
   const queryClient = useQueryClient();
-  const [editing, setEditing] = useState<string | null>(null);
+  const [searchParams] = useSearchParams();
+  const [editing, setEditing] = useState<string | null>(searchParams.get("edit"));
   useEffect(() => onEditingChange?.(editing !== null), [editing, onEditingChange]);
   const flows = useQuery({
     queryKey: ["bots", "flows"],

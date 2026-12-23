@@ -1,6 +1,7 @@
 import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bot as BotIcon, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { Bot as BotIcon, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
 
 import { EmptyState, ErrorState, LoadingState } from "@/components/PageState";
 import { Badge } from "@/components/ui/Badge";
@@ -12,7 +13,6 @@ import { ApiError, apiRequest } from "@/services/api";
 import type { MetricsPeriod } from "@/features/analytics/period";
 import { AdminHideToggle } from "./AdminHideToggle";
 import { BotAvatar } from "./BotAvatar";
-import { BotSchedule } from "./BotSchedule";
 import { useBotStats } from "./ConversionOverview";
 import { brl, type Bot, type BotGroup, type Flow, type SharedFlowOption } from "./types";
 import { useChiefLabel } from "@/features/partners/api";
@@ -22,6 +22,7 @@ const errorText = (error: unknown, fallback: string) => (error instanceof ApiErr
 /** Connected bots: token from @BotFather, linked flow, on/off and stats. */
 export function BotsListPanel({ period }: { period: MetricsPeriod }) {
   const chief = useChiefLabel();
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [connectOpen, setConnectOpen] = useState(false);
   const [cacheInfo, setCacheInfo] = useState<Record<string, string>>({});
@@ -124,8 +125,20 @@ export function BotsListPanel({ period }: { period: MetricsPeriod }) {
                   </div>
                 ))}
               </dl>
-              <label className="grid gap-1.5 text-sm text-fg-2">
-                Fluxo
+              <div className="grid gap-1.5 text-sm text-fg-2">
+                <div className="flex items-center gap-1.5">
+                  <span>Fluxo</span>
+                  {bot.flow_id && !bot.folder_id && (
+                    <button
+                      className="text-muted hover:text-accent"
+                      onClick={() => navigate(`/bot/funis?edit=${bot.flow_id}`)}
+                      title="Editar fluxo"
+                      type="button"
+                    >
+                      <Pencil size={13} />
+                    </button>
+                  )}
+                </div>
                 <select
                   className="field"
                   value={bot.folder_id ? `folder:${bot.folder_id}` : (bot.flow_id ?? "")}
@@ -163,7 +176,7 @@ export function BotsListPanel({ period }: { period: MetricsPeriod }) {
                     </optgroup>
                   )}
                 </select>
-              </label>
+              </div>
               {bot.flow_id && sharedIds.has(bot.flow_id) && (
                 <label className="grid gap-1.5 text-sm text-fg-2">
                   Grupo de entrega deste bot
@@ -227,7 +240,6 @@ export function BotsListPanel({ period }: { period: MetricsPeriod }) {
                 </span>
                 <LinkGroup botId={bot.id} onLinked={() => void groups.refetch()} />
               </div>
-              <BotSchedule bot={bot} />
               <div className="flex flex-wrap gap-2">
                 <Button size="sm" onClick={() => update.mutate({ id: bot.id, body: { is_active: !bot.is_active } })}>
                   {bot.is_active ? "Pausar" : "Ativar"}
