@@ -83,7 +83,6 @@ export function AppShell() {
   // its menu, its palette and its logo. Collaborators only use Flash.
   const app = isAdminRoute || !hasWorkspaceOwnerAccess ? "post" : appForPath(location.pathname);
   const other = otherApp(app);
-  const isSuperAdmin = user?.role === "SUPER_ADMIN";
   // Tool switch inside the menu: the other tool, or both tools from the admin panel.
   // Super admins also see Flash X as a switch target.
   const switchApps: AppId[] = !hasWorkspaceOwnerAccess
