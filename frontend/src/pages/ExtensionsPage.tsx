@@ -1,6 +1,6 @@
 import { useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Chrome, Download, Eye, EyeOff, Pencil, Plus, Puzzle, Trash2, Upload } from "lucide-react";
+import { Chrome, Download, Eye, EyeOff, ImagePlus, Pencil, Plus, Puzzle, Trash2, Upload } from "lucide-react";
 
 import { EmptyState, ErrorState, LoadingState } from "@/components/PageState";
 import { Modal } from "@/components/ui/Modal";
@@ -141,6 +141,66 @@ type IgExtensionConfig = {
   updated_at: string;
 };
 
+type PhotoUploadResult = { ok: boolean; preview_url: string | null };
+
+function PhotoField({
+  label,
+  currentUrl,
+  photoType,
+  onUploaded,
+}: {
+  label: string;
+  currentUrl: string | null;
+  photoType: "profile" | "story";
+  onUploaded: (previewUrl: string | null) => void;
+}) {
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [preview, setPreview] = useState<string | null>(currentUrl);
+  const [uploading, setUploading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const pick = async (file: File | null) => {
+    if (!file) return;
+    if (!file.type.startsWith("image/")) return setError("Selecione uma imagem.");
+    if (file.size > 10 * 1024 * 1024) return setError("Máximo 10 MB.");
+    setError(null);
+    setUploading(true);
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      const data = await apiRequest<PhotoUploadResult>(
+        `/api/ig-extension/upload-photo?photo_type=${photoType}`,
+        { method: "POST", body: form },
+      );
+      const url = data.preview_url ?? URL.createObjectURL(file);
+      setPreview(url);
+      onUploaded(url);
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : "Erro no upload.");
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  return (
+    <div className="space-y-2">
+      <span className="block text-sm text-fg-2">{label}</span>
+      <div className="flex items-center gap-3">
+        {preview && (
+          <img alt={label} className="h-16 w-16 rounded-lg object-cover ring-1 ring-white/10" src={preview} />
+        )}
+        <div className="flex flex-col gap-1">
+          <input accept="image/*" className="hidden" onChange={(e) => { void pick(e.target.files?.[0] ?? null); e.target.value = ""; }} ref={fileInput} type="file" />
+          <button className="btn-secondary" disabled={uploading} onClick={() => fileInput.current?.click()} type="button">
+            <ImagePlus size={15} /> {uploading ? "Enviando…" : preview ? "Trocar foto" : "Selecionar foto"}
+          </button>
+        </div>
+      </div>
+      {error && <p className="text-xs text-danger">{error}</p>}
+    </div>
+  );
+}
+
 // ─── IgExtension tab ───────────────────────────────────────────────────────────
 
 function IgExtensionTab() {
@@ -167,7 +227,12 @@ function IgExtensionTab() {
   });
 
   const saveConfig = useMutation({
-    mutationFn: () => apiRequest<IgExtensionConfig>("/api/ig-extension", { method: "PUT", body: { ...(data ?? {}), ...form } }),
+    mutationFn: () => {
+      // profile_photo_url and story_photo_url are managed via /upload-photo; exclude them
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
+      const { profile_photo_url, story_photo_url, updated_at, ...rest } = { ...(data ?? {}), ...form } as IgExtensionConfig & typeof form;
+      return apiRequest<IgExtensionConfig>("/api/ig-extension", { method: "PUT", body: rest });
+    },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["ig-extension"] });
       setForm({});
@@ -223,15 +288,19 @@ function IgExtensionTab() {
             <span className="mb-1 block text-fg-2">Bio</span>
             <textarea className="field min-h-20 py-2" maxLength={500} placeholder="Bio do perfil" {...field("bio")} />
           </label>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="block text-sm">
-              <span className="mb-1 block text-fg-2">URL da foto de perfil</span>
-              <input className="field" maxLength={2048} placeholder="https://…" type="url" {...field("profile_photo_url")} />
-            </label>
-            <label className="block text-sm">
-              <span className="mb-1 block text-fg-2">URL da foto do stories</span>
-              <input className="field" maxLength={2048} placeholder="https://…" type="url" {...field("story_photo_url")} />
-            </label>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <PhotoField
+              label="Foto de perfil"
+              currentUrl={data?.profile_photo_url ?? null}
+              photoType="profile"
+              onUploaded={() => void queryClient.invalidateQueries({ queryKey: ["ig-extension"] })}
+            />
+            <PhotoField
+              label="Foto do stories (pronta, com figurinha)"
+              currentUrl={data?.story_photo_url ?? null}
+              photoType="story"
+              onUploaded={() => void queryClient.invalidateQueries({ queryKey: ["ig-extension"] })}
+            />
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="block text-sm">

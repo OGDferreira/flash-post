@@ -85,14 +85,14 @@ class SupabaseStorage:
             raise SupabaseStorageError("The media storage path is invalid.")
         return "/".join(parts)
 
-    async def upload(self, path: str, content: bytes, content_type: str) -> None:
+    async def upload(self, path: str, content: bytes, content_type: str, *, upsert: bool = False) -> None:
         async with httpx.AsyncClient(timeout=httpx.Timeout(60.0)) as client:
             response = await client.post(
                 f"{self.base_url}/storage/v1/object/{MEDIA_BUCKET}/{self._quoted_path(path)}",
                 headers={
                     **self.headers,
                     "Content-Type": content_type,
-                    "x-upsert": "false",
+                    "x-upsert": "true" if upsert else "false",
                 },
                 content=content,
             )
@@ -100,6 +100,19 @@ class SupabaseStorage:
             raise SupabaseStorageError(
                 f"Supabase Storage rejected the upload (HTTP {response.status_code})."
             )
+
+    async def download(self, path: str) -> bytes:
+        """Download object bytes using the service role key (no signed URL needed)."""
+        async with httpx.AsyncClient(timeout=httpx.Timeout(60.0)) as client:
+            response = await client.get(
+                f"{self.base_url}/storage/v1/object/{MEDIA_BUCKET}/{self._quoted_path(path)}",
+                headers=self.headers,
+            )
+        if response.is_error:
+            raise SupabaseStorageError(
+                f"Supabase Storage download failed (HTTP {response.status_code})."
+            )
+        return response.content
 
     async def create_signed_url(self, path: str) -> str:
         path = self.normalize_path(path)
