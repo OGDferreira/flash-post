@@ -3,10 +3,12 @@ import { useQuery } from "@tanstack/react-query";
 import {
   ChartNoAxesCombined,
   CircleCheck,
-  Infinity as InfinityIcon,
+  CircleDollarSign,
+
   Link2,
   Pencil,
   Plus,
+  Receipt,
   Target,
   Twitter,
   UsersRound,
@@ -407,9 +409,6 @@ export function XDashboardPage() {
   const data = summary.data;
   const loading = summary.isFetching && !data;
 
-  const perAccount =
-    data && data.active_accounts > 0 ? data.published_period / data.active_accounts : null;
-
   return (
     <div className="dashboard-ambient min-h-[calc(100vh-144px)] w-full space-y-4">
       {/* Header: greeting + period filter */}
@@ -507,12 +506,22 @@ export function XDashboardPage() {
           />
 
           <MetricCard
-            title="Tweets publicados"
-            target={data?.published_period ?? null}
+            title="Faturado no período"
+            target={0}
             loading={loading}
-            icon={CircleCheck}
+            formatValue={() => "R$ 0,00"}
+            icon={CircleDollarSign}
             color="text-success"
-            detail="Publicados pelo Flash X"
+            detail="Integração de pagamentos em breve"
+          />
+
+          <MetricCard
+            title="Vendas"
+            target={0}
+            loading={loading}
+            icon={Receipt}
+            color="text-accent"
+            detail="Integração de pagamentos em breve"
           />
 
           <MetricCard
@@ -534,18 +543,19 @@ export function XDashboardPage() {
           />
 
           <MetricCard
-            title="Loops ativos"
-            target={data?.active_loops ?? null}
+            title="Tweets publicados"
+            target={data?.published_period ?? null}
             loading={loading}
-            icon={InfinityIcon}
-            color="text-brand"
-            detail="Publicação recorrente"
+            icon={CircleCheck}
+            color="text-success"
+            detail="Publicados pelo Flash X"
           />
 
           <MetricCard
-            title="Tweets / conta"
-            target={perAccount !== null ? Math.round(perAccount) : null}
+            title="Receita / conta"
+            target={0}
             loading={loading}
+            formatValue={() => "R$ 0,00"}
             icon={Twitter}
             color="text-brand"
             detail={data?.active_accounts ? `${data.active_accounts} conta(s) ativa(s)` : "Sem contas ativas"}
