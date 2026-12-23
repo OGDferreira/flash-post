@@ -1068,7 +1068,15 @@ export function WalletPage() {
         </p>
       )}
 
-      {renderCards(balanceCards)}
+      <dl className="grid grid-cols-2 gap-3">
+        {balanceCards.map(([title, value, tone, hint]) => (
+          <div className="glass-panel flex min-h-[110px] min-w-0 flex-col justify-between px-6 py-5" key={title}>
+            <dt className="text-xs text-muted">{title}</dt>
+            <dd className={`mt-2 truncate text-3xl font-bold ${tone ?? "text-fg"}`}>{value}</dd>
+            {hint && <dd className="mt-1.5 text-[11px] leading-tight text-muted">{hint}</dd>}
+          </div>
+        ))}
+      </dl>
       <section className="space-y-2">
         <PeriodFilter onChange={setPeriod} value={period} />
         {numbers.error ? (
