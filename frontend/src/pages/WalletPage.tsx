@@ -1034,17 +1034,6 @@ export function WalletPage() {
       ? [["Arrecadado com o Flash", money(n.fees), "text-success", `Taxa por venda · ${n.fees_count ?? 0} venda(s) · ${label}`] as [string, string, string, string]]
       : []),
   ];
-  const renderCards = (items: [string, string, string?, string?][]) => (
-    <dl className="grid grid-cols-2 gap-2 lg:grid-cols-4">
-      {items.map(([title, value, tone, hint]) => (
-        <div className="glass-panel min-w-0 px-4 py-3" key={title}>
-          <dt className="truncate text-[11px] text-muted">{title}</dt>
-          <dd className={`mt-1 truncate text-xl font-semibold ${tone ?? "text-fg"}`}>{value}</dd>
-          {hint && <dd className="mt-0.5 text-[10px] leading-tight text-muted">{hint}</dd>}
-        </div>
-      ))}
-    </dl>
-  );
   return (
     <div className="mx-auto max-w-[1100px] space-y-4">
       <header className="flex flex-wrap items-end justify-between gap-3">
