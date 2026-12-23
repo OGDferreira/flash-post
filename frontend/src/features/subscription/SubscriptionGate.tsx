@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Copy, LoaderCircle, TicketPercent } from "lucide-react";
+import { Check, Copy, LoaderCircle, TicketPercent } from "lucide-react";
 
 import { Modal } from "@/components/ui/Modal";
 import { useAuth } from "@/features/auth/AuthProvider";
@@ -41,6 +41,7 @@ export function SubscriptionGate() {
   const cache = useQueryClient();
   const [charge, setCharge] = useState<Charge | null>(null);
   const [code, setCode] = useState("");
+  const [copied, setCopied] = useState(false);
   // Let the CPF completion gate go first; only paywall once the profile is complete.
   const enabled = Boolean(user && !user.impersonator_name && user.profile_complete !== false);
 
@@ -118,16 +119,34 @@ export function SubscriptionGate() {
             {charge.discount_percent ? ` (com ${Math.round(Number(charge.discount_percent))}% de desconto)` : ""} abaixo.
             A liberação é automática assim que o pagamento cair.
           </p>
-          <div className="rounded-lg border border-line bg-surface-inset p-3">
-            <p className="break-all font-mono text-xs text-fg-2">{charge.pix_copy_paste}</p>
-          </div>
           <button
             type="button"
-            onClick={() => navigator.clipboard?.writeText(charge.pix_copy_paste ?? "")}
-            className="flex h-10 w-full items-center justify-center gap-2 rounded-lg border border-line bg-surface px-4 text-sm font-medium text-fg-2 hover:text-fg"
+            onClick={() => {
+              navigator.clipboard?.writeText(charge.pix_copy_paste ?? "");
+              setCopied(true);
+              setTimeout(() => setCopied(false), 3000);
+            }}
+            className={`flex h-12 w-full items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold transition-colors ${
+              copied
+                ? "bg-success/15 text-success"
+                : "bg-brand text-white hover:bg-brand/90"
+            }`}
           >
-            <Copy size={15} /> Copiar código PIX
+            {copied ? <><Check size={16} /> Código copiado!</> : <><Copy size={16} /> Copiar código PIX (Copia e Cola)</>}
           </button>
+          {copied && (
+            <p className="text-center text-xs text-fg-2">
+              Agora abra o app do seu banco → Pix → <strong>Pix Copia e Cola</strong> → cole e confirme.
+            </p>
+          )}
+          <details className="group">
+            <summary className="cursor-pointer text-center text-xs text-muted hover:text-fg-2">
+              Ver código completo
+            </summary>
+            <div className="mt-2 rounded-lg border border-line bg-surface-inset p-3">
+              <p className="break-all font-mono text-xs text-fg-2">{charge.pix_copy_paste}</p>
+            </div>
+          </details>
           <p className="flex items-center justify-center gap-2 text-xs text-muted">
             <LoaderCircle size={13} className="animate-spin" /> Aguardando o pagamento...
           </p>
