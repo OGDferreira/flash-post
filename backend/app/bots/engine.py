@@ -538,7 +538,7 @@ async def start_welcome(db: AsyncSession, bot: TgBot, lead: TgLead, flow: FlowDe
     tg = telegram(bot)
     lead.stage = "welcome"
     lead.welcome_wait = None
-    blocks = list(flow.welcome) if flow.welcome_enabled else []
+    blocks = _effective_welcome(flow, lead) if flow.welcome_enabled else []
     if not blocks:
         await send_offer(db, tg, bot, lead, flow)
     elif any(block.wait_for_reply for block in blocks):
@@ -575,7 +575,7 @@ async def _continue_welcome(db: AsyncSession, bot: TgBot, lead: TgLead, flow: Fl
     (saved in ``lead.welcome_wait``) or a timed one (queued as a chained job). The end of the
     sequence sends the offer."""
     tg = telegram(bot)
-    blocks = list(flow.welcome)
+    blocks = _effective_welcome(flow, lead)
     nonce = secrets.token_hex(4)
     i = index
     while 0 <= i < len(blocks):
@@ -605,7 +605,7 @@ async def resume_welcome(db: AsyncSession, bot: TgBot, lead: TgLead, flow: FlowD
         return False
     nxt = int(waiting.get("next", -1)) if isinstance(waiting, dict) else -1
     lead.welcome_wait = None
-    if 0 <= nxt < len(flow.welcome):
+    if 0 <= nxt < len(_effective_welcome(flow, lead)):
         await _continue_welcome(db, bot, lead, flow, nxt)
         return True
     return False
@@ -1438,10 +1438,11 @@ async def _handle_callback(db: AsyncSession, bot: TgBot, query: dict) -> uuid.UU
 
             bump = options.get("bump")
             amount_brl = plan.price + (bump.price if bump else Decimal("0"))
-            usd = international_usd(flow, plan, bump, amount_brl)
-            if usd is not None and await gateways.stripe_available(db):
+            cur = _lead_currency(lead.language_code, flow.international.currencies)
+            card_amount = international_amount(flow, plan, bump, amount_brl, cur)
+            if card_amount is not None and await gateways.stripe_available(db):
                 await tg.answer_callback(query["id"])
-                await _send_method_choice(tg, lead, amount_brl, usd, data)
+                await _send_method_choice(tg, lead, amount_brl, card_amount, cur, data)
                 return lead.id
         # Telegram already got its 200 (updates run in the background), so the charge
         # is created right here: no queue round trip before the PIX goes out.
@@ -1589,23 +1590,68 @@ def order_parts(order: TgOrder) -> tuple[Plan, OrderBump | None, dict]:
     return Plan.model_validate(snapshot), None, {"kind": order.kind}
 
 
-def international_usd(flow: FlowDefinition, plan: Plan, bump: OrderBump | None, amount_brl: Decimal) -> Decimal | None:
-    """USD amount to bill on the card for this offer, or None when the funnel can't sell it abroad.
+def _lead_currency(language_code: str | None, currencies: list[str]) -> str:
+    """Pick the best card currency for this lead given the funnel's enabled currencies."""
+    if not currencies:
+        return "usd"
+    lc = (language_code or "").lower()
+    if "GBP" in currencies and lc.startswith("en-gb"):
+        return "gbp"
+    EUR_PREFIXES = (
+        "pt-pt", "es-es", "fr", "de", "it", "nl", "pl", "ro", "hu",
+        "cs", "el", "sv", "da", "fi", "sk", "bg", "hr", "lt", "lv", "et", "sl", "ca",
+    )
+    if "EUR" in currencies and any(lc.startswith(p) for p in EUR_PREFIXES):
+        return "eur"
+    return "usd" if "USD" in currencies else currencies[0].lower()
 
-    ``fixed``: the plan's own USD price (a bump is converted by the rate). ``variable``: the whole
-    BRL amount converted by the rate. The order's BRL amount stays the accounting figure either way.
+
+def _effective_welcome(flow: FlowDefinition, lead: TgLead) -> list[Block]:
+    """Return the welcome blocks to send this lead.
+
+    When international is enabled and translate is OFF and there's a per-currency
+    welcome configured, use that; otherwise fall back to the flow's default welcome.
+    """
+    if flow.international and flow.international.enabled and not flow.international.translate:
+        cur = _lead_currency(lead.language_code, flow.international.currencies)
+        override = flow.international.welcomes.get(cur.upper())
+        if override:
+            return list(override)
+    return list(flow.welcome)
+
+
+def international_amount(
+    flow: FlowDefinition, plan: Plan, bump: "OrderBump | None", amount_brl: Decimal, currency: str = "usd",
+) -> Decimal | None:
+    """Card charge amount in ``currency`` for this offer, or None when the funnel can't price it.
+
+    ``fixed``: the plan's own per-currency price (bump converted by the rate).
+    ``variable``: the BRL amount converted by the rate.
+    The order's BRL amount stays the accounting figure either way.
     """
     intl = flow.international
-    if not intl.enabled or "USD" not in intl.currencies:
+    cur = currency.upper()
+    if not intl.enabled or cur not in intl.currencies:
         return None
+    rate_map: dict[str, Decimal] = {"USD": intl.usd_rate, "EUR": intl.eur_rate, "GBP": intl.gbp_rate}
+    price_map: dict[str, Decimal | None] = {
+        "USD": plan.price_usd, "EUR": plan.price_eur, "GBP": plan.price_gbp,
+    }
+    rate = rate_map[cur]
     if intl.pricing == "fixed":
-        if plan.price_usd is None:
+        fixed = price_map[cur]
+        if fixed is None:
             return None
-        usd = plan.price_usd + (bump.price / intl.usd_rate if bump else Decimal("0"))
+        total = fixed + (bump.price / rate if bump else Decimal("0"))
     else:
-        usd = amount_brl / intl.usd_rate
-    usd = usd.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-    return usd if usd > 0 else None
+        total = amount_brl / rate
+    total = total.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    return total if total > 0 else None
+
+
+def international_usd(flow: FlowDefinition, plan: Plan, bump: "OrderBump | None", amount_brl: Decimal) -> Decimal | None:
+    """Backwards-compat wrapper; prefer international_amount(currency=...)."""
+    return international_amount(flow, plan, bump, amount_brl, "usd")
 
 
 async def create_order(
@@ -1678,14 +1724,19 @@ async def create_order(
         order.seller_hidden = route.owner_all
         timings["prepare"] = time.perf_counter() - mark
         mark = time.perf_counter()
-        # Card sale (lead chose "Cartão"): bill the card in USD; the BRL amount stays the books.
-        card_usd = international_usd(flow, plan, bump, amount) if method == "card" else None
+        # Card sale (lead chose "Cartão"): bill in the lead's detected currency.
+        if method == "card":
+            card_currency = _lead_currency(lead.language_code, flow.international.currencies)
+            card_usd = international_amount(flow, plan, bump, amount, card_currency)
+        else:
+            card_usd = None
+            card_currency = "usd"
         if method == "card" and card_usd is None:
             method = "pix"  # funnel can't price this offer abroad: fall back to Pix
         try:
             qr = await _charge(
                 db, bot, order, route, amount, f"{bot.name} · {name}", flow.payment.expiration_minutes,
-                method=method, card_usd=card_usd,
+                method=method, card_usd=card_usd, card_currency=card_currency,
             )
         except (smokepay.SmokepayError, atenaspay.AtenaspayError, stripe_gateway.StripeError) as exc:
             order.status = "failed"
@@ -1805,33 +1856,31 @@ async def _send_stripe_checkout(
     return order
 
 
+_CURRENCY_SYMBOL = {"usd": "US$", "eur": "€", "gbp": "£"}
+
+
 async def _send_method_choice(
-    tg: TelegramClient, lead: TgLead, amount_brl: Decimal, usd: Decimal, data: str
+    tg: TelegramClient, lead: TgLead, amount_brl: Decimal, card_amount: Decimal, currency: str, data: str
 ) -> None:
-    """Ask the lead to pay in BRL via Pix or on the card in USD. ``data`` is the original offer
-    callback, carried through so the chosen method re-resolves the same plan and bump."""
+    """Ask the lead to pay in BRL via Pix or on the card in the detected currency."""
+    sym = _CURRENCY_SYMBOL.get(currency.lower(), currency.upper())
     rows = [
         [button(f"🇧🇷 Pix · {brl(amount_brl)}", "primary", callback_data=f"pm:pix:{data}")],
-        [button(f"💳 Cartão · US$ {usd:.2f}", "success", callback_data=f"pm:card:{data}")],
+        [button(f"💳 Cartão · {sym} {card_amount:.2f}", "success", callback_data=f"pm:card:{data}")],
     ]
     await tg.send_message(lead.chat_id, "Como você prefere pagar?", {"inline_keyboard": rows})
 
 
 async def _charge(
     db: AsyncSession, bot: TgBot, order: TgOrder, route, amount: Decimal, description: str, expiration_minutes: int,
-    *, method: str = "pix", card_usd: Decimal | None = None,
+    *, method: str = "pix", card_usd: Decimal | None = None, card_currency: str = "usd",
 ) -> str | None:
     """Create the Pix with the operation's gateways in order (principal, then backups; see
     ``gateways.gateway_order``). Returns SmokePay's QR image, if any.
 
     When ``method == "card"`` the lead chose the international card option: the charge goes to
-    Stripe in ``card_usd`` (USD) and there is no Pix fallback — card is a deliberate choice, so a
-    Stripe failure raises instead of silently sending a Pix. The Pix path skips Stripe entirely.
-
-    Failover is safe: a gateway that refused or failed shows nothing to the lead, so only the
-    Pix of the gateway that answered can be paid; webhooks of any other attempt match no
-    order (SnakePay is looked up by its charge id, SmokePay only approves SmokePay orders),
-    and SmokePay is idempotent on the order id. Raises the last gateway error when none charged.
+    Stripe in ``card_usd`` (the actual billed amount) with ``card_currency`` (usd/eur/gbp) and
+    there is no Pix fallback. The Pix path skips Stripe entirely.
     """
     from app.bots import gateways
     from app.models import Workspace
@@ -1839,7 +1888,7 @@ async def _charge(
     workspace = await db.get(Workspace, bot.workspace_id)
     flow = await db.get(TgFlow, order.flow_id) if order.flow_id else None
     if method == "card":
-        if await _charge_with_stripe(db, bot, order, amount, description, flow, charge_amount=card_usd, currency="usd"):
+        if await _charge_with_stripe(db, bot, order, amount, description, flow, charge_amount=card_usd, currency=card_currency):
             return None
         raise stripe_gateway.StripeError("Não foi possível gerar o pagamento no cartão.")
     order_gateways = await gateways.gateway_order(db, workspace, flow) if workspace else ["smokepay"]

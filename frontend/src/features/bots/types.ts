@@ -48,8 +48,10 @@ export type Plan = {
   delivery?: Delivery | null;
   bump_mode: "default" | "custom" | "off";
   order_bump?: OrderBump | null;
-  /** Fixed card price in USD (international "fixed" pricing); empty = convert by the rate. */
+  /** Fixed card prices for international "fixed" pricing; empty = convert by the rate. */
   price_usd?: string | null;
+  price_eur?: string | null;
+  price_gbp?: string | null;
   /** Own "payment approved" message; empty/null = use the funnel default. */
   approved_text?: string | null;
   approved_media_ids?: string[];
@@ -62,14 +64,26 @@ export type Plan = {
  *  "Vendas Internacionais" gateway is live. */
 export type International = {
   enabled: boolean;
-  currencies: "USD"[];
+  currencies: ("USD" | "EUR" | "GBP")[];
   pricing: "variable" | "fixed";
   usd_rate: string;
+  eur_rate: string;
+  gbp_rate: string;
   translate: boolean;
+  welcomes: Partial<Record<"USD" | "EUR" | "GBP", Block[]>>;
 };
 
 export function emptyInternational(): International {
-  return { enabled: false, currencies: [], pricing: "variable", usd_rate: "5.00", translate: false };
+  return {
+    enabled: false,
+    currencies: [],
+    pricing: "variable",
+    usd_rate: "5.00",
+    eur_rate: "5.50",
+    gbp_rate: "6.50",
+    translate: false,
+    welcomes: {},
+  };
 }
 
 export type Offer = {

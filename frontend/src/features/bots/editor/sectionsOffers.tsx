@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Copy, CreditCard, Eye, Gift, MessageSquare, Plus, QrCode, RefreshCw, ShieldCheck, ShoppingCart, Timer, Trash2, TrendingDown, TrendingUp, Truck } from "lucide-react";
 
 import { Button } from "@/components/ui/Button";
-import { brl, emptyBump, emptyDelivery, emptyFollowUp, emptyGroupPreview, emptyMimo, emptyPaymentRecovery, emptyPreviews, emptySmartReplies, type CustomOffer, type Delivery, type DownsellStep, type FlowDefinition, type FollowUpStep, type PaymentRecovery, type Plan, type SmartReplyRule, type SmartThen, type UpsellStep } from "../types";
+import { brl, emptyBump, emptyDelivery, emptyFollowUp, emptyGroupPreview, emptyInternational, emptyMimo, emptyPaymentRecovery, emptyPreviews, emptySmartReplies, type CustomOffer, type Delivery, type DownsellStep, type FlowDefinition, type FollowUpStep, type PaymentRecovery, type Plan, type SmartReplyRule, type SmartThen, type UpsellStep } from "../types";
 import { AfterPix, BumpEditor, DeliveryEditor, useBotGroups } from "./DeliveryEditor";
 import { MediaGrid } from "./MediaGrid";
 import { FontMenu, toFancy } from "./fancyFonts";
@@ -208,6 +208,24 @@ export function PlansSection({ draft, set }: SectionProps) {
       >
         <Plus size={14} /> Adicionar plano
       </Button>
+
+      {/* Vendas Internacionais shortcut */}
+      {!draft.international?.enabled ? (
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-line-soft bg-well px-3 py-2.5">
+          <span className="text-xs text-muted">🌍 Venda em dólar, euro ou libra com cartão (Stripe)</span>
+          <button
+            className="shrink-0 text-xs font-medium text-accent hover:underline"
+            type="button"
+            onClick={() => set({ international: { ...emptyInternational(), enabled: true, currencies: ["USD"] } })}
+          >
+            Ativar
+          </button>
+        </div>
+      ) : (
+        <p className="rounded-xl border border-brand/30 bg-brand-soft px-3 py-2 text-xs leading-5 text-accent">
+          🌍 Vendas Internacionais ativa — configure a mensagem de boas-vindas por país na seção <b>Vendas Internacionais</b>.
+        </p>
+      )}
     </Panel>
     <DefaultDeliveryPanel draft={draft} set={set} />
     </div>
