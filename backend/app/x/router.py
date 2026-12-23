@@ -7,13 +7,14 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import RedirectResponse
-from sqlalchemy import func, select, update
+from sqlalchemy import and_, case, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.dependencies import DbSession, OwnerAccess, require_csrf
 from app.core.config import get_settings
 from app.core.crypto import decrypt_value, encrypt_value
 from app.models import User, Workspace, XAccount, XProfileFolder
+from app.models.x_loop import XLoop, XPublicationJob
 from app.x.oauth import (
     XOAuthError,
     build_authorization_url,
@@ -307,6 +308,140 @@ async def ensure_fresh_token(db: AsyncSession, account: XAccount) -> str:
     account.updated_at = datetime.now(timezone.utc)
     await db.commit()
     return new_access
+
+
+# ---------------------------------------------------------------------------
+# Dashboard summary
+# ---------------------------------------------------------------------------
+
+
+def _period_bounds(period: str, start_date: str | None, end_date: str | None):
+    """Return (start, end) UTC datetimes for a named period, or None for 'all'."""
+    from zoneinfo import ZoneInfo
+    import datetime as dt
+
+    tz = ZoneInfo("America/Sao_Paulo")
+    now = datetime.now(timezone.utc).astimezone(tz)
+    today = now.date()
+
+    if period == "today":
+        d_start = dt.datetime.combine(today, dt.time.min, tzinfo=tz)
+        d_end = dt.datetime.combine(today, dt.time.max, tzinfo=tz)
+    elif period == "yesterday":
+        yesterday = today - dt.timedelta(days=1)
+        d_start = dt.datetime.combine(yesterday, dt.time.min, tzinfo=tz)
+        d_end = dt.datetime.combine(yesterday, dt.time.max, tzinfo=tz)
+    elif period == "7d":
+        d_start = dt.datetime.combine(today - dt.timedelta(days=6), dt.time.min, tzinfo=tz)
+        d_end = dt.datetime.combine(today, dt.time.max, tzinfo=tz)
+    elif period == "30d":
+        d_start = dt.datetime.combine(today - dt.timedelta(days=29), dt.time.min, tzinfo=tz)
+        d_end = dt.datetime.combine(today, dt.time.max, tzinfo=tz)
+    elif period == "custom" and start_date and end_date:
+        d_start = dt.datetime.combine(dt.date.fromisoformat(start_date), dt.time.min, tzinfo=tz)
+        d_end = dt.datetime.combine(dt.date.fromisoformat(end_date), dt.time.max, tzinfo=tz)
+    else:
+        return None, None
+
+    return d_start.astimezone(timezone.utc), d_end.astimezone(timezone.utc)
+
+
+@router.get("/summary")
+async def x_dashboard_summary(
+    db: DbSession,
+    owner: OwnerAccess,
+    period: str = Query(default="today"),
+    start_date: str | None = Query(default=None),
+    end_date: str | None = Query(default=None),
+) -> dict:
+    """Aggregate metrics for the X dashboard panel."""
+    ws_id = owner.workspace.id
+    p_start, p_end = _period_bounds(period, start_date, end_date)
+
+    # --- Active accounts ---
+    all_accounts = (
+        await db.scalars(select(XAccount).where(XAccount.workspace_id == ws_id))
+    ).all()
+    active_accounts = [a for a in all_accounts if a.status == "connected"]
+
+    # --- Period connections ---
+    connected_period = 0
+    disconnected_period = 0
+    if p_start and p_end:
+        connected_period = sum(
+            1 for a in all_accounts
+            if a.first_connected_at and p_start <= a.first_connected_at <= p_end
+        )
+        disconnected_period = sum(
+            1 for a in all_accounts
+            if a.status != "connected"
+            and a.updated_at and p_start <= a.updated_at <= p_end
+        )
+
+    # --- Publications in period ---
+    pub_q = select(func.count()).where(
+        XPublicationJob.workspace_id == ws_id,
+        XPublicationJob.status == "confirmed",
+    )
+    if p_start and p_end:
+        pub_q = pub_q.where(
+            XPublicationJob.published_at >= p_start,
+            XPublicationJob.published_at <= p_end,
+        )
+    published_period: int = await db.scalar(pub_q) or 0
+
+    # --- Active loops ---
+    active_loops: int = await db.scalar(
+        select(func.count()).where(
+            XLoop.workspace_id == ws_id,
+            XLoop.status == "active",
+        )
+    ) or 0
+
+    # --- Top accounts by all-time publication count ---
+    top_accounts = sorted(all_accounts, key=lambda a: a.publication_count, reverse=True)[:10]
+
+    # --- Daily publication counts for rendimento chart (last 30 days) ---
+    import datetime as dt
+    from zoneinfo import ZoneInfo
+    chart_end = datetime.now(timezone.utc)
+    chart_start = chart_end - dt.timedelta(days=29)
+    rows = (
+        await db.execute(
+            select(
+                func.date_trunc("day", XPublicationJob.published_at).label("day"),
+                func.count().label("count"),
+            )
+            .where(
+                XPublicationJob.workspace_id == ws_id,
+                XPublicationJob.status == "confirmed",
+                XPublicationJob.published_at >= chart_start,
+            )
+            .group_by("day")
+            .order_by("day")
+        )
+    ).all()
+    daily_chart = [{"date": r.day.date().isoformat(), "value": r.count} for r in rows]
+
+    return {
+        "active_accounts": len(active_accounts),
+        "total_accounts": len(all_accounts),
+        "active_loops": active_loops,
+        "connected_period": connected_period,
+        "disconnected_period": disconnected_period,
+        "published_period": published_period,
+        "top_accounts": [
+            {
+                "username": a.username,
+                "display_name": a.display_name,
+                "profile_image_url": a.profile_image_url,
+                "publication_count": a.publication_count,
+                "status": a.status,
+            }
+            for a in top_accounts
+        ],
+        "daily_chart": daily_chart,
+    }
 
 
 # ---------------------------------------------------------------------------

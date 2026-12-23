@@ -28,7 +28,7 @@ import {
   CalendarDays,
   BarChart2,
   SlidersHorizontal,
-  BookOpen,
+
 } from "lucide-react";
 
 import { appForPath, type AppId } from "@/lib/brand";
@@ -262,8 +262,7 @@ const xGroups: NavGroup[] = [
     title: "Configurações",
     icon: SlidersHorizontal,
     items: [
-      { label: "Configurações do X", short: "Config X", to: "/x/configuracoes", icon: SlidersHorizontal },
-      { label: "Guia do desenvolvedor", short: "Dev Guide", to: "/x/configuracoes#dev-guide", icon: BookOpen },
+      { label: "Configurações do X", short: "Configurações", to: "/x/configuracoes", icon: SlidersHorizontal },
     ],
   },
 ];

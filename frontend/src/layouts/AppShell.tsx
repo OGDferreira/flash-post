@@ -706,21 +706,28 @@ export function AppShell() {
           triggerContent={<UserRound size={19} />}
         />
       </div>
-      {hasWorkspaceOwnerAccess && !isAdminRoute && switchApps.filter((a) => a !== app).map((target, idx) => (
-        // Each app that's not current gets a FAB in the bottom-right, stacked bottom-up.
-        <Link
-          key={target}
-          aria-label={`Ir para o ${APPS[target].name}`}
-          className="fixed right-4 z-30 shrink-0 rounded-full shadow-lg transition-transform active:scale-95 [body[data-bottom-tabs]_&]:hidden [body[data-flow-editor]_&]:hidden [body[data-chat-open]_&]:hidden"
-          style={{
-            bottom: `calc(${idx === 0 ? "1.5rem" : `${1.5 + (idx * 3.5)}rem`} + env(safe-area-inset-bottom, 0px))`,
-          }}
-          title={`Ir para o ${APPS[target].name}`}
-          to={lastPath(target)}
-        >
-          <BrandLogo app={target} className="size-12" round />
-        </Link>
-      ))}
+      {hasWorkspaceOwnerAccess && !isAdminRoute && (() => {
+        // bot always rightmost; flex-row-reverse makes first DOM item appear on the right.
+        const fabTargets = switchApps
+          .filter((a) => a !== app)
+          .sort((a, b) => (a === "bot" ? -1 : b === "bot" ? 1 : 0));
+        if (fabTargets.length === 0) return null;
+        return (
+          <div className="fixed bottom-6 right-4 z-30 flex flex-row-reverse items-center gap-2 max-lg:bottom-[calc(env(safe-area-inset-bottom)+92px)] [body[data-flow-editor]_&]:hidden [body[data-chat-open]_&]:hidden">
+            {fabTargets.map((target) => (
+              <Link
+                key={target}
+                aria-label={`Ir para o ${APPS[target].name}`}
+                className="shrink-0 rounded-full shadow-lg transition-transform active:scale-95"
+                title={`Ir para o ${APPS[target].name}`}
+                to={lastPath(target)}
+              >
+                <BrandLogo app={target} className="size-12" round />
+              </Link>
+            ))}
+          </div>
+        );
+      })()}
       <nav
         aria-label="Navegação principal"
         className="app-mobile-nav glass-bar fixed z-30 flex gap-0.5 lg:hidden"
