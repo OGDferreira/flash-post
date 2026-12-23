@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link2, Link2Off, Loader2, Plus, RefreshCw, Twitter } from "lucide-react";
 import { useSearchParams } from "react-router-dom";

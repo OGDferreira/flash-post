@@ -88,7 +88,8 @@ export function AppShell() {
     ? isAdminRoute ? ["post"] : []
     : isAdminRoute ? ["post", "bot"] : [other];
   // Pre-loads the heavy screens in the background right after login (instant tabs).
-  useWarmup(Boolean(user) && hasWorkspaceOwnerAccess && !isAdminRoute, app);
+  // X app has no warmup targets yet, so skip it.
+  useWarmup(Boolean(user) && hasWorkspaceOwnerAccess && !isAdminRoute && app !== "x", app === "x" ? "post" : app);
   const partnerMe = usePartnerMe({ period: "today" }, hasWorkspaceOwnerAccess && !isAdminRoute);
   const isPartner = partnerMe.data?.role === "partner";
   useEffect(() => {
