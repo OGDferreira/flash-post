@@ -83,10 +83,18 @@ export function AppShell() {
   // its menu, its palette and its logo. Collaborators only use Flash.
   const app = isAdminRoute || !hasWorkspaceOwnerAccess ? "post" : appForPath(location.pathname);
   const other = otherApp(app);
+  const isSuperAdmin = user?.role === "SUPER_ADMIN";
   // Tool switch inside the menu: the other tool, or both tools from the admin panel.
+  // Super admins also see Flash X as a switch target.
   const switchApps: AppId[] = !hasWorkspaceOwnerAccess
     ? isAdminRoute ? ["post"] : []
-    : isAdminRoute ? ["post", "bot"] : [other];
+    : isAdminRoute
+      ? isSuperAdmin ? ["post", "bot", "x"] : ["post", "bot"]
+      : isSuperAdmin && app !== "x"
+        ? [other, "x"]
+        : app === "x"
+          ? ["post", "bot"]
+          : [other];
   // Pre-loads the heavy screens in the background right after login (instant tabs).
   // X app has no warmup targets yet, so skip it.
   useWarmup(Boolean(user) && hasWorkspaceOwnerAccess && !isAdminRoute && app !== "x", app === "x" ? "post" : app);
