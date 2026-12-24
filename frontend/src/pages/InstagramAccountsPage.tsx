@@ -89,6 +89,7 @@ export function InstagramAccountsPage() {
   >("connection_desc");
   const [selectedFolderId, setSelectedFolderId] = useState("all");
   const [showAppSelector, setShowAppSelector] = useState(() => searchParams.get("connect") === "1");
+  const [showUnifiedSelector, setShowUnifiedSelector] = useState(false);
   const accounts = useQuery({
     queryKey: ["instagram", "accounts"],
     queryFn: () => apiRequest<InstagramAccountsResponse>("/api/instagram/accounts"),
@@ -196,6 +197,12 @@ export function InstagramAccountsPage() {
 
   const connectPanel = showAppSelector ? (
     <ConnectAppsPanel onClose={() => setShowAppSelector(false)} returnTo="/feature/accounts" />
+  ) : showUnifiedSelector ? (
+    <ConnectAppsPanel
+      onClose={() => setShowUnifiedSelector(false)}
+      returnTo="/feature/accounts"
+      kind="instagram_unified_login"
+    />
   ) : null;
   if (accounts.isLoading) {
     return (
@@ -292,14 +299,24 @@ export function InstagramAccountsPage() {
           </div>
           {accounts.data.can_connect && (
             <div className="flex flex-col items-end gap-2">
-              <button
-                className="btn-primary"
-                type="button"
-                onClick={startConnection}
-              >
-                <Link2 size={16} />
-                Conectar conta
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  className="btn-primary"
+                  type="button"
+                  onClick={startConnection}
+                >
+                  <Link2 size={16} />
+                  Conectar conta
+                </button>
+                <button
+                  className="btn-secondary"
+                  type="button"
+                  onClick={() => { setShowAppSelector(false); setShowUnifiedSelector(true); }}
+                >
+                  <Link2 size={16} />
+                  Conectar Unificado
+                </button>
+              </div>
               {accounts.data.can_manage &&
                 !metaApps.data?.platform?.available &&
                 !metaApps.data?.apps.length &&
