@@ -11,6 +11,7 @@ export type InstagramMetaApp = {
   app_id: string;
   is_selected: boolean;
   connected_accounts: number;
+  credential_kind?: string;
 };
 
 export type InstagramMetaAppsResponse = {
@@ -34,6 +35,8 @@ type ConnectAppsPanelProps = {
   onClose: () => void;
   /** Where the OAuth callback should send the user back to. */
   returnTo: "/dashboard" | "/feature/accounts";
+  /** When set, only apps of this kind are shown (platform app is hidden). */
+  kind?: "instagram_unified_login";
 };
 
 function connectedLabel(count: number) {
@@ -46,7 +49,7 @@ function connectedLabel(count: number) {
  * re-checks membership, role and workspace for both the start and the OAuth
  * callback, so the modal only chooses which app the new account will use.
  */
-export function ConnectAppsPanel({ onClose, returnTo }: ConnectAppsPanelProps) {
+export function ConnectAppsPanel({ onClose, returnTo, kind }: ConnectAppsPanelProps) {
   const [pendingAppId, setPendingAppId] = useState<string | null>(null);
   const apps = useQuery({
     queryKey: metaAppsQueryKey,
@@ -65,9 +68,11 @@ export function ConnectAppsPanel({ onClose, returnTo }: ConnectAppsPanelProps) {
     onSuccess: ({ authorization_url }) => window.location.assign(authorization_url),
     onError: () => setPendingAppId(null),
   });
-  const appList = apps.data?.apps ?? [];
+  const rawAppList = apps.data?.apps ?? [];
+  const appList = kind ? rawAppList.filter((a) => a.credential_kind === kind) : rawAppList;
   const platform = apps.data?.platform;
-  const platformReady = Boolean(platform?.available && !platform.blocked);
+  // Platform app is hidden when filtering by kind (unified flow uses own app only).
+  const platformReady = Boolean(!kind && platform?.available && !platform.blocked);
   // With platform preferred OR no own apps, go straight to Instagram (one tap).
   const platformPreferred = (() => { try { return localStorage.getItem('flashpost_platform_preferred') === 'true'; } catch { return false; } })();
   const direct = platformReady && (platformPreferred || appList.length === 0);
@@ -82,11 +87,19 @@ export function ConnectAppsPanel({ onClose, returnTo }: ConnectAppsPanelProps) {
     <section aria-label="Conectar conta do Instagram" className="glass-panel p-4 sm:p-5">
       <div className="mb-4 flex items-start justify-between gap-3">
         <div>
-          <h3 className="text-base font-semibold text-fg">{direct ? "Conectar conta do Instagram" : "Escolha o aplicativo"}</h3>
+          <h3 className="text-base font-semibold text-fg">
+            {kind === "instagram_unified_login"
+              ? "Conectar via Login Unificado"
+              : direct
+                ? "Conectar conta do Instagram"
+                : "Escolha o aplicativo"}
+          </h3>
           <p className="mt-1 text-xs leading-5 text-muted">
-            {direct
-              ? "Você será levado ao Instagram para autorizar a conta profissional. Depois volta para cá."
-              : "Use o app do FlashPost ou o seu próprio app Meta. A nova conta fica vinculada ao app escolhido; as já conectadas não mudam."}
+            {kind === "instagram_unified_login"
+              ? "Escolha o app Meta com Login Unificado. O token nunca expira e cobre múltiplas contas."
+              : direct
+                ? "Você será levado ao Instagram para autorizar a conta profissional. Depois volta para cá."
+                : "Use o app do FlashPost ou o seu próprio app Meta. A nova conta fica vinculada ao app escolhido; as já conectadas não mudam."}
           </p>
         </div>
         <button
@@ -163,10 +176,14 @@ export function ConnectAppsPanel({ onClose, returnTo }: ConnectAppsPanelProps) {
       {apps.data && !platformReady && appList.length === 0 && (
         <div className="rounded-xl border border-dashed border-line px-4 py-5 text-center">
           <Smartphone className="mx-auto text-accent" size={22} />
-          <p className="mt-3 text-sm text-fg-2">Nenhum aplicativo Meta configurado.</p>
+          <p className="mt-3 text-sm text-fg-2">
+            {kind === "instagram_unified_login"
+              ? "Nenhum app com Login Unificado configurado."
+              : "Nenhum aplicativo Meta configurado."}
+          </p>
           {apps.data.can_manage ? (
             <Link className="btn-secondary mt-4" onClick={onClose} to="/feature/meta-apps">
-              Configurar aplicativo Meta
+              {kind === "instagram_unified_login" ? "Configurar App Meta Unificado" : "Configurar aplicativo Meta"}
             </Link>
           ) : (
             <p className="mt-1 text-xs text-muted">Peça ao responsável do workspace para configurar.</p>
