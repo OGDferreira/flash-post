@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { LoaderCircle } from "lucide-react";
+import { Check, LoaderCircle } from "lucide-react";
 
 import { apiRequest } from "@/services/api";
 
 type Plan = { id: string; code: string; name: string; price: string; period_days: number; sort_order: number; is_active: boolean };
 type Code = { id: string; code: string; days: number; note: string | null; redeemed: boolean; redeemed_at: string | null; expires_at: string | null; created_at: string };
+type SubUser = { user_id: string; email: string; full_name: string; active: boolean; status: string; until: string | null };
 
 const brl = (value: string) => Number(value).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
@@ -19,9 +20,11 @@ export function AdminSubscriptionsPage() {
     <div className="space-y-4">
       <h2 className="mt-2 text-2xl font-semibold tracking-[-0.045em] text-fg sm:text-3xl">Assinaturas</h2>
 
+      <UsersSection />
+
       <section className="glass-panel p-4 sm:p-5">
         <h3 className="text-base font-semibold text-fg">Planos</h3>
-        <p className="mt-1 text-sm text-muted">Defina o preço de cada plano. O usuário paga via PIX para liberar o acesso.</p>
+        <p className="mt-1 text-sm text-muted">Referência de preços dos planos.</p>
         <div className="mt-3 space-y-2">
           {plans.data?.plans.map((plan) => <PlanRow key={plan.id} plan={plan} onSaved={() => cache.invalidateQueries({ queryKey: ["admin", "sub-plans"] })} />)}
           {plans.isLoading && <p className="text-sm text-muted">Carregando...</p>}
@@ -45,6 +48,107 @@ export function AdminSubscriptionsPage() {
           {codes.data && codes.data.codes.length === 0 && <p className="py-2 text-sm text-muted">Nenhum código ainda.</p>}
         </div>
       </section>
+    </div>
+  );
+}
+
+function UsersSection() {
+  const cache = useQueryClient();
+  const users = useQuery({
+    queryKey: ["admin", "sub-users"],
+    queryFn: () => apiRequest<{ users: SubUser[] }>("/api/subscription/admin/users"),
+  });
+  const liberate = useMutation({
+    mutationFn: ({ user_id, days }: { user_id: string; days: number }) =>
+      apiRequest("/api/subscription/admin/liberate", { method: "POST", body: { user_id, days } }),
+    onSuccess: () => cache.invalidateQueries({ queryKey: ["admin", "sub-users"] }),
+  });
+
+  const pending = users.data?.users.filter((u) => !u.active) ?? [];
+  const active = users.data?.users.filter((u) => u.active) ?? [];
+
+  return (
+    <section className="glass-panel p-4 sm:p-5">
+      <h3 className="text-base font-semibold text-fg">Usuários</h3>
+      <p className="mt-1 text-sm text-muted">Libere o acesso diretamente. O usuário poderá usar a plataforma sem pagar nada.</p>
+
+      {pending.length > 0 && (
+        <div className="mt-3 space-y-2">
+          <p className="text-xs font-medium text-muted uppercase tracking-wide">Aguardando autorização ({pending.length})</p>
+          {pending.map((u) => (
+            <UserRow
+              key={u.user_id}
+              user={u}
+              onLiberate={(days) => liberate.mutate({ user_id: u.user_id, days })}
+              loading={liberate.isPending}
+            />
+          ))}
+        </div>
+      )}
+
+      {active.length > 0 && (
+        <div className="mt-4 space-y-2">
+          <p className="text-xs font-medium text-muted uppercase tracking-wide">Com acesso ativo ({active.length})</p>
+          {active.map((u) => (
+            <UserRow
+              key={u.user_id}
+              user={u}
+              onLiberate={(days) => liberate.mutate({ user_id: u.user_id, days })}
+              loading={liberate.isPending}
+            />
+          ))}
+        </div>
+      )}
+
+      {users.data && users.data.users.length === 0 && (
+        <p className="mt-3 text-sm text-muted">Nenhum usuário ainda.</p>
+      )}
+      {users.isLoading && <p className="mt-3 text-sm text-muted">Carregando...</p>}
+    </section>
+  );
+}
+
+function UserRow({ user, onLiberate, loading }: { user: SubUser; onLiberate: (days: number) => void; loading: boolean }) {
+  const [days, setDays] = useState("30");
+  const [done, setDone] = useState(false);
+
+  function handleLiberate() {
+    const d = parseInt(days, 10);
+    if (!d || d < 1) return;
+    setDone(false);
+    onLiberate(d);
+    setDone(true);
+    setTimeout(() => setDone(false), 3000);
+  }
+
+  const until = user.until
+    ? new Date(user.until).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" })
+    : null;
+
+  return (
+    <div className="flex flex-wrap items-center gap-2 rounded-lg border border-line bg-surface-inset px-3 py-2.5 text-sm">
+      <div className="flex-1 min-w-0">
+        <span className="block font-semibold text-fg truncate">{user.full_name}</span>
+        <span className="block text-xs text-muted truncate">{user.email}{until ? ` · até ${until}` : ""}</span>
+      </div>
+      <div className="flex items-center gap-1.5 shrink-0">
+        <input
+          value={days}
+          onChange={(e) => setDays(e.target.value.replace(/\D/g, ""))}
+          inputMode="numeric"
+          className="h-8 w-16 rounded-lg border border-line bg-surface px-2 text-xs text-fg outline-none focus:border-brand"
+          title="Dias de acesso"
+        />
+        <span className="text-xs text-muted">dias</span>
+        <button
+          type="button"
+          disabled={loading || !parseInt(days, 10)}
+          onClick={handleLiberate}
+          className={`flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold text-white transition-colors disabled:opacity-60 ${done ? "bg-success" : "bg-brand hover:bg-brand/90"}`}
+        >
+          {done ? <><Check size={13} /> Liberado</> : "Liberar"}
+        </button>
+      </div>
     </div>
   );
 }

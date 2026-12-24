@@ -382,3 +382,49 @@ async def expire_retention_coupons(db: AsyncSession, now: datetime | None = None
             coupon.status = COUPON_EXPIRED
             changed += 1
     return changed
+
+
+async def liberate_user(db: AsyncSession, admin: User, *, target_user_id: uuid.UUID, days: int) -> PlatformSubscription:
+    """Super Admin directly extends access for a user without a code."""
+    from app.models import User as UserModel
+    target = await db.get(UserModel, target_user_id)
+    if target is None:
+        raise SubscriptionError("Usuário não encontrado.")
+    if not await requires_subscription(db, target):
+        raise SubscriptionError("Este usuário não precisa de assinatura.")
+    sub = await get_or_create(db, target)
+    _extend(sub, days)
+    return sub
+
+
+async def list_subscriptions(db: AsyncSession) -> list[dict]:
+    """Return all users who require a subscription, with their current access state.
+    Only operation owners (ACTIVE OWNER workspace members) are listed."""
+    from app.models import User as UserModel
+    from app.models.platform_subscription import PlatformSubscription as PlatformSub
+    owner_ids_q = (
+        select(WorkspaceMember.user_id)
+        .where(WorkspaceMember.role == WorkspaceRole.OWNER.value, WorkspaceMember.status == "ACTIVE")
+        .distinct()
+        .scalar_subquery()
+    )
+    rows = await db.execute(
+        select(UserModel, PlatformSub)
+        .outerjoin(PlatformSub, PlatformSub.user_id == UserModel.id)
+        .where(UserModel.platform_role == "USER", UserModel.id.in_(owner_ids_q))
+        .order_by(UserModel.created_at.desc())
+    )
+    now = utc_now()
+    result = []
+    for user, sub in rows:
+        active = is_active(sub, now) if sub else False
+        until = effective_until(sub)
+        result.append({
+            "user_id": str(user.id),
+            "email": user.email,
+            "full_name": user.full_name,
+            "active": active,
+            "status": sub.status if sub else "sem_assinatura",
+            "until": until.isoformat() if until else None,
+        })
+    return result

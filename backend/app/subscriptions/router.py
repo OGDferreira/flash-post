@@ -296,3 +296,27 @@ async def create_code(payload: CodeCreateRequest, admin: SuperAdminUser, db: DbS
         raise HTTPException(status_code=409, detail=str(exc)) from None
     await db.commit()
     return {"id": str(row.id), "code": row.code, "days": row.days}
+
+
+@admin_router.get("/users")
+async def list_users(_admin: SuperAdminUser, db: DbSession) -> dict:
+    """List all users who require a subscription, with their current access state."""
+    users = await service.list_subscriptions(db)
+    return {"users": users}
+
+
+class LiberateRequest(BaseModel):
+    user_id: UUID
+    days: Annotated[int, Field(ge=1, le=3650)]
+
+
+@admin_router.post("/liberate", status_code=status.HTTP_200_OK, dependencies=[Depends(require_csrf)])
+async def liberate_user(payload: LiberateRequest, admin: SuperAdminUser, db: DbSession) -> dict:
+    """Directly extend access for a user without generating a code."""
+    try:
+        sub = await service.liberate_user(db, admin, target_user_id=payload.user_id, days=payload.days)
+    except service.SubscriptionError as exc:
+        await db.rollback()
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+    await db.commit()
+    return {"ok": True, "until": sub.current_period_end.isoformat() if sub.current_period_end else None}
