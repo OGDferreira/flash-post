@@ -24,7 +24,7 @@ from app.instagram.publishing import (
     publish_existing_container,
     publish_media,
 )
-from app.instagram.storage import SupabaseStorage, SupabaseStorageError
+from app.instagram.storage import SupabaseStorage, SupabaseStorageError, get_storage
 from app.models import (
     DiagnosticsEvent,
     InstagramAccount,
@@ -570,7 +570,7 @@ async def process_one_queued_publication() -> bool:
             )
             return True
         try:
-            storage = SupabaseStorage.from_settings()
+            storage = get_storage()
         except (RuntimeError, ValueError) as exc:
             job.status = "failed"
             job.last_error = "Server-side media storage credentials are unavailable."

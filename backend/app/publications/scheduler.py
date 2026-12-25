@@ -13,7 +13,7 @@ from sqlalchemy import or_, select
 from app.core.crypto import decrypt_value
 from app.core.database import get_session_factory
 from app.instagram.publishing import InstagramPublishingError, publish_media
-from app.instagram.storage import SupabaseStorage
+from app.instagram.storage import SupabaseStorage, get_storage
 from app.loops.scheduler import workspaces_allowed_to_post
 from app.models import (
     InstagramAccount,
@@ -144,7 +144,7 @@ async def process_one_due_scheduled_target(now: datetime | None = None) -> bool:
             await db.commit()
             return True
         try:
-            storage = SupabaseStorage.from_settings()
+            storage = get_storage()
         except (RuntimeError, ValueError):
             # Storage misconfigured: leave queued, try again next tick.
             logger.error("Scheduled target %s: media storage unavailable.", target.id)

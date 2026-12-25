@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.dependencies import DbSession, OwnerAccess, require_csrf
 from app.core.database import get_db
-from app.instagram.storage import SupabaseStorage, SupabaseStorageError
+from app.instagram.storage import SupabaseStorage, SupabaseStorageError, get_storage
 from app.models import IgExtensionConfig, PlatformSubscription, Workspace
 from app.subscriptions.service import is_active as sub_is_active
 
@@ -69,7 +69,7 @@ async def _resolve_photo_url(path_or_url: str | None) -> str | None:
         return None
     if path_or_url.startswith("ig-extension/"):
         try:
-            store = SupabaseStorage.from_settings()
+            store = get_storage()
             return await store.create_signed_url(path_or_url)
         except Exception:
             return None
@@ -97,7 +97,7 @@ async def _config_response(item: IgExtensionConfig) -> ConfigResponse:
 async def _fetch_storage_image(storage_path: str) -> bytes | None:
     """Download image bytes from Supabase storage using the service role key."""
     try:
-        store = SupabaseStorage.from_settings()
+        store = get_storage()
         return await store.download(storage_path)
     except Exception:
         return None
@@ -231,7 +231,7 @@ async def upload_extension_photo(
     storage_path = f"ig-extension/{access.workspace.id}/{photo_type}{ext}"
 
     try:
-        store = SupabaseStorage.from_settings()
+        store = get_storage()
         await store.upload(storage_path, content, file.content_type or "image/jpeg", upsert=True)
     except SupabaseStorageError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc

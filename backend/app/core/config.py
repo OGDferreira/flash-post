@@ -79,6 +79,15 @@ class Settings(BaseSettings):
     nexuspag_api_key: SecretStr | None = None
     nexuspag_webhook_secret: SecretStr | None = None
     nexuspag_base_url: str = "https://nexuspag.com"
+    # Cloudflare R2 (zero-egress S3-compatible storage). When set, replaces Supabase Storage.
+    r2_account_id: str | None = None
+    r2_access_key_id: str | None = None
+    r2_secret_access_key: SecretStr | None = None
+    r2_bucket_name: str = "flashpost-media"
+    # Public r2.dev URL prefix for the bucket (enable in R2 dashboard → Public Development URL).
+    # When set, create_signed_url returns a plain public URL with no expiry.
+    # When unset, falls back to 24-hour presigned S3 URLs (still zero egress).
+    r2_public_url: str | None = None
     # X (Twitter) Developer App credentials — OAuth 2.0 Authorization Code + PKCE.
     # Set via env vars X_CLIENT_ID, X_CLIENT_SECRET, X_CALLBACK_URL in flashpost.env on the VPS.
     x_client_id: str | None = None
@@ -118,6 +127,7 @@ class Settings(BaseSettings):
         "stripe_webhook_secret",
         "nexuspag_api_key",
         "nexuspag_webhook_secret",
+        "r2_secret_access_key",
         mode="before",
     )
     @classmethod
@@ -167,12 +177,13 @@ class Settings(BaseSettings):
             logging.getLogger(__name__).error(
                 "MASTER_ENCRYPTION_KEY is not configured; encrypted credentials are unavailable."
             )
-        if self.instagram_publishing_enabled and (
-            self.supabase_url is None or self.supabase_service_role_key is None
-        ):
+        has_supabase = self.supabase_url and self.supabase_service_role_key
+        has_r2 = self.r2_account_id and self.r2_access_key_id and self.r2_secret_access_key
+        if self.instagram_publishing_enabled and not has_supabase and not has_r2:
             raise RuntimeError(
-                "SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required when "
-                "INSTAGRAM_PUBLISHING_ENABLED is true."
+                "Either Supabase (SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY) or "
+                "Cloudflare R2 (R2_ACCOUNT_ID + R2_ACCESS_KEY_ID + R2_SECRET_ACCESS_KEY) "
+                "must be configured when INSTAGRAM_PUBLISHING_ENABLED is true."
             )
 
     def database_url_value(self) -> str:

@@ -348,7 +348,7 @@ async def custom_award_image_urls(db) -> dict[int, str]:
     """Signed URLs for the uploaded award photos, cached in process (they last 4h)."""
     import time
 
-    from app.instagram.storage import SupabaseStorage
+    from app.instagram.storage import SupabaseStorage, get_storage
 
     urls: dict[int, str] = {}
     for amount, path in (await award_image_paths(db)).items():
@@ -357,7 +357,7 @@ async def custom_award_image_urls(db) -> dict[int, str]:
             urls[amount] = cached[1]
             continue
         try:
-            url = await SupabaseStorage.from_settings().create_signed_url(path)
+            url = await get_storage().create_signed_url(path)
         except Exception:
             continue
         _signed_cache[path] = (time.time() + 3 * 3600, url)

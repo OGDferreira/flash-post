@@ -6,7 +6,7 @@ import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import delete, func, select
 
-from app.instagram.storage import SupabaseStorage, SupabaseStorageError
+from app.instagram.storage import SupabaseStorage, SupabaseStorageError, get_storage
 
 logger = logging.getLogger(__name__)
 
@@ -1478,7 +1478,7 @@ async def delete_loop(
 
     if removed_paths:
         try:
-            storage = SupabaseStorage.from_settings()
+            storage = get_storage()
         except RuntimeError as exc:
             logger.warning("Loop media removed from the database but storage is not configured (%s).", type(exc).__name__)
             return

@@ -649,14 +649,14 @@ async def shared_media_list(bot_id: uuid.UUID, user: AuthenticatedUser, db: DbSe
 
 @router.get("/shared/{bot_id}/media/{media_id}/preview")
 async def shared_media_preview(bot_id: uuid.UUID, media_id: uuid.UUID, user: AuthenticatedUser, db: DbSession) -> dict:
-    from app.instagram.storage import SupabaseStorage
+    from app.instagram.storage import SupabaseStorage, get_storage
 
     access = await _access_or_404(db, user, bot_id, require_active=False)
     media = await db.get(TgMedia, media_id)
     if media is None or media.workspace_id != access.bot.workspace_id or media.locked:
         raise HTTPException(status_code=404, detail="Mídia não encontrada.")
     try:
-        url = await SupabaseStorage.from_settings().create_signed_url(media.storage_path)
+        url = await get_storage().create_signed_url(media.storage_path)
     except Exception:
         raise HTTPException(status_code=502, detail="Prévia indisponível.") from None
     return {"url": url}
@@ -667,7 +667,7 @@ async def shared_media_upload(
     bot_id: uuid.UUID, request: Request, user: AuthenticatedUser, db: DbSession,
     filename: str = Query(min_length=1, max_length=255),
 ) -> dict:
-    from app.instagram.storage import SupabaseStorage, SupabaseStorageError
+    from app.instagram.storage import SupabaseStorage, SupabaseStorageError, get_storage
 
     access = await _access_or_404(db, user, bot_id)  # uploading requires an ACTIVE partnership
     _require_operational(access)
@@ -704,7 +704,7 @@ async def shared_media_upload(
     media_id = uuid.uuid4()
     path = f"{workspace_id}/bots/{media_id}/{SupabaseStorage.safe_object_name(safe)}"
     try:
-        await SupabaseStorage.from_settings().upload(path, content, content_type)
+        await get_storage().upload(path, content, content_type)
     except (RuntimeError, SupabaseStorageError, httpx.HTTPError) as exc:
         logger.error("Partner bot media upload failed (%s).", type(exc).__name__)
         raise HTTPException(status_code=502, detail="Não foi possível salvar o arquivo.") from None

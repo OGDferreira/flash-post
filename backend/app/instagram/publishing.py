@@ -5,7 +5,7 @@ from collections.abc import Awaitable, Callable, Mapping
 import httpx
 
 from app.instagram.oauth import LOGIN_KIND_UNIFIED, graph_base_for
-from app.instagram.storage import SupabaseStorage
+from app.instagram.storage import R2Storage, SupabaseStorage
 from app.models import InstagramAccount, InstagramMedia
 
 GRAPH_ENDPOINT = "https://graph.instagram.com/v25.0"
@@ -165,7 +165,7 @@ async def publish_media(
     account: InstagramAccount,
     media: InstagramMedia,
     access_token: str,
-    storage: SupabaseStorage,
+    storage: SupabaseStorage | R2Storage,
     before_publish: Callable[[str], Awaitable[None]] | None = None,
     caption: str | None = None,
     cover: InstagramMedia | None = None,

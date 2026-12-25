@@ -24,7 +24,7 @@ from app.core.nickname import nickname_key, normalize_nickname
 from app.core.rate_limit import LoginRateLimiter
 from app.notifications.signups import notify_new_signup
 from app.core.security import PlatformRole, WorkspaceRole, hash_password, verify_password
-from app.instagram.storage import SupabaseStorage, SupabaseStorageError
+from app.instagram.storage import SupabaseStorage, SupabaseStorageError, get_storage
 from app.partners.service import partner_link
 from app.affiliates.router import find_chief, may_invite_partners, read_invite_terms
 from app.core.time import utc_now
@@ -513,7 +513,7 @@ async def upload_profile_avatar(
         )
 
     try:
-        storage = SupabaseStorage.from_settings()
+        storage = get_storage()
     except RuntimeError:
         # No object storage configured: keep the (already validated) image in
         # the database so changing the photo always works.
@@ -648,7 +648,7 @@ async def _avatar_response(user: User, db: DbSession):
     if not user.avatar_url or not user.avatar_url.startswith(_AVATAR_STORAGE_PREFIX):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Profile avatar not found.")
     try:
-        storage = SupabaseStorage.from_settings()
+        storage = get_storage()
         signed_url = await storage.create_signed_url(user.avatar_url)
     except RuntimeError as exc:
         logger.error("Profile avatar storage is not configured (%s).", type(exc).__name__)

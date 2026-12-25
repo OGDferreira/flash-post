@@ -68,7 +68,7 @@ async def export_flow(db: AsyncSession, flow: TgFlow) -> dict:
 
 
 async def import_flow(db: AsyncSession, data: dict, workspace_id: uuid.UUID) -> TgFlow:
-    from app.instagram.storage import SupabaseStorage
+    from app.instagram.storage import SupabaseStorage, get_storage
 
     if not isinstance(data, dict) or data.get("format") != FORMAT:
         raise HTTPException(status_code=422, detail="Arquivo inválido: não é um funil do Flash.")
@@ -96,7 +96,7 @@ async def import_flow(db: AsyncSession, data: dict, workspace_id: uuid.UUID) -> 
         FlowDefinition.model_validate(definition)
     except Exception:
         raise HTTPException(status_code=422, detail="Arquivo inválido: o funil não passou na validação.") from None
-    storage = SupabaseStorage.from_settings()
+    storage = get_storage()
     for path, content, content_type in uploads:
         await storage.upload(path, content, content_type)
     flow = TgFlow(workspace_id=workspace_id, name=str(data.get("name") or "Funil importado")[:120], definition=definition)

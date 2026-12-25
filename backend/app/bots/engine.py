@@ -235,9 +235,9 @@ async def load_flow(db: AsyncSession, bot: TgBot, lead: TgLead | None = None) ->
 async def load_media_bytes(media: TgMedia) -> bytes:
     """Download an uploaded file from Supabase Storage (patched in tests)."""
     from app.bots import http
-    from app.instagram.storage import SupabaseStorage
+    from app.instagram.storage import SupabaseStorage, get_storage
 
-    url = await SupabaseStorage.from_settings().create_signed_url(media.storage_path)
+    url = await get_storage().create_signed_url(media.storage_path)
     async with http.client(120.0) as session:
         response = await session.get(url)
         response.raise_for_status()

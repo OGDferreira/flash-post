@@ -629,9 +629,9 @@ async def notify_admins_partner_activity(
 async def _copy_objects(pairs: list[tuple[str, str]]) -> None:
     if not pairs:
         return
-    from app.instagram.storage import SupabaseStorage
+    from app.instagram.storage import SupabaseStorage, get_storage
 
-    storage = SupabaseStorage.from_settings()
+    storage = get_storage()
     gate = asyncio.Semaphore(5)
 
     async def one(src: str, dst: str) -> None:
