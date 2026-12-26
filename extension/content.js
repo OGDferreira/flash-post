@@ -5,8 +5,7 @@
   window.__fpPanelInjected = true;
 
   const STORE_KEY = "fp_state_v1";
-  const CODE_RE = /\{"status":\s*\d+,\s*"code":\s*"(\d{3,10})",\s*"all_codes":\s*\[([^\]]*)\]\}/;
-  const ORDINALS = ["1º", "2º", "3º", "4º", "5º"];
+  const CODE_RE = /\{"status":\s*\d+,\s*"code":\s*"\d{3,10}",\s*"all_codes":\s*\[([^\]]*)\]\}/;
 
   const defaults = {
     seconds: 30,
@@ -47,26 +46,17 @@
     </div>
     <div id="fp-body">
       <div class="fp-section">
-        <div class="fp-label">Código &middot; 1 clique copia</div>
-        <div id="fp-code-row">
-          <div id="fp-code" class="fp-empty">aguardando código...</div>
-          <div id="fp-code-pos" class="fp-hidden-pos"></div>
-        </div>
+        <div id="fp-code" class="fp-empty">----</div>
         <div id="fp-gmail" class="fp-empty">sem gmail</div>
       </div>
       <div class="fp-section">
-        <div class="fp-label">Url &middot; 2 cliques cola e vai</div>
-        <input id="fp-url-input" type="text" placeholder="dê duplo clique para colar + navegar" />
-        <div class="fp-hint">cola da área de transferência e abre o link</div>
+        <input id="fp-url-input" type="text" placeholder="2x clique: cola e vai" />
       </div>
-      <div class="fp-section">
-        <div class="fp-label">Configuração do atualizar</div>
-        <div class="fp-config-row">
-          <input id="fp-seconds" type="number" min="3" step="1" />
-          <button id="fp-toggle-btn">Iniciar</button>
-        </div>
-        <div id="fp-countdown">parado</div>
+      <div class="fp-section fp-config-row">
+        <input id="fp-seconds" type="number" min="3" step="1" />
+        <button id="fp-toggle-btn">Iniciar</button>
       </div>
+      <div id="fp-countdown">parado</div>
     </div>
     <div id="fp-toast"></div>
   `;
@@ -84,7 +74,6 @@
     header: panel.querySelector("#fp-header"),
     min: panel.querySelector("#fp-min"),
     code: panel.querySelector("#fp-code"),
-    codePos: panel.querySelector("#fp-code-pos"),
     gmail: panel.querySelector("#fp-gmail"),
     urlInput: panel.querySelector("#fp-url-input"),
     seconds: panel.querySelector("#fp-seconds"),
@@ -172,28 +161,17 @@
         match = CODE_RE.exec(document.documentElement.innerHTML || "");
       } catch (e) {}
     }
-    const code = match ? match[1] : null;
-    const allCodesRaw = match ? match[2] : "";
+    const allCodesRaw = match ? match[1] : "";
+    const list = [...allCodesRaw.matchAll(/"(\d+)"/g)].map((m) => m[1]);
+    const code = list.length ? list[0] : null; // all_codes[0] = sempre o mais recente
     if (code !== lastCode) {
       lastCode = code;
       if (code) {
         els.code.textContent = code;
         els.code.classList.remove("fp-empty");
-
-        const list = [...allCodesRaw.matchAll(/"(\d+)"/g)].map((m) => m[1]);
-        const idx = list.indexOf(code);
-        if (idx !== -1 && idx < ORDINALS.length) {
-          els.codePos.textContent = ORDINALS[idx];
-          els.codePos.classList.remove("fp-hidden-pos");
-        } else {
-          els.codePos.textContent = "";
-          els.codePos.classList.add("fp-hidden-pos");
-        }
       } else {
-        els.code.textContent = "aguardando código...";
+        els.code.textContent = "----";
         els.code.classList.add("fp-empty");
-        els.codePos.textContent = "";
-        els.codePos.classList.add("fp-hidden-pos");
       }
     }
   }
