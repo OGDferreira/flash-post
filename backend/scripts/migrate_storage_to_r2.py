@@ -19,6 +19,12 @@ from urllib.parse import quote
 import boto3
 import httpx
 
+try:
+    import asyncpg
+    HAS_ASYNCPG = True
+except ImportError:
+    HAS_ASYNCPG = False
+
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s %(levelname)s %(message)s",
@@ -65,6 +71,45 @@ async def list_supabase_objects(client: httpx.AsyncClient) -> list[str]:
     return paths
 
 
+async def list_supabase_objects_parallel(client: httpx.AsyncClient) -> list[str]:
+    """List all objects: parallelize at each directory level for speed."""
+    sem = asyncio.Semaphore(20)
+
+    async def list_prefix(prefix: str) -> list[str]:
+        paths: list[str] = []
+        dirs: list[str] = []
+        offset = 0
+        while True:
+            async with sem:
+                resp = await client.post(
+                    f"{SUPABASE_URL}/storage/v1/object/list/{SB_BUCKET}",
+                    headers={**SB_HEADERS, "Content-Type": "application/json"},
+                    json={"limit": 1000, "offset": offset, "prefix": prefix, "sortBy": {"column": "name", "order": "asc"}},
+                )
+                resp.raise_for_status()
+            items = resp.json()
+            if not items:
+                break
+            for item in items:
+                name: str = item["name"]
+                full = f"{prefix}{name}" if prefix else name
+                if item.get("id"):
+                    paths.append(full)
+                else:
+                    dirs.append(f"{full}/")
+            if len(items) < 1000:
+                break
+            offset += 1000
+        # recurse into subdirs in parallel
+        if dirs:
+            sub_results = await asyncio.gather(*[list_prefix(d) for d in dirs])
+            for sub in sub_results:
+                paths.extend(sub)
+        return paths
+
+    return await list_prefix("")
+
+
 async def list_supabase_objects_recursive(client: httpx.AsyncClient, prefix: str = "") -> list[str]:
     """Recursively list all objects under a prefix (handles virtual directories)."""
     paths: list[str] = []
@@ -95,6 +140,33 @@ async def list_supabase_objects_recursive(client: httpx.AsyncClient, prefix: str
     return paths
 
 
+async def list_paths_from_db(client: httpx.AsyncClient) -> list[str] | None:
+    """Fast path: query instagram_media via PostgREST (HTTPS, no TCP port needed)."""
+    try:
+        paths: list[str] = []
+        limit = 1000
+        offset = 0
+        while True:
+            resp = await client.get(
+                f"{SUPABASE_URL}/rest/v1/instagram_media",
+                headers={**SB_HEADERS, "Accept": "application/json"},
+                params={"select": "storage_path", "storage_path": "not.is.null", "limit": limit, "offset": offset},
+            )
+            resp.raise_for_status()
+            rows = resp.json()
+            if not rows:
+                break
+            paths.extend(r["storage_path"] for r in rows if r.get("storage_path"))
+            if len(rows) < limit:
+                break
+            offset += limit
+        log.info("Listed %d paths from PostgREST.", len(paths))
+        return paths
+    except Exception as exc:
+        log.warning("PostgREST listing failed (%s), falling back to Storage API.", exc)
+        return None
+
+
 async def migrate(dry_run: bool, workers: int) -> None:
     r2 = boto3.client(
         "s3",
@@ -105,8 +177,11 @@ async def migrate(dry_run: bool, workers: int) -> None:
     )
 
     async with httpx.AsyncClient(timeout=httpx.Timeout(60.0)) as client:
-        log.info("Listing objects in Supabase bucket '%s'...", SB_BUCKET)
-        paths = await list_supabase_objects_recursive(client)
+        log.info("Listing objects...")
+        paths = await list_paths_from_db(client)
+        if paths is None:
+            log.info("Listing via parallel Storage API for bucket '%s'...", SB_BUCKET)
+            paths = await list_supabase_objects_parallel(client)
         log.info("Found %d objects to migrate.", len(paths))
 
         if dry_run:
