@@ -4,7 +4,8 @@
   if (window.__fpPanelInjected) return;
   window.__fpPanelInjected = true;
 
-  const STORE_KEY = "fp_state_v1";
+  const STORE_KEY_BASE = "fp_state_v1";
+  let STORE_KEY = STORE_KEY_BASE; // overwritten with a per-tab key once the tab id is known
   const CODE_RE = /\{"status":\s*\d+,\s*"code":\s*"\d{3,10}",\s*"all_codes":\s*\[([^\]]*)\]\}/;
 
   const defaults = {
@@ -20,6 +21,23 @@
   let state = { ...defaults };
   let tickHandle = null;
   let scanHandle = null;
+
+  // ---------- per-tab identity ----------
+  function getTabId() {
+    return new Promise((resolve) => {
+      try {
+        chrome.runtime.sendMessage({ type: "fp-get-tab-id" }, (res) => {
+          if (chrome.runtime.lastError || !res || res.tabId == null) {
+            resolve(null);
+            return;
+          }
+          resolve(res.tabId);
+        });
+      } catch (e) {
+        resolve(null);
+      }
+    });
+  }
 
   // ---------- storage ----------
   function load() {
@@ -358,6 +376,8 @@
 
   // ---------- init ----------
   async function init() {
+    const tabId = await getTabId();
+    STORE_KEY = tabId != null ? `${STORE_KEY_BASE}_tab_${tabId}` : STORE_KEY_BASE;
     await load();
     applyPos();
     renderVisibility();
