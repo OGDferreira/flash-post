@@ -28,7 +28,7 @@ def shared() -> httpx.AsyncClient:
         _shared = httpx.AsyncClient(
             timeout=httpx.Timeout(20.0),
             transport=_transport,
-            limits=httpx.Limits(max_connections=100, max_keepalive_connections=40, keepalive_expiry=60.0),
+            limits=httpx.Limits(max_connections=100, max_keepalive_connections=40, keepalive_expiry=300.0),
         )
         _loop = loop
     return _shared

@@ -8,7 +8,7 @@ from urllib.parse import urlencode
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import RedirectResponse, Response
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from app.auth.dependencies import (
@@ -19,11 +19,12 @@ from app.auth.dependencies import (
     require_csrf,
 )
 from app.core.config import get_settings
+from app.core.cpf import format_cpf
 from app.core.nickname import nickname_key, normalize_nickname
 from app.core.rate_limit import LoginRateLimiter
 from app.notifications.signups import notify_new_signup
 from app.core.security import PlatformRole, WorkspaceRole, hash_password, verify_password
-from app.instagram.storage import SupabaseStorage, SupabaseStorageError
+from app.instagram.storage import SupabaseStorage, SupabaseStorageError, get_storage
 from app.partners.service import partner_link
 from app.affiliates.router import find_chief, may_invite_partners, read_invite_terms
 from app.core.time import utc_now
@@ -34,6 +35,7 @@ from app.schemas.auth import (
     MessageResponse,
     NicknameAvailabilityResponse,
     PasswordChangeRequest,
+    ProfileCompleteRequest,
     ProfileUpdateRequest,
     RegisterRequest,
     UserResponse,
@@ -65,6 +67,10 @@ def _user_role(user: User, membership: WorkspaceMember | None) -> str:
     return membership.role if membership is not None else "USER"
 
 
+def _profile_complete(user: User) -> bool:
+    return True
+
+
 def _user_response(user: User, membership: WorkspaceMember | None) -> UserResponse:
     return UserResponse(
         id=user.id,
@@ -72,6 +78,8 @@ def _user_response(user: User, membership: WorkspaceMember | None) -> UserRespon
         username=user.username,
         nickname=user.nickname,
         full_name=user.full_name,
+        cpf=format_cpf(user.cpf) if user.cpf else None,
+        profile_complete=_profile_complete(user),
         avatar_url=(
             f"/api/profile/avatar?{urlencode({'v': int(user.updated_at.timestamp())})}"
             if user.avatar_url
@@ -189,7 +197,8 @@ async def register(
         email=str(payload.email),
         nickname=payload.nickname,
         nickname_normalized=nickname_key(payload.nickname),
-        full_name=payload.full_name,
+        full_name=payload.full_name or payload.nickname,
+        cpf=payload.cpf or None,
         password_hash=hash_password(payload.password),
         platform_role=PlatformRole.USER.value,
         is_active=True,
@@ -369,6 +378,30 @@ async def change_password(
     return MessageResponse(message="Senha alterada.", csrf_token=csrf_token_for(request))
 
 
+@router.post("/profile/complete", response_model=UserResponse, dependencies=[Depends(require_csrf)])
+async def complete_profile(
+    payload: ProfileCompleteRequest, user: AuthenticatedUser, db: DbSession
+) -> UserResponse:
+    """Fill the fields a profile was missing (today: CPF) so an older account can keep
+    using the app. The front-end forces this whenever ``profile_complete`` is false.
+    A CPF already set here can't be changed — it's identity, not a preference."""
+    membership = await _primary_membership(user, db)
+    if user.cpf and user.cpf != payload.cpf:
+        raise HTTPException(status_code=409, detail="O CPF já foi cadastrado e não pode ser alterado.")
+    if await db.scalar(select(User.id).where(User.cpf == payload.cpf, User.id != user.id)):
+        raise HTTPException(status_code=409, detail="Já existe uma conta com este CPF.")
+    user.cpf = payload.cpf
+    if payload.full_name:
+        user.full_name = payload.full_name
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        raise HTTPException(status_code=409, detail="Já existe uma conta com este CPF.") from None
+    await db.refresh(user)
+    return _user_response(user, membership)
+
+
 @router.get("/auth/me", response_model=UserResponse)
 async def auth_me(request: Request, user: AuthenticatedUser, db: DbSession) -> UserResponse:
     membership = await _primary_membership(user, db)
@@ -480,7 +513,7 @@ async def upload_profile_avatar(
         )
 
     try:
-        storage = SupabaseStorage.from_settings()
+        storage = get_storage()
     except RuntimeError:
         # No object storage configured: keep the (already validated) image in
         # the database so changing the photo always works.
@@ -538,6 +571,40 @@ async def upload_profile_avatar(
     return _user_response(user, membership)
 
 
+@router.delete(
+    "/profile/avatar",
+    response_model=UserResponse,
+    status_code=status.HTTP_200_OK,
+    dependencies=[Depends(require_csrf)],
+)
+async def delete_profile_avatar(
+    user: AuthenticatedUser,
+    db: DbSession,
+) -> UserResponse:
+    previous_path = user.avatar_url
+    try:
+        await db.execute(
+            update(User)
+            .where(User.id == user.id)
+            .values(avatar_url=None, avatar_data=None, avatar_content_type=None)
+        )
+        await db.commit()
+        await db.refresh(user)
+    except Exception:
+        await db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Não foi possível remover a foto de perfil.",
+        )
+    if previous_path and previous_path.startswith(f"{_AVATAR_STORAGE_PREFIX}{user.id}/"):
+        try:
+            await storage.delete(previous_path)
+        except (SupabaseStorageError, httpx.HTTPError) as exc:
+            logger.warning("Profile avatar delete from storage failed (%s).", type(exc).__name__)
+    membership = await _primary_membership(user, db)
+    return _user_response(user, membership)
+
+
 def member_avatar_url(user: User) -> str | None:
     """Avatar URL another workspace member's browser can load (None if unset)."""
     if not user.avatar_url:
@@ -581,7 +648,7 @@ async def _avatar_response(user: User, db: DbSession):
     if not user.avatar_url or not user.avatar_url.startswith(_AVATAR_STORAGE_PREFIX):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Profile avatar not found.")
     try:
-        storage = SupabaseStorage.from_settings()
+        storage = get_storage()
         signed_url = await storage.create_signed_url(user.avatar_url)
     except RuntimeError as exc:
         logger.error("Profile avatar storage is not configured (%s).", type(exc).__name__)

@@ -1,9 +1,9 @@
-import { EngagementCards } from "@/components/EngagementCards";
 import { ComparisonBadge, ConnectedAccountsCard, PerformanceChart, usePerformance } from "@/features/dashboard/FlashPanelParts";
-import { ViewsRankingCard } from "@/features/rankings/RankingLists";
+import { AccountsRankingCard, ViewsRankingCard } from "@/features/rankings/RankingLists";
 import { isPeriodReady, periodParams, type MetricsPeriod } from "@/features/analytics/period";
 import { usePartnerMe } from "@/features/partners/api";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
+import { Modal } from "@/components/ui/Modal";
 import { ConnectInstagramButton } from "@/components/ConnectAccountModal";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -11,7 +11,10 @@ import {
   CircleCheck,
   CircleDollarSign,
   Link2,
+  Pencil,
+  Plus,
   Receipt,
+  Target,
   UsersRound,
   type LucideIcon,
 } from "lucide-react";
@@ -28,15 +31,16 @@ type AnalyticsPeriod = InstagramAnalyticsSummary["period"];
 const periodOptions: { value: AnalyticsPeriod; label: string }[] = [
   { value: "today", label: "Hoje" },
   { value: "yesterday", label: "Ontem" },
-  { value: "7d", label: "7 dias" },
-  { value: "30d", label: "30 dias" },
+  { value: "7d", label: "7d" },
+  { value: "30d", label: "30d" },
   { value: "all", label: "Total" },
-  { value: "custom", label: "Personalizado" },
+  { value: "custom", label: "+" },
 ];
 
 function formatCount(value: number | null | undefined): string {
   return new Intl.NumberFormat("pt-BR").format(value ?? 0);
 }
+
 
 function localDateInputValue() {
   const parts = new Intl.DateTimeFormat("en-CA", {
@@ -92,6 +96,8 @@ function MetricCard({
   icon: Icon,
   color,
   trend,
+  gradient,
+  cta,
 }: {
   title: string;
   target: number | null;
@@ -101,9 +107,11 @@ function MetricCard({
   icon: LucideIcon;
   color: string;
   trend?: ReactNode;
+  gradient?: string;
+  cta?: ReactNode;
 }) {
   return (
-    <article className="dashboard-card dashboard-metric-card">
+    <article className="dashboard-card dashboard-metric-card relative overflow-hidden" style={gradient ? { background: gradient } : undefined}>
       <div className="dashboard-metric-heading">
         <span className={`dashboard-metric-icon ${color}`}>
           <Icon aria-hidden="true" size={18} strokeWidth={1.8} />
@@ -119,7 +127,219 @@ function MetricCard({
       </p>
       {trend}
       {detail && <p className="dashboard-metric-detail">{detail}</p>}
+      {cta}
     </article>
+  );
+}
+
+type ConnectionsModalProps = {
+  open: boolean;
+  onClose: () => void;
+  period: string;
+  startDate?: string;
+  endDate?: string;
+};
+
+function fmt(at: string | null) {
+  if (!at) return null;
+  return new Date(at).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+}
+
+function fmtDuration(connectedAt: string | null, disconnectedAt: string | null): string | null {
+  if (!connectedAt || !disconnectedAt) return null;
+  const ms = new Date(disconnectedAt).getTime() - new Date(connectedAt).getTime();
+  if (ms <= 0) return null;
+  const totalMinutes = Math.floor(ms / 60_000);
+  if (totalMinutes < 60) return `< 1 h conectada`;
+  const hours = Math.floor(totalMinutes / 60);
+  if (hours < 24) return `${hours} h conectada`;
+  const days = Math.floor(hours / 24);
+  const remH = hours % 24;
+  return remH > 0 ? `${days}d ${remH}h conectada` : `${days}d conectada`;
+}
+
+const KIND_LABEL: Record<string, string> = {
+  expired: "expirada",
+  restricted: "restrita",
+  suspended: "suspensa",
+  manual: "manual",
+};
+
+function ConnectionsModal({ open, onClose, period, startDate, endDate }: ConnectionsModalProps) {
+  const query = useQuery({
+    queryKey: ["analytics", "period-connections", period, startDate, endDate],
+    queryFn: () => {
+      const params = new URLSearchParams({ period });
+      if (period === "custom" && startDate && endDate) {
+        params.set("start_date", startDate);
+        params.set("end_date", endDate);
+      }
+      return apiRequest<{
+        connected: { username: string; at: string | null }[];
+        disconnected: { username: string; kind: string; reason: string | null; at: string | null; connected_at: string | null }[];
+      }>(`/api/analytics/period-connections?${params}`);
+    },
+    enabled: open,
+    staleTime: 2 * 60_000,
+  });
+
+  const connected = query.data?.connected ?? [];
+  const disconnected = query.data?.disconnected ?? [];
+
+  return (
+    <Modal open={open} onClose={onClose} title="Contas do período" wide>
+      {query.isLoading ? (
+        <p className="text-sm text-muted">Carregando…</p>
+      ) : query.isError ? (
+        <p className="text-sm text-danger">Erro ao carregar. Tente novamente.</p>
+      ) : (
+        <div className="grid grid-cols-2 gap-4 min-h-0">
+          <div>
+            <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-success">
+              Conectadas ({connected.length})
+            </p>
+            {connected.length === 0 ? (
+              <p className="text-sm text-muted">Nenhuma conta conectada.</p>
+            ) : (
+              <ul className="space-y-1.5">
+                {connected.map((acc) => (
+                  <li key={acc.username} className="rounded-lg bg-surface-raised px-3 py-2">
+                    <p className="text-sm font-medium text-fg">@{acc.username}</p>
+                    {acc.at && <p className="text-[11px] text-muted">{fmt(acc.at)}</p>}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+          <div>
+            <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-danger">
+              Desconectadas ({disconnected.length})
+            </p>
+            {disconnected.length === 0 ? (
+              <p className="text-sm text-muted">Nenhuma queda no período.</p>
+            ) : (
+              <ul className="space-y-1.5">
+                {disconnected.map((acc) => (
+                  <li key={acc.username} className="rounded-lg bg-surface-raised px-3 py-2">
+                    <p className="text-sm font-medium text-fg">@{acc.username}</p>
+                    <p className="text-[11px] text-muted">
+                      {KIND_LABEL[acc.kind] ?? acc.kind}
+                      {acc.at ? ` · ${fmt(acc.at)}` : ""}
+                      {fmtDuration(acc.connected_at, acc.at) ? ` · ${fmtDuration(acc.connected_at, acc.at)}` : ""}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+const GOAL_STORAGE_KEY = "flashpost.daily_revenue_goal";
+
+function DailyGoalCard({ currentRevenue, loading }: { currentRevenue: number | null; loading: boolean }) {
+  const [goal, setGoal] = useState<number>(() => {
+    const saved = localStorage.getItem(GOAL_STORAGE_KEY);
+    return saved ? Number(saved) : 500;
+  });
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState("");
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  function startEdit() {
+    setDraft(String(goal));
+    setEditing(true);
+    setTimeout(() => inputRef.current?.select(), 0);
+  }
+
+  function commitEdit() {
+    const v = parseFloat(draft.replace(",", "."));
+    if (!isNaN(v) && v > 0) {
+      setGoal(v);
+      localStorage.setItem(GOAL_STORAGE_KEY, String(v));
+    }
+    setEditing(false);
+  }
+
+  const rawProgress = currentRevenue !== null && goal > 0 ? currentRevenue / goal : 0;
+  const pct = Math.round(rawProgress * 100);
+  const reached = pct >= 100;
+
+  return (
+    <article className="dashboard-card dashboard-metric-card">
+      <div className="dashboard-metric-heading">
+        <span className="dashboard-metric-icon text-warning">
+          <Target size={18} strokeWidth={1.8} />
+        </span>
+        <h2 className="dashboard-metric-title">Meta do dia</h2>
+        <button
+          aria-label="Editar meta"
+          className="btn-ghost ml-auto -mr-1 size-7 !px-0 shrink-0"
+          onClick={startEdit}
+          type="button"
+        >
+          <Pencil size={13} />
+        </button>
+      </div>
+
+      {editing ? (
+        <div className="flex items-center gap-2 mt-1">
+          <span className="text-sm text-muted shrink-0">R$</span>
+          <input
+            ref={inputRef}
+            aria-label="Valor da meta"
+            className="field w-full text-sm"
+            inputMode="decimal"
+            onBlur={commitEdit}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter") commitEdit(); if (e.key === "Escape") setEditing(false); }}
+            type="text"
+            value={draft}
+          />
+        </div>
+      ) : (
+        <>
+          <p className="dashboard-metric-value">
+            {loading ? (
+              <span className="inline-flex items-center gap-1.5">
+                {[0, 1, 2].map((d) => (
+                  <span key={d} className="size-2 rounded-full bg-current motion-safe:animate-pulse" style={{ animationDelay: `${d * 180}ms` }} />
+                ))}
+              </span>
+            ) : (
+              <span className={`tabular-nums ${reached ? "text-success" : ""}`}>{pct}%</span>
+            )}
+          </p>
+          <div className="mt-2 h-1.5 w-full rounded-full bg-surface-raised overflow-hidden">
+            <div
+              className={`h-full rounded-full goal-progress-bar transition-all duration-700 ${reached ? "bg-success" : "bg-brand"}`}
+              style={{ width: `${Math.min(pct, 100)}%` }}
+            />
+          </div>
+          <p className="dashboard-metric-detail">
+            {currentRevenue !== null ? `${formatMoney(currentRevenue)} de ${formatMoney(goal)}` : `Meta: ${formatMoney(goal)}`}
+          </p>
+        </>
+      )}
+    </article>
+  );
+}
+
+function RevenuePerAccountCard({ revenue, accounts, loading }: { revenue: number | null; accounts: number | null; loading: boolean }) {
+  const value = revenue !== null && accounts !== null && accounts > 0 ? revenue / accounts : null;
+  return (
+    <MetricCard
+      title="Receita / conta ativa"
+      target={value}
+      loading={loading}
+      formatValue={formatMoney}
+      detail={accounts ? `Baseado em ${accounts} conta(s) ativa(s)` : "Sem contas ativas"}
+      icon={CircleDollarSign}
+      color="text-success"
+    />
   );
 }
 
@@ -141,6 +361,7 @@ export function DashboardPage({ partner = false, belowTop, showAccounts = true, 
   const [period, setPeriod] = useState<AnalyticsPeriod>("today");
   const [startDate, setStartDate] = useState(localDateInputValue);
   const [endDate, setEndDate] = useState(localDateInputValue);
+  const [showConnectionsModal, setShowConnectionsModal] = useState(false);
   const summary = useQuery({
     queryKey: [
       "analytics",
@@ -267,6 +488,7 @@ export function DashboardPage({ partner = false, belowTop, showAccounts = true, 
       detail: "Com autorização válida",
       icon: UsersRound,
       color: "text-accent",
+      cta: <ConnectInstagramButton returnTo="/dashboard" className="btn-primary btn-sm mt-2 w-full" />,
     },
     {
       title: "Posts no período",
@@ -280,12 +502,8 @@ export function DashboardPage({ partner = false, belowTop, showAccounts = true, 
 
   return (
     <div className="dashboard-ambient min-h-[calc(100vh-144px)] w-full space-y-4">
-      <GreetingClock nickname={user?.nickname} />
-      <AlertsBanner />
-      <header className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <ConnectInstagramButton returnTo="/dashboard" />
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <GreetingClock nickname={user?.nickname} />
         <div aria-label="Filtrar por período" className="dashboard-periods" role="group">
           {periodOptions.map(({ value, label }) => (
             <button
@@ -299,31 +517,32 @@ export function DashboardPage({ partner = false, belowTop, showAccounts = true, 
             </button>
           ))}
         </div>
-        {period === "custom" && (
-          <div className="dashboard-date-range">
-            <label>
-              De
-              <input
-                aria-label="Data inicial"
-                max={endDate}
-                onChange={(event) => setStartDate(event.target.value)}
-                type="date"
-                value={startDate}
-              />
-            </label>
-            <label>
-              Até
-              <input
-                aria-label="Data final"
-                min={startDate}
-                onChange={(event) => setEndDate(event.target.value)}
-                type="date"
-                value={endDate}
-              />
-            </label>
-          </div>
-        )}
-      </header>
+      </div>
+      {period === "custom" && (
+        <div className="dashboard-date-range">
+          <label>
+            De
+            <input
+              aria-label="Data inicial"
+              max={endDate}
+              onChange={(event) => setStartDate(event.target.value)}
+              type="date"
+              value={startDate}
+            />
+          </label>
+          <label>
+            Até
+            <input
+              aria-label="Data final"
+              min={startDate}
+              onChange={(event) => setEndDate(event.target.value)}
+              type="date"
+              value={endDate}
+            />
+          </label>
+        </div>
+      )}
+      <AlertsBanner />
 
       {(summary.isFetching || metaSummary.isFetching) && (
         <p className="text-xs text-muted" role="status">
@@ -333,11 +552,10 @@ export function DashboardPage({ partner = false, belowTop, showAccounts = true, 
         </p>
       )}
 
-      <div className={`grid gap-4 ${showAccounts ? "xl:grid-cols-[320px_minmax(0,1fr)]" : ""}`}>
-        {showAccounts && <ConnectedAccountsCard summary={summary.data} />}
+      <div className={`grid gap-4 ${showAccounts ? "lg:grid-cols-[minmax(0,1fr)_300px]" : ""}`}>
         <section
           aria-label="Indicadores numéricos do workspace"
-          className="grid auto-rows-fr grid-cols-2 gap-3 md:grid-cols-4"
+          className="grid auto-rows-fr grid-cols-2 gap-3 xl:grid-cols-4"
         >
           <article className="dashboard-card dashboard-metric-card">
             <div className="dashboard-metric-heading">
@@ -345,13 +563,23 @@ export function DashboardPage({ partner = false, belowTop, showAccounts = true, 
                 <Link2 size={16} />
               </span>
               <h2 className="dashboard-metric-title">Conexões do período</h2>
+              {metrics && (metrics.connected_period > 0 || metrics.disconnected_period > 0) && (
+                <button
+                  aria-label="Ver contas do período"
+                  className="btn-ghost ml-auto -mr-1 size-7 !px-0 shrink-0"
+                  onClick={() => setShowConnectionsModal(true)}
+                  type="button"
+                >
+                  <Plus size={14} />
+                </button>
+              )}
             </div>
             <div className="flex items-end gap-3 sm:gap-4">
-              <div>
+              <div className="flex-1 min-w-0">
                 <p className="dashboard-metric-value text-success">{formatCount(metrics?.connected_period)}</p>
                 <p className="text-[10px] text-muted sm:text-[11px]">conectadas</p>
               </div>
-              <div>
+              <div className="flex-1 min-w-0">
                 <p className="dashboard-metric-value text-danger">{formatCount(metrics?.disconnected_period)}</p>
                 <p className="text-[10px] text-muted sm:text-[11px]">desconectadas</p>
               </div>
@@ -360,16 +588,33 @@ export function DashboardPage({ partner = false, belowTop, showAccounts = true, 
               {droppedDetail || "Nenhuma queda de conta no período"}
             </p>
           </article>
+          <ConnectionsModal
+            open={showConnectionsModal}
+            onClose={() => setShowConnectionsModal(false)}
+            period={period}
+            startDate={startDate}
+            endDate={endDate}
+          />
           {metricsCards.map((metric) => (
             <MetricCard key={metric.title} {...metric} />
           ))}
-          <EngagementCards />
+          <RevenuePerAccountCard
+            revenue={revenue ? revenue.amount : metrics ? Number(metrics.period_revenue ?? 0) : null}
+            accounts={metrics?.active_accounts ?? null}
+            loading={fastLoading}
+          />
+          <DailyGoalCard
+            currentRevenue={revenue ? revenue.amount : metrics ? Number(metrics.period_revenue ?? 0) : null}
+            loading={fastLoading}
+          />
         </section>
+        {showAccounts && <ConnectedAccountsCard summary={summary.data} />}
       </div>
       {belowTop}
-      <div className={`grid gap-4 ${showRanking ? "lg:grid-cols-2" : ""}`}>
-        {showRanking && <ViewsRankingCard period={rankingPeriod} />}
+      <div className={`grid gap-4 ${showRanking ? "lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]" : ""}`}>
         <PerformanceChart period={rankingPeriod} />
+        {showRanking && <ViewsRankingCard period={rankingPeriod} />}
+        {showRanking && <AccountsRankingCard />}
       </div>
     </div>
   );

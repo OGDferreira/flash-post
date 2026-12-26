@@ -1,9 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
-import { CircleDollarSign, Eye, type LucideIcon } from "lucide-react";
+import { CircleDollarSign, Eye, Link2, type LucideIcon } from "lucide-react";
+import { useState } from "react";
 
 import { Avatar } from "@/components/Avatar";
 import { ErrorState, LoadingState } from "@/components/PageState";
-import { isPeriodReady, periodParams, type MetricsPeriod } from "@/features/analytics/period";
+import { PeriodFilter, isPeriodReady, periodParams, type MetricsPeriod } from "@/features/analytics/period";
 import { apiRequest } from "@/services/api";
 
 type RankedUser = {
@@ -15,6 +16,7 @@ type RankedUser = {
 };
 export type ViewsRanking = { period_label: string; ranking: (RankedUser & { views: number })[] };
 export type RevenueRanking = { period_label: string; ranking: (RankedUser & { revenue: number; sales: number })[] };
+export type AccountsRanking = { period_label: string; ranking: (RankedUser & { accounts: number })[] };
 
 const count = (value: number) => new Intl.NumberFormat("pt-BR").format(value);
 const brl = (value: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(value);
@@ -43,7 +45,7 @@ function RankingRows({ rows, icon: Icon }: { rows: Row[]; icon: LucideIcon }) {
     <ol className="space-y-3">
       {rows.map(({ user, value, label, detail }) => (
         <li className="flex items-center gap-3" key={user.user_id}>
-          <span className={`w-5 shrink-0 text-center text-xs font-semibold ${user.position <= 3 ? "text-warning" : "text-muted"}`}>
+          <span className={`w-5 shrink-0 text-center text-xs font-semibold ${user.position <= 3 ? "text-accent" : "text-muted"}`}>
             {user.position}
           </span>
           <Avatar className="size-8" name={user.full_name} src={user.avatar_url} />
@@ -112,14 +114,84 @@ export function RevenueRankingList({ period, limit = 20 }: { period: MetricsPeri
   );
 }
 
-/** Dashboard side card: top users by views in the dashboard's period. */
-export function ViewsRankingCard({ period }: { period: MetricsPeriod }) {
+function useAccountsRanking(limit = 5) {
+  return useQuery({
+    queryKey: ["rankings", "accounts", limit],
+    queryFn: () => apiRequest<AccountsRanking>(`/api/rankings/accounts?limit=${limit}`),
+    retry: false,
+    staleTime: 60_000,
+    placeholderData: (previous) => previous,
+  });
+}
+
+/** Dashboard side card: top users by number of connected Instagram accounts (current snapshot). */
+export function AccountsRankingCard() {
+  const ranking = useAccountsRanking(5);
+  const rowCount = ranking.data?.ranking.length ?? 0;
   return (
     <article className="dashboard-card h-full rounded-xl p-4">
-      <p className="text-xs font-medium uppercase tracking-[0.12em] text-accent">Flash</p>
-      <h2 className="mt-1 text-base font-semibold text-fg">Ranking de visualizações</h2>
-      <p className="mb-4 mt-1 text-xs text-muted">Usuários com mais visualizações no período</p>
-      <ViewsRankingList limit={5} period={period} />
+      <div className="flex items-start justify-between">
+        <div>
+          <p className="text-xs font-medium uppercase tracking-[0.12em] text-accent">Flash</p>
+          <h2 className="mt-1 text-base font-semibold text-fg">Ranking de contas conectadas</h2>
+        </div>
+        {rowCount > 0 && (
+          <span className="rounded-full bg-brand-soft px-2.5 py-0.5 text-xs font-semibold text-accent tabular-nums">
+            {rowCount} conta{rowCount !== 1 ? "s" : ""}
+          </span>
+        )}
+      </div>
+      <div className="mt-3">
+        {ranking.isLoading ? (
+          <p className="text-sm text-muted">Carregando…</p>
+        ) : ranking.error || !ranking.data ? (
+          <p className="text-sm text-muted">Não foi possível carregar o ranking.</p>
+        ) : ranking.data.ranking.length === 0 ? (
+          <p className="text-sm text-muted">Nenhuma conta conectada.</p>
+        ) : (
+          <RankingRows
+            icon={Link2}
+            rows={ranking.data.ranking.map((user) => ({ user, value: user.accounts, label: count(user.accounts) }))}
+          />
+        )}
+      </div>
+    </article>
+  );
+}
+
+/** Dashboard side card: top users by views with its own period selector. */
+export function ViewsRankingCard({ period: parentPeriod }: { period: MetricsPeriod }) {
+  const [localPeriod, setLocalPeriod] = useState<MetricsPeriod>(parentPeriod);
+  const ranking = useViewsRanking(localPeriod, 5);
+  const rowCount = ranking.data?.ranking.length ?? 0;
+  return (
+    <article className="dashboard-card h-full rounded-xl p-4">
+      <div className="flex items-start justify-between">
+        <div>
+          <p className="text-xs font-medium uppercase tracking-[0.12em] text-accent">Flash</p>
+          <h2 className="mt-1 text-base font-semibold text-fg">Ranking de visualizações</h2>
+        </div>
+        {rowCount > 0 && (
+          <span className="rounded-full bg-brand-soft px-2.5 py-0.5 text-xs font-semibold text-accent tabular-nums">
+            {rowCount} conta{rowCount !== 1 ? "s" : ""}
+          </span>
+        )}
+      </div>
+      <div className="mt-2 mb-3">
+        <PeriodFilter showCustom={false} value={localPeriod} onChange={setLocalPeriod} />
+      </div>
+      {ranking.isLoading ? (
+        <p className="text-sm text-muted">Carregando…</p>
+      ) : ranking.error || !ranking.data ? (
+        <p className="text-sm text-muted">Não foi possível carregar o ranking.</p>
+      ) : ranking.data.ranking.length === 0 ? (
+        <p className="text-sm text-muted">Nenhuma visualização registrada no período.</p>
+      ) : (
+        <RankingRows
+          icon={Eye}
+          rows={ranking.data.ranking.map((user) => ({ user, value: user.views, label: new Intl.NumberFormat("pt-BR").format(user.views) }))}
+        />
+      )}
     </article>
   );
 }

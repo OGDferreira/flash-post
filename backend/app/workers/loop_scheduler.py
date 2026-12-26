@@ -24,13 +24,16 @@ from app.instagram.publishing import (
     publish_existing_container,
     publish_media,
 )
-from app.instagram.storage import SupabaseStorage, SupabaseStorageError
+from app.instagram.storage import SupabaseStorage, SupabaseStorageError, get_storage
 from app.models import (
     DiagnosticsEvent,
     InstagramAccount,
     InstagramLoop,
     InstagramMedia,
+    InstagramMediaInsight,
     InstagramPublicationJob,
+    TgJob,
+    TgUpdateSeen,
 )
 from app.loops.scheduler import (
     enqueue_due_loop_publications,
@@ -48,6 +51,10 @@ MAX_AUTO_ATTEMPTS = 3
 AUTO_RETRY_DELAYS = (timedelta(minutes=1), timedelta(minutes=5))
 FAILURE_RETENTION = timedelta(days=30)
 DIAGNOSTICS_RETENTION = timedelta(days=14)
+PUBLICATION_JOB_RETENTION = timedelta(days=14)
+INSIGHTS_RETENTION = timedelta(days=60)
+TG_JOB_RETENTION = timedelta(days=7)
+TG_UPDATE_SEEN_RETENTION = timedelta(days=7)
 TOKEN_REFRESH_WINDOW = timedelta(days=10)
 TOKEN_REFRESH_RETRY_INTERVAL = timedelta(hours=12)
 
@@ -563,7 +570,7 @@ async def process_one_queued_publication() -> bool:
             )
             return True
         try:
-            storage = SupabaseStorage.from_settings()
+            storage = get_storage()
         except (RuntimeError, ValueError) as exc:
             job.status = "failed"
             job.last_error = "Server-side media storage credentials are unavailable."
@@ -818,10 +825,24 @@ async def prune_old_records(now: datetime | None = None) -> None:
     current = now or datetime.now(timezone.utc)
     try:
         async with get_session_factory()() as db:
+            # failed jobs: keep 30 days for investigation
             await db.execute(
                 delete(InstagramPublicationJob).where(
                     InstagramPublicationJob.status == "failed",
                     InstagramPublicationJob.updated_at < current - FAILURE_RETENTION,
+                )
+            )
+            # confirmed/published jobs: keep 14 days (loop stats are sourced from insights, not jobs)
+            await db.execute(
+                delete(InstagramPublicationJob).where(
+                    InstagramPublicationJob.status.in_(["published", "confirmed"]),
+                    InstagramPublicationJob.updated_at < current - PUBLICATION_JOB_RETENTION,
+                )
+            )
+            # media insights: keep 60 days (the sync lookback is 45 days + 15-day buffer)
+            await db.execute(
+                delete(InstagramMediaInsight).where(
+                    InstagramMediaInsight.posted_at < current - INSIGHTS_RETENTION,
                 )
             )
             await db.execute(
@@ -829,9 +850,22 @@ async def prune_old_records(now: datetime | None = None) -> None:
                     DiagnosticsEvent.created_at < current - DIAGNOSTICS_RETENTION
                 )
             )
+            # tg_jobs: done/cancelled are dead weight after 7 days
+            await db.execute(
+                delete(TgJob).where(
+                    TgJob.status.in_(["done", "cancelled", "failed"]),
+                    TgJob.created_at < current - TG_JOB_RETENTION,
+                )
+            )
+            # tg_updates_seen: Telegram never re-delivers updates older than a few seconds
+            await db.execute(
+                delete(TgUpdateSeen).where(
+                    TgUpdateSeen.created_at < current - TG_UPDATE_SEEN_RETENTION,
+                )
+            )
             await db.commit()
     except SQLAlchemyError:
-        logger.exception("Could not prune old failures and diagnostics.")
+        logger.exception("Could not prune old records.")
 
 
 async def run_loop_scheduler_tick() -> int:
@@ -886,12 +920,12 @@ async def run_loop_scheduler_tick() -> int:
             *(drain_queue() for _ in range(min(max(queued_now, 1), PUBLICATION_WORKERS)))
         )
         published_jobs = sum(worker_results)
-        await prune_old_records()
     else:
         logger.warning(
             "Instagram publishing is disabled by INSTAGRAM_PUBLISHING_ENABLED=false; "
             "queued publications are not being sent."
         )
+    await prune_old_records()
     logger.info(
         "Loop scheduler prepared %s jobs, refreshed %s tokens, and processed %s publications.",
         created_jobs,

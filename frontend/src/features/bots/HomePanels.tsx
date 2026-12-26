@@ -1,6 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight, CircleDollarSign, Crown, Lock, QrCode, Trophy, UserPlus, Activity } from "lucide-react";
+import { ChevronLeft, ChevronRight, CircleDollarSign, Crown, Lock, MessageCircle, QrCode, Trophy, UserPlus, Activity } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+
+import { ConversationModal } from "./ConversationModal";
 
 import { Avatar } from "@/components/Avatar";
 import { isPeriodReady, periodParams, todayInput, type MetricsPeriod } from "@/features/analytics/period";
@@ -18,7 +20,7 @@ type RankingMember = {
   revenue?: number;
 };
 
-type ActivityItem = { kind: "lead" | "pix" | "sale"; lead: string; bot: string; amount: number | null; at: string };
+type ActivityItem = { kind: "lead" | "pix" | "sale"; lead: string; lead_id: string; bot: string; amount: number | null; at: string; socio_name?: string; order_id?: string };
 
 function PanelHeader({ icon, title, subtitle, children }: { icon: ReactNode; title: string; subtitle: string; children?: ReactNode }) {
   return (
@@ -63,6 +65,7 @@ export function ActivityLog() {
     staleTime: 10_000,
   });
   const [now, setNow] = useState(() => Date.now());
+  const [chatLead, setChatLead] = useState<string | null>(null);
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 30_000);
     return () => window.clearInterval(timer);
@@ -92,17 +95,27 @@ export function ActivityLog() {
                 <span className={`grid size-8 shrink-0 place-items-center rounded-lg ${look.tone}`}><look.Icon size={15} /></span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-xs font-semibold text-fg">{look.title}</span>
-                  <span className="block truncate text-[11px] text-muted">{item.lead} · {detail}</span>
+                  <span className="block truncate text-[11px] text-muted">{item.lead}{item.socio_name ? ` · "${item.socio_name}"` : ""} · {detail}</span>
                 </span>
                 <span className="shrink-0 text-right">
                   <span className="block text-[11px] font-semibold text-fg">{ago(item.at, now)}</span>
                   <span className="block text-[10px] text-muted">{stamp(item.at)}</span>
                 </span>
+                <button
+                  type="button"
+                  onClick={() => setChatLead(item.lead_id)}
+                  aria-label="Abrir conversa do lead"
+                  title="Abrir conversa"
+                  className="grid size-8 shrink-0 place-items-center rounded-lg text-accent transition hover:bg-surface"
+                >
+                  <MessageCircle size={16} />
+                </button>
               </div>
             );
           })
         )}
       </div>
+      <ConversationModal leadId={chatLead} onClose={() => setChatLead(null)} />
     </section>
   );
 }
@@ -311,7 +324,7 @@ export function PartnersRanking(_props: { period?: MetricsPeriod }) {
   const members = ranking.data?.members ?? [];
   return (
     <section className="dashboard-card flex flex-col rounded-2xl p-4">
-      <PanelHeader icon={<Crown size={16} />} subtitle="Corrida de faturamento" title="Ranking dos sócios">
+      <PanelHeader icon={<Crown size={16} />} subtitle="Corrida de faturamento" title="Ranking">
         <span className="rounded-full bg-surface-inset px-2 py-1 text-[10px] capitalize text-muted">
           {new Date().toLocaleDateString("pt-BR", { month: "long" })}
         </span>
@@ -321,7 +334,7 @@ export function PartnersRanking(_props: { period?: MetricsPeriod }) {
           [0, 1, 2, 3].map((key) => <div className="skeleton h-14" key={key} />)
         ) : members.length <= 1 ? (
           <p className="rounded-xl bg-surface-inset px-3 py-6 text-center text-xs text-muted">
-            Quando você tiver sócios, a posição e o faturamento de cada um aparecem aqui.
+            Quando você tiver membros no ranking, a posição e o faturamento de cada um aparecem aqui.
           </p>
         ) : (
           members.map((member) => {
@@ -340,7 +353,7 @@ export function PartnersRanking(_props: { period?: MetricsPeriod }) {
                     <span className={`shrink-0 rounded px-1 text-[10px] font-bold ${member.position === 1 ? "bg-warning text-black" : "bg-well text-muted"}`}>#{member.position}</span>
                   </span>
                   <span className="mt-0.5 inline-block rounded bg-brand-soft px-1.5 text-[9px] font-bold uppercase tracking-wider text-accent">
-                    {member.is_me ? "Você" : member.is_chief ? "Dono da operação" : "Sócio"}
+                    {member.is_me ? "Você" : member.is_chief ? "Dono da operação" : "Membro"}
                   </span>
                   {!member.has_sales && <span className="ml-1.5 text-[10px] text-muted">sem vendas</span>}
                 </span>

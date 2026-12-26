@@ -1,10 +1,16 @@
 import { HomePanelPreference } from "@/components/HomePanelPreference";
 import { ConnectedAccountPopup } from "@/components/ConnectedAccountPopup";
 import { ReleaseNotices } from "@/components/ReleaseNotices";
+import { CookieConsent } from "@/components/CookieConsent";
+import { CompleteProfileGate } from "@/features/auth/CompleteProfileGate";
+import { SubscriptionGate } from "@/features/subscription/SubscriptionGate";
 import { homePath } from "@/features/auth/homePanel";
 import { ContactsPage } from "@/pages/ContactsPage";
 import { CollaboratorInvitePage } from "@/features/auth/CollaboratorInvitePage";
-import { Suspense, lazy, type ComponentType } from "react";
+import { ConnectPage } from "@/pages/ConnectPage";
+import { ConnectSuccessPage } from "@/pages/ConnectSuccessPage";
+import { ConnectInvalidPage } from "@/pages/ConnectInvalidPage";
+import React, { Suspense, lazy, type ComponentType } from "react";
 import {
   BrowserRouter,
   Navigate,
@@ -17,6 +23,7 @@ import {
 import { ErrorState, LoadingState } from "@/components/PageState";
 import { ConfirmHost } from "@/lib/confirm";
 import { AuthProvider, useAuth } from "@/features/auth/AuthProvider";
+import { welcomeLabel } from "@/features/auth/welcomeName";
 import { LoginPage } from "@/features/auth/LoginPage";
 import { RegisterPage } from "@/features/auth/RegisterPage";
 import { usePartnerMe } from "@/features/partners/api";
@@ -33,18 +40,23 @@ const NotificationsPage = lazyPage(() => import("@/pages/NotificationsPage"), "N
 const RankingPage = lazyPage(() => import("@/pages/RankingPage"), "RankingPage");
 const InstagramAccountsPage = lazyPage(() => import("@/pages/InstagramAccountsPage"), "InstagramAccountsPage");
 const LoopsPage = lazyPage(() => import("@/pages/LoopsPage"), "LoopsPage");
+const AutomationsPage = lazyPage(() => import("@/pages/AutomationsPage"), "AutomationsPage");
+const PublicationsPage = lazyPage(() => import("@/pages/PublicationsPage"), "PublicationsPage");
 const ErrorLogsPage = lazyPage(() => import("@/pages/ErrorLogsPage"), "ErrorLogsPage");
+const BotHealthPage = lazyPage(() => import("@/pages/BotHealthPage"), "BotHealthPage");
 const EmailsPage = lazyPage(() => import("@/pages/EmailsPage"), "EmailsPage");
 const IntegrationsPage = lazyPage(() => import("@/pages/IntegrationsPage"), "IntegrationsPage");
 const ProfilePage = lazyPage(() => import("@/pages/ProfilePage"), "ProfilePage");
 const SettingsPage = lazyPage(() => import("@/pages/SettingsPage"), "SettingsPage");
 const NoticesPage = lazyPage(() => import("@/pages/NoticesPage"), "NoticesPage");
+const NovidadesPage = lazyPage(() => import("@/pages/NovidadesPage"), "NovidadesPage");
 const ProfileFoldersPage = lazyPage(() => import("@/pages/ProfileFoldersPage"), "ProfileFoldersPage");
 const MetaAppsPage = lazyPage(() => import("@/pages/MetaAppsPage"), "MetaAppsPage");
 const CollaboratorsPage = lazyPage(() => import("@/pages/CollaboratorsPage"), "CollaboratorsPage");
 const AffiliatesPage = lazyPage(() => import("@/pages/AffiliatesPage"), "AffiliatesPage");
 const ExtensionsPage = lazyPage(() => import("@/pages/ExtensionsPage"), "ExtensionsPage");
 const SupportPage = lazyPage(() => import("@/pages/SupportPage"), "SupportPage");
+const GlobalChatPage = lazyPage(() => import("@/pages/GlobalChatPage"), "GlobalChatPage");
 const FeedPage = lazyPage(() => import("@/pages/FeedPage"), "FeedPage");
 const BotsPage = lazyPage(() => import("@/pages/BotsPage"), "BotsPage");
 const LegacyBotsRedirect = lazyPage(() => import("@/pages/BotsPage"), "LegacyBotsRedirect");
@@ -57,6 +69,7 @@ const AdminOperationsPage = lazyPage(() => import("@/pages/admin/AdminOperations
 const AdminFlowsPage = lazyPage(() => import("@/pages/admin/AdminFlowsPage"), "AdminFlowsPage");
 const AdminAwardsPage = lazyPage(() => import("@/pages/admin/AdminAwardsPage"), "AdminAwardsPage");
 const AdminFeesPage = lazyPage(() => import("@/pages/admin/AdminFeesPage"), "AdminFeesPage");
+const AdminSubscriptionsPage = lazyPage(() => import("@/pages/admin/AdminSubscriptionsPage"), "AdminSubscriptionsPage");
 const LinksPage = lazyPage(() => import("@/pages/LinksPage"), "LinksPage");
 const AdminUsersPage = lazyPage(() => import("@/pages/admin/AdminUsersPage"), "AdminUsersPage");
 const AdminWorkspacesPage = lazyPage(() => import("@/pages/admin/AdminWorkspacesPage"), "AdminWorkspacesPage");
@@ -65,6 +78,16 @@ const DashboardPage = lazyPage(() => import("@/pages/DashboardPage"), "Dashboard
 const PartnerDashboardPage = lazyPage(() => import("@/pages/PartnerDashboardPage"), "PartnerDashboardPage");
 const AnalyticsPage = lazyPage(() => import("@/pages/AnalyticsPage"), "AnalyticsPage");
 const FinancePage = lazyPage(() => import("@/pages/FinancePage"), "FinancePage");
+
+// Flash X pages
+const XDashboardPage = lazyPage(() => import("@/pages/x/XDashboardPage"), "XDashboardPage");
+const XAccountsPage = lazyPage(() => import("@/pages/x/XAccountsPage"), "XAccountsPage");
+const XFoldersPage = lazyPage(() => import("@/pages/x/XFoldersPage"), "XFoldersPage");
+const XLoopsPage = lazyPage(() => import("@/pages/x/XLoopsPage"), "XLoopsPage");
+const XScheduledPage = lazyPage(() => import("@/pages/x/XScheduledPage"), "XScheduledPage");
+const XPublicationsPage = lazyPage(() => import("@/pages/x/XPublicationsPage"), "XPublicationsPage");
+const XMetricsPage = lazyPage(() => import("@/pages/x/XMetricsPage"), "XMetricsPage");
+const XSettingsPage = lazyPage(() => import("@/pages/x/XSettingsPage"), "XSettingsPage");
 const CollaboratorDashboardPage = lazyPage(() => import("@/pages/CollaboratorDashboardPage"), "CollaboratorDashboardPage");
 const ChiefPartnersPage = lazyPage(() => import("@/pages/ChiefPartnersPage"), "ChiefPartnersPage");
 
@@ -73,11 +96,15 @@ export default function App() {
     <BrowserRouter>
       <AuthProvider>
         <ConfirmHost />
+        <CookieConsent />
         <Suspense fallback={<LoadingState fullscreen label="Carregando página" />}>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/convite/:token" element={<CollaboratorInvitePage />} />
+          <Route path="/connect/success" element={<ConnectSuccessPage />} />
+          <Route path="/connect/invalid" element={<ConnectInvalidPage />} />
+          <Route path="/connect/:token" element={<ConnectPage />} />
           <Route element={<RequireAuth />}>
             <Route element={<RequireWorkspaceUser />}>
               <Route element={<RequireCollaboratorAccess />}>
@@ -86,6 +113,7 @@ export default function App() {
                   <Route path="/profile" element={<ProfilePage />} />
                   <Route path="/configuracoes" element={<SettingsPage />} />
                   <Route path="/avisos" element={<NoticesPage />} />
+                  <Route path="/novidades" element={<NovidadesPage />} />
                   <Route path="/feature/accounts" element={<InstagramAccountsPage />} />
                   <Route path="/feature/loops" element={<LoopsPage />} />
                   <Route element={<RequireSuperAdmin />}>
@@ -94,9 +122,14 @@ export default function App() {
                   <Route path="/feature/emails" element={<EmailsPage />} />
                   <Route path="/feature/extensions" element={<ExtensionsPage />} />
                   <Route path="/feature/support" element={<SupportPage />} />
+                  <Route path="/feature/chat" element={<GlobalChatPage />} />
                   <Route path="/feature/contacts" element={<ContactsPage />} />
+                  <Route path="/feature/profile-folders" element={<ProfileFoldersPage />} />
+                  <Route path="/feature/meta-apps" element={<MetaAppsPage />} />
                   <Route element={<RequireWorkspaceOwner />}>
-                    <Route path="/feature/profile-folders" element={<ProfileFoldersPage />} />
+                    <Route path="/feature/automations" element={<AutomationsPage />} />
+                    <Route path="/feature/publications" element={<PublicationsPage />} />
+                    <Route path="/feature/health" element={<BotHealthPage />} />
                     <Route
                       path="/feature/analytics"
                       element={
@@ -114,7 +147,6 @@ export default function App() {
                     <Route path="/feature/collaborators" element={<CollaboratorsPage />} />
                     <Route path="/feature/notifications" element={<NotificationsPage />} />
                     <Route path="/feature/ranking" element={<RankingPage />} />
-                    <Route path="/feature/meta-apps" element={<MetaAppsPage />} />
                     <Route path="/feature/settings" element={<Navigate replace to="/configuracoes" />} />
                     <Route path="/feature/integrations" element={<IntegrationsPage />} />
                     <Route path="/feature/links" element={<LinksPage />} />
@@ -127,6 +159,15 @@ export default function App() {
                       }
                     />
                     <Route path="/feature/:slug" element={<FeaturePlaceholderPage />} />
+                    {/* Flash X routes — Em breve para usuários comuns, liberado para super admin */}
+                    <Route path="/x" element={<XComingSoonGate><XDashboardPage /></XComingSoonGate>} />
+                    <Route path="/x/contas" element={<XComingSoonGate><XAccountsPage /></XComingSoonGate>} />
+                    <Route path="/x/pastas" element={<XComingSoonGate><XFoldersPage /></XComingSoonGate>} />
+                    <Route path="/x/loops" element={<XComingSoonGate><XLoopsPage /></XComingSoonGate>} />
+                    <Route path="/x/agendamentos" element={<XComingSoonGate><XScheduledPage /></XComingSoonGate>} />
+                    <Route path="/x/publicacoes" element={<XComingSoonGate><XPublicationsPage /></XComingSoonGate>} />
+                    <Route path="/x/metricas" element={<XComingSoonGate><XMetricsPage /></XComingSoonGate>} />
+                    <Route path="/x/configuracoes" element={<XComingSoonGate><XSettingsPage /></XComingSoonGate>} />
                   </Route>
                 </Route>
             </Route>
@@ -136,6 +177,7 @@ export default function App() {
                 <Route path="/admin" element={<AdminOverviewPage />} />
                 <Route path="/admin/users" element={<AdminUsersPage />} />
                 <Route path="/admin/fees" element={<AdminFeesPage />} />
+                <Route path="/admin/subscriptions" element={<AdminSubscriptionsPage />} />
                 <Route path="/admin/workspaces" element={<AdminWorkspacesPage />} />
                 <Route path="/admin/system" element={<AdminSystemPage />} />
                 <Route path="/admin/operations" element={<AdminOperationsPage />} />
@@ -224,10 +266,17 @@ function RequireCollaboratorAccess() {
   const collaboratorRoutes = [
     "/dashboard",
     "/feature/accounts",
+    "/feature/profile-folders",
     "/feature/loops",
+    "/feature/meta-apps",
     "/feature/emails",
     "/feature/extensions",
     "/feature/support",
+    "/feature/chat",
+    "/feature/contacts",
+    "/configuracoes",
+    "/avisos",
+    "/novidades",
   ];
   if (
     workspaceRole === "COLLABORATOR" &&
@@ -241,11 +290,11 @@ function RequireCollaboratorAccess() {
 function RequireAuth() {
   const { user, isLoading } = useAuth();
   const location = useLocation();
-  if (isLoading) return <LoadingState fullscreen label="Verificando sessão" />;
+  if (isLoading) return <LoadingState fullscreen label={welcomeLabel()} />;
   if (!user) {
     return <Navigate to="/login" replace state={{ from: location.pathname }} />;
   }
-  return <><HomePanelPreference prompt /><ReleaseNotices /><ConnectedAccountPopup /><Outlet /></>;
+  return <><CompleteProfileGate /><SubscriptionGate /><HomePanelPreference prompt /><ReleaseNotices /><ConnectedAccountPopup /><Outlet /></>;
 }
 
 function RequireSuperAdmin() {
@@ -257,9 +306,23 @@ function RequireSuperAdmin() {
   return <Outlet />;
 }
 
+function XComingSoonGate({ children }: { children: React.ReactNode }) {
+  const { user } = useAuth();
+  if (user?.role === "SUPER_ADMIN") return <>{children}</>;
+  return (
+    <div className="flex flex-col items-center justify-center h-full min-h-[60vh] gap-4 text-center">
+      <div className="text-5xl">🐦</div>
+      <h2 className="text-2xl font-semibold text-white">Em breve</h2>
+      <p className="text-zinc-400 max-w-sm">
+        O Flash X está em desenvolvimento. Em breve você poderá gerenciar suas contas X, loops e agendamentos diretamente aqui.
+      </p>
+    </div>
+  );
+}
+
 function HomeRedirect() {
   const { user, isLoading } = useAuth();
-  if (isLoading) return <LoadingState fullscreen label="Verificando sessão" />;
+  if (isLoading) return <LoadingState fullscreen label={welcomeLabel()} />;
   if (!user) return <Navigate to="/login" replace />;
   return (
     <Navigate

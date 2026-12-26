@@ -6,7 +6,6 @@ import { Link, useParams } from "react-router-dom";
 import { BrandLockup } from "@/components/BrandLogo";
 import { ApiError, apiRequest } from "@/services/api";
 import { isValidPublicNickname } from "@/features/auth/nickname";
-
 type InviteInfo = { workspace_name: string; expires_at: string };
 
 /** Public page opened from an owner's invite link: the collaborator self-registers. */
@@ -17,7 +16,7 @@ export function CollaboratorInvitePage() {
     queryFn: () => apiRequest<InviteInfo>(`/api/auth/collaborator-invites/${encodeURIComponent(token)}`),
     retry: false,
   });
-  const [values, setValues] = useState({ full_name: "", email: "", nickname: "", password: "", confirm_password: "" });
+  const [values, setValues] = useState({ email: "", nickname: "", password: "", confirm_password: "" });
   const [localError, setLocalError] = useState<string | null>(null);
   const signup = useMutation({
     mutationFn: () =>
@@ -75,7 +74,6 @@ export function CollaboratorInvitePage() {
                 libera o acesso depois do cadastro.
               </p>
             </div>
-            <input aria-label="Nome completo" autoComplete="name" className="field" onChange={set("full_name")} placeholder="Nome completo" required value={values.full_name} />
             <input aria-label="E-mail" autoComplete="email" className="field" onChange={set("email")} placeholder="E-mail" required type="email" value={values.email} />
             <input aria-label="Apelido" className="field" onChange={set("nickname")} placeholder="Apelido" required value={values.nickname} />
             <input aria-label="Senha" autoComplete="new-password" className="field" onChange={set("password")} placeholder="Senha (mínimo 8 caracteres)" required type="password" value={values.password} />

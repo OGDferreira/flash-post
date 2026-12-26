@@ -15,7 +15,7 @@ from app.auth.dependencies import (
     require_csrf,
 )
 from app.core.security import WorkspaceRole
-from app.instagram.storage import SupabaseStorage, SupabaseStorageError
+from app.instagram.storage import R2Storage, SupabaseStorage, SupabaseStorageError, get_storage
 from app.instagram.video_validation import validate_reel_video
 from app.models import InstagramMedia, InstagramPublicationJob
 from app.schemas.media import InstagramMediaListResponse, InstagramMediaResponse
@@ -50,11 +50,11 @@ def _media_response(media: InstagramMedia) -> InstagramMediaResponse:
     )
 
 
-def _storage_or_http_error() -> SupabaseStorage:
+def _storage_or_http_error() -> SupabaseStorage | R2Storage:
     try:
-        return SupabaseStorage.from_settings()
+        return get_storage()
     except RuntimeError as exc:
-        logger.error("Supabase Storage is not configured (%s).", type(exc).__name__)
+        logger.error("Media storage is not configured (%s).", type(exc).__name__)
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Private media storage is not configured on the server.",
@@ -191,7 +191,10 @@ async def upload_media(
 
     storage = _storage_or_http_error()
     media_id = uuid.uuid4()
-    storage_path = f"{access.workspace.id}/{media_id}/{safe_filename}"
+    # A chave do Storage precisa ser ASCII-safe (Supabase rejeita "#" etc. com
+    # 400); o nome original com hashtags fica só no campo filename pra exibição.
+    storage_name = SupabaseStorage.safe_object_name(safe_filename)
+    storage_path = f"{access.workspace.id}/{media_id}/{storage_name}"
     try:
         await storage.upload(storage_path, content, content_type)
     except (SupabaseStorageError, httpx.HTTPError) as exc:

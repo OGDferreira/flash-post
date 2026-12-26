@@ -465,7 +465,8 @@ function chart(series, width, height, opts) {
 function footer(stack, data, size) {
   const row = stack.addStack();
   row.addSpacer();
-  const t = row.addText(data.updated_at + (data.offline ? " · offline" : "") + " · Flash");
+  const prefix = data.period_label && data.period_label !== "Hoje" ? data.period_label + " · " : "";
+  const t = row.addText(prefix + data.updated_at + (data.offline ? " · offline" : "") + " · Flash");
   t.font = Font.mediumSystemFont(size);
   t.textColor = C.faint;
 }
@@ -661,7 +662,7 @@ a.open{color:#fff;text-align:center;background:\${T.line === "#ffffff" ? "rgba(0
 .chip.on{border-color:\${T.text}}
 </style></head><body>
 <div class="top"><img src="\${LOGO}">Flash<span class="pill">\${data.views != null ? "👁 " + viewsText(data.views) : ""}</span><span class="pill" style="margin-left:6px">\${sales(salesCount(data))}</span></div>
-<div><div class="lbl">\${data.is_admin ? "Total do dia" : "Faturamento do dia"}</div><div class="big" data-to="\${total(data)}">R$ 0,00</div></div>
+<div><div class="lbl">\${data.is_admin ? "Total" : "Faturamento"} · \${data.period_label || "Hoje"}</div><div class="big" data-to="\${total(data)}">R$ 0,00</div></div>
 <div class="row"><div class="card"><div class="lbl">Vendas Flash</div><b data-to="\${data.revenue || 0}">R$ 0,00</b></div><div class="card"><div class="lbl">Vendas Shark</div><b data-to="\${data.shark_revenue || 0}">R$ 0,00</b></div></div>
 <div class="row">
 \${data.is_admin ? '<div class="card"><div class="lbl">Comissão</div><b data-to="' + (data.commissions || 0) + '">R$ 0,00</b></div><div class="card"><div class="lbl">Arrecadação</div><b data-to="' + (data.fees || 0) + '">R$ 0,00</b></div>' : ""}</div>

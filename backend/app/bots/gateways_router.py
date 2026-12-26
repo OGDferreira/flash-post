@@ -1,6 +1,7 @@
 """Flash > Gateways: the Super Admin releases centrally managed gateways and configures
 which PIX gateway charges each operation's bots."""
 
+import asyncio
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -8,7 +9,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select, update
 
 from app.auth.dependencies import AuthenticatedUser, DbSession, OwnerAccess, SuperAdminUser, require_csrf
-from app.bots import atenaspay, engine, gateways, snakepay
+from app.bots import atenaspay, engine, gateways, nexuspag, smokepay, snakepay, stripe_gateway
 from app.core.config import get_settings
 from app.core.crypto import encrypt_value
 from app.models import SystemSetting, TgBot, TgFlow, TgGatewaySetting, TgOrder, User, Workspace
@@ -18,14 +19,14 @@ router = APIRouter(prefix="/api/payment-gateways", tags=["Payment gateways"])
 
 
 class GatewayChoice(BaseModel):
-    gateway: str = Field(pattern="^(smokepay|snakepay|atenaspay)$")
+    gateway: str = Field(pattern="^(smokepay|snakepay|atenaspay|stripe|nexuspag)$")
     snakepay_recipient_id: str | None = Field(default=None, max_length=64)
     # True: every funnel follows this gateway (clears the per-funnel choices).
     apply_to_all: bool = False
 
 
 class FlowGateway(BaseModel):
-    gateway: str | None = Field(default=None, pattern="^(smokepay|snakepay|atenaspay)$")  # None = operation default
+    gateway: str | None = Field(default=None, pattern="^(smokepay|snakepay|atenaspay|stripe|nexuspag)$")  # None = operation default
 
 
 class SnakepaySwitch(BaseModel):
@@ -33,6 +34,14 @@ class SnakepaySwitch(BaseModel):
 
 
 class AtenaspaySwitch(BaseModel):
+    enabled: bool
+
+
+class StripeSwitch(BaseModel):
+    enabled: bool
+
+
+class NexuspagSwitch(BaseModel):
     enabled: bool
 
 
@@ -45,7 +54,7 @@ class SnakepayCredentials(BaseModel):
 
 
 class PriorityItem(BaseModel):
-    gateway: str = Field(pattern="^(smokepay|snakepay|atenaspay)$")
+    gateway: str = Field(pattern="^(smokepay|snakepay|atenaspay|stripe|nexuspag)$")
     enabled: bool
     # None = every funnel of the operation; else only these own funnels.
     flow_ids: list[uuid.UUID] | None = Field(default=None, max_length=500)
@@ -95,11 +104,27 @@ async def _has_own_flow(db, workspace_id) -> bool:
     return row is not None
 
 
+async def _safe_balance(coro):
+    try:
+        return float(await coro)
+    except Exception:
+        return None
+
 async def _state(db, user, workspace) -> dict:
     admin = user.platform_role == "SUPER_ADMIN"
+    if admin:
+        bal_smoke, bal_atenas, bal_nexus = await asyncio.gather(
+            _safe_balance(smokepay.main_balance()),
+            _safe_balance(atenaspay.main_balance()),
+            _safe_balance(nexuspag.main_balance()),
+        )
+    else:
+        bal_smoke = bal_atenas = bal_nexus = None
     enabled = await gateways.snakepay_enabled(db)
     snake_configured = await gateways.snakepay_configured(db)
     atenas_enabled = await gateways.atenaspay_enabled(db)
+    stripe_enabled = await gateways.stripe_enabled(db)
+    nexus_enabled = await gateways.nexuspag_enabled(db)
     state = {
         "current": workspace.payment_gateway if workspace.payment_gateway in gateways.GATEWAYS else "smokepay",
         "snakepay_recipient_id": workspace.snakepay_recipient_id,
@@ -127,16 +152,31 @@ async def _state(db, user, workspace) -> dict:
             {
                 "id": "smokepay", "name": "SmokePay", "available": _smokepay_configured(),
                 "fee": await _smokepay_fee_text(db), "description": "Pix com subconta própria e saque pelo Flash.",
+                "site_url": "https://smokepay.com.br", "balance": bal_smoke,
             },
             {
                 "id": "snakepay", "name": "SnakePay", "available": snake_configured and enabled,
                 "fee": "3% + R$ 0,25 por venda · saque pela SnakePay",
                 "description": "Pix com repasse automático (split) para a sua conta SnakePay.",
+                "site_url": "https://snakepay.com.br", "balance": None,
             },
             {
-                "id": "atenaspay", "name": "Athenas Pay", "available": atenaspay.configured() and atenas_enabled,
+                "id": "atenaspay", "name": "Athenas Pay", "available": atenaspay.configured(),
                 "fee": "Taxas conforme seu contrato Atenas Pay",
                 "description": "Pix com subcontas e divisão automática das vendas.",
+                "site_url": "https://atenaspay.com.br/", "balance": bal_atenas,
+            },
+            {
+                "id": "stripe", "name": "Vendas Internacionais", "available": stripe_gateway.configured() and stripe_enabled,
+                "fee": "Cartão via Stripe · taxas conforme o cartão",
+                "description": "Cartão de crédito (nacional e internacional) por link de pagamento, via Stripe.",
+                "site_url": "https://stripe.com/br", "balance": None,
+            },
+            {
+                "id": "nexuspag", "name": "NexusPag", "available": nexuspag.configured() and nexus_enabled,
+                "fee": "Taxas conforme seu contrato NexusPag",
+                "description": "Pix com subcontas e idempotência nativa via NexusPag.",
+                "site_url": "https://nexuspag.com/", "balance": bal_nexus,
             },
         ],
     }
@@ -165,6 +205,19 @@ async def _state(db, user, workspace) -> dict:
             ),
             "atenaspay_enabled": atenas_enabled,
             "atenaspay_webhook_url": engine.atenaspay_webhook_url(),
+            "stripe_key_set": stripe_gateway.api_configured(),
+            "stripe_secret_set": bool(
+                get_settings().stripe_webhook_secret and get_settings().stripe_webhook_secret.get_secret_value().strip()
+            ),
+            "stripe_enabled": stripe_enabled,
+            "stripe_webhook_url": engine.stripe_webhook_url(),
+            "nexuspag_key_set": nexuspag.api_configured(),
+            "nexuspag_secret_set": bool(
+                get_settings().nexuspag_webhook_secret
+                and get_settings().nexuspag_webhook_secret.get_secret_value().strip()
+            ),
+            "nexuspag_enabled": nexus_enabled,
+            "nexuspag_webhook_url": engine.nexuspag_webhook_url(),
         }
     return state
 
@@ -209,8 +262,12 @@ async def _priority(db, workspace, catalog: list[dict], admin: bool) -> list[dic
             status = "pausado"
         else:
             status = "ativo" if item["enabled"] else "desligado"
+        # Force-disable gateways that are not available (admin disabled or not configured).
+        # This prevents the frontend from including them as enabled in a priority save, which
+        # would cause a 409 from save_priority's availability check and freeze the whole panel.
+        enabled_out = item["enabled"] and status != "indisponivel"
         out.append({
-            "gateway": name, "enabled": item["enabled"], "priority": index,
+            "gateway": name, "enabled": enabled_out, "priority": index,
             "flow_ids": [str(v) for v in item["flow_ids"]] if item["flow_ids"] is not None else None, "status": status,
         })
     return out
@@ -222,6 +279,14 @@ async def save_priority(payload: PriorityRequest, access: OwnerAccess, user: Aut
     not touched: they always follow their owner's rules."""
     workspace = access.workspace
     admin = user.platform_role == "SUPER_ADMIN"
+    if admin:
+        bal_smoke, bal_atenas, bal_nexus = await asyncio.gather(
+            _safe_balance(smokepay.main_balance()),
+            _safe_balance(atenaspay.main_balance()),
+            _safe_balance(nexuspag.main_balance()),
+        )
+    else:
+        bal_smoke = bal_atenas = bal_nexus = None
     names = [item.gateway for item in payload.items]
     if len(set(names)) != len(names):
         raise HTTPException(status_code=422, detail="Cada gateway aparece uma vez só.")
@@ -243,6 +308,10 @@ async def save_priority(payload: PriorityRequest, access: OwnerAccess, user: Aut
                 raise HTTPException(status_code=422, detail="Configure a SnakePay (ShopID ou credenciais) antes de ligá-la.")
         if item.enabled and item.gateway == "atenaspay" and not await gateways.atenaspay_available(db):
             raise HTTPException(status_code=409, detail="A Athenas Pay ainda não foi liberada pelo administrador.")
+        if item.enabled and item.gateway == "stripe" and not await gateways.stripe_available(db):
+            raise HTTPException(status_code=409, detail="A Stripe ainda não foi liberada pelo administrador.")
+        if item.enabled and item.gateway == "nexuspag" and not await gateways.nexuspag_available(db):
+            raise HTTPException(status_code=409, detail="A NexusPag ainda não foi liberada pelo administrador.")
         if item.enabled and item.gateway == "smokepay" and not _smokepay_configured():
             raise HTTPException(status_code=409, detail="A SmokePay não está configurada no servidor.")
     before = await _priority(db, workspace, (await _state_catalog(db)), admin)
@@ -270,12 +339,20 @@ async def save_priority(payload: PriorityRequest, access: OwnerAccess, user: Aut
     return await _state(db, user, workspace)
 
 
+async def _safe_balance(coro):
+    try:
+        return float(await coro)
+    except Exception:
+        return None
+
 async def _state_catalog(db) -> list[dict]:
     enabled = await gateways.snakepay_enabled(db)
     return [
         {"id": "smokepay", "available": _smokepay_configured()},
         {"id": "snakepay", "available": enabled and await gateways.snakepay_configured(db)},
         {"id": "atenaspay", "available": atenaspay.configured() and await gateways.atenaspay_enabled(db)},
+        {"id": "stripe", "available": stripe_gateway.configured() and await gateways.stripe_enabled(db)},
+        {"id": "nexuspag", "available": nexuspag.configured() and await gateways.nexuspag_enabled(db)},
     ]
 
 
@@ -369,6 +446,10 @@ async def choose_gateway(payload: GatewayChoice, access: OwnerAccess, user: Auth
             raise HTTPException(status_code=422, detail="Cole o seu ShopID da SnakePay para receber suas vendas.")
     if payload.gateway == "atenaspay" and not await gateways.atenaspay_available(db):
         raise HTTPException(status_code=409, detail="A Athenas Pay ainda não foi liberada pelo administrador.")
+    if payload.gateway == "stripe" and not await gateways.stripe_available(db):
+        raise HTTPException(status_code=409, detail="A Stripe ainda não foi liberada pelo administrador.")
+    if payload.gateway == "nexuspag" and not await gateways.nexuspag_available(db):
+        raise HTTPException(status_code=409, detail="A NexusPag ainda não foi liberada pelo administrador.")
     workspace.payment_gateway = payload.gateway
     workspace.snakepay_recipient_id = recipient
     rows = await gateways.gateway_settings(db, workspace.id)
@@ -442,6 +523,10 @@ async def flow_gateway(
             raise HTTPException(status_code=422, detail="Cadastre o seu ShopID da SnakePay antes de usar a SnakePay num fluxo.")
     if payload.gateway == "atenaspay" and not await gateways.atenaspay_available(db):
         raise HTTPException(status_code=409, detail="A Athenas Pay ainda não foi liberada pelo administrador.")
+    if payload.gateway == "stripe" and not await gateways.stripe_available(db):
+        raise HTTPException(status_code=409, detail="A Stripe ainda não foi liberada pelo administrador.")
+    if payload.gateway == "nexuspag" and not await gateways.nexuspag_available(db):
+        raise HTTPException(status_code=409, detail="A NexusPag ainda não foi liberada pelo administrador.")
     flow.payment_gateway = payload.gateway
     await db.commit()
     engine.resume_snakepay()  # a new ShopID/choice gets a fresh try right away
@@ -478,6 +563,52 @@ async def switch_atenaspay(payload: AtenaspaySwitch, user: SuperAdminUser, db: D
         db.add(
             SystemSetting(
                 key=gateways.ATENASPAY_ENABLED_KEY,
+                value={"enabled": payload.enabled},
+                updated_by_user_id=user.id,
+            )
+        )
+    else:
+        row.value = {"enabled": payload.enabled}
+        row.updated_by_user_id = user.id
+    await db.commit()
+    return {"enabled": payload.enabled}
+
+
+@router.put("/stripe/enabled", dependencies=[Depends(require_csrf)])
+async def switch_stripe(payload: StripeSwitch, user: SuperAdminUser, db: DbSession) -> dict:
+    if payload.enabled and not stripe_gateway.configured():
+        raise HTTPException(
+            status_code=409,
+            detail="Configure STRIPE_SECRET_KEY e STRIPE_WEBHOOK_SECRET no servidor antes de liberar a Stripe.",
+        )
+    row = await db.get(SystemSetting, gateways.STRIPE_ENABLED_KEY)
+    if row is None:
+        db.add(
+            SystemSetting(
+                key=gateways.STRIPE_ENABLED_KEY,
+                value={"enabled": payload.enabled},
+                updated_by_user_id=user.id,
+            )
+        )
+    else:
+        row.value = {"enabled": payload.enabled}
+        row.updated_by_user_id = user.id
+    await db.commit()
+    return {"enabled": payload.enabled}
+
+
+@router.put("/nexuspag/enabled", dependencies=[Depends(require_csrf)])
+async def switch_nexuspag(payload: NexuspagSwitch, user: SuperAdminUser, db: DbSession) -> dict:
+    if payload.enabled and not nexuspag.configured():
+        raise HTTPException(
+            status_code=409,
+            detail="Configure NEXUSPAG_API_KEY e NEXUSPAG_WEBHOOK_SECRET no servidor antes de liberar a NexusPag.",
+        )
+    row = await db.get(SystemSetting, gateways.NEXUSPAG_ENABLED_KEY)
+    if row is None:
+        db.add(
+            SystemSetting(
+                key=gateways.NEXUSPAG_ENABLED_KEY,
                 value={"enabled": payload.enabled},
                 updated_by_user_id=user.id,
             )

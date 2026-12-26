@@ -246,13 +246,13 @@ async def flow_detail(flow_id: uuid.UUID, _admin: SuperAdminUser, db: DbSession)
 
 @router.get("/flows/{flow_id}/media/{media_id}/preview")
 async def flow_media_preview(flow_id: uuid.UUID, media_id: uuid.UUID, _admin: SuperAdminUser, db: DbSession) -> dict:
-    from app.instagram.storage import SupabaseStorage
+    from app.instagram.storage import SupabaseStorage, get_storage
 
     flow = await _flow(db, flow_id)
     media = await db.get(TgMedia, media_id)
     if media is None or media.workspace_id != flow.workspace_id:
         raise HTTPException(status_code=404, detail="Mídia não encontrada.")
-    return {"url": await SupabaseStorage.from_settings().create_signed_url(media.storage_path)}
+    return {"url": await get_storage().create_signed_url(media.storage_path)}
 
 
 @router.get("/flows/{flow_id}/export")
@@ -269,7 +269,9 @@ async def admin_flow_code(flow_id: uuid.UUID, _admin: SuperAdminUser, db: DbSess
     from app.bots import portable
 
     flow = await _flow(db, flow_id)
-    return {"code": portable.make_code(flow.id), "valid_days": portable.CODE_TTL_SECONDS // 86400}
+    code = await portable.make_code(db, flow)
+    await db.commit()
+    return {"code": code, "valid_days": portable.CODE_TTL_SECONDS // 86400}
 
 
 # ------------------------------------------------------------------ platform fee
@@ -501,7 +503,7 @@ async def _save_award_paths(db, admin_id, paths: dict[int, str]) -> None:
 
 @router.put("/awards/{amount}/image", dependencies=[Depends(require_csrf)])
 async def upload_award_image(amount: int, request: Request, admin: SuperAdminUser, db: DbSession) -> dict:
-    from app.instagram.storage import SupabaseStorage
+    from app.instagram.storage import SupabaseStorage, get_storage
     from app.wallet.router import GOALS, award_image_paths
 
     if Decimal(amount) not in GOALS:
@@ -519,7 +521,7 @@ async def upload_award_image(amount: int, request: Request, admin: SuperAdminUse
     ext = content_type.split("/")[1].replace("jpeg", "jpg")
     path = f"awards/{amount}-{uuid.uuid4().hex[:10]}.{ext}"
     try:
-        await SupabaseStorage.from_settings().upload(path, content, content_type)
+        await get_storage().upload(path, content, content_type)
     except Exception:
         raise HTTPException(status_code=502, detail="Não foi possível salvar a imagem.") from None
     paths = await award_image_paths(db)

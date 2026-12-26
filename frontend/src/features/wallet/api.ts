@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/services/api";
 
 export type GatewayBalance = {
-  gateway: "smokepay" | "snakepay" | "atenaspay";
+  gateway: "smokepay" | "snakepay" | "atenaspay" | "nexuspag";
   available: number;
   withdrawable: number;
   fee: number | null;
@@ -14,7 +14,7 @@ export type GatewayBalance = {
 
 export type Withdrawal = {
   id: string;
-  gateway?: "smokepay" | "snakepay" | "atenaspay";
+  gateway?: "smokepay" | "snakepay" | "atenaspay" | "nexuspag";
   amount: number;
   status: "PAID" | "REQUESTED" | "REJECTED" | "PROCESSING" | "FAILED";
   fee?: number | null;
@@ -23,6 +23,7 @@ export type Withdrawal = {
   pix_key: string | null;
   e2e_id?: string | null;
   owner: string | null;
+  kind?: "withdrawal" | "payment";
   created_at: string | null;
   processed_at: string | null;
   shop_ref?: string;
@@ -115,6 +116,11 @@ export function useWalletMutations() {
     request: useMutation({
       mutationFn: (body: { amount?: string; gateway?: string; withdraw_all?: boolean; pix_key_type?: string; pix_key?: string; note?: string }) =>
         apiRequest<Withdrawal>("/api/wallet/withdrawals", { method: "POST", body }),
+      onSuccess: refresh,
+    }),
+    pay: useMutation({
+      mutationFn: (body: { amount: string; gateway: string; pix_key_type: string; pix_key: string; note?: string }) =>
+        apiRequest<Withdrawal>("/api/wallet/pay", { method: "POST", body }),
       onSuccess: refresh,
     }),
   };

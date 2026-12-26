@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { Folder, FolderOpen, Plus, RefreshCw, Users } from "lucide-react";
+import { Folder, FolderOpen, Plus, RefreshCw, SendHorizonal, Users } from "lucide-react";
 import { useChiefPartners, usePartnerFolders, usePartnerAccounts, usePartnerLoops, useCreatePartnerFolder, useAssignAccountToFolder } from "@/features/partners/chiefApi";
 import { LoadingState, ErrorState, EmptyState } from "@/components/PageState";
 import { Modal } from "@/components/ui/Modal";
 import { PartnerLoopManager } from "./PartnerLoopManager";
+import { ForwardSaleModal } from "./ForwardSaleModal";
 
 export function ChiefPartnerManagement() {
   const [selectedPartner, setSelectedPartner] = useState<string | null>(null);
@@ -11,6 +12,7 @@ export function ChiefPartnerManagement() {
   const [showCreateFolder, setShowCreateFolder] = useState(false);
   const [folderName, setFolderName] = useState("");
   const [folderColor, setFolderColor] = useState("#00c9d8");
+  const [showForwardModal, setShowForwardModal] = useState(false);
 
   const partners = useChiefPartners();
   const folders = usePartnerFolders(selectedPartner);
@@ -51,6 +53,14 @@ export function ChiefPartnerManagement() {
           <Users className="text-accent" size={24} />
           Gerenciar Sócios
         </h2>
+        <button
+          className="btn-primary"
+          onClick={() => setShowForwardModal(true)}
+          type="button"
+        >
+          <SendHorizonal size={16} />
+          Encaminhar venda
+        </button>
       </div>
 
       {partners.isLoading && <LoadingState label="Carregando sócios" />}
@@ -224,6 +234,8 @@ export function ChiefPartnerManagement() {
           )}
         </div>
       )}
+
+      <ForwardSaleModal open={showForwardModal} onClose={() => setShowForwardModal(false)} />
 
       {showCreateFolder && (
         <Modal onClose={() => setShowCreateFolder(false)} open title="Nova Pasta">

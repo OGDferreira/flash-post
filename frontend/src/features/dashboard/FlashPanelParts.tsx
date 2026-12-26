@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { UserRoundCheck } from "lucide-react";
 import { useState } from "react";
+import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis } from "recharts";
 import { Link } from "react-router-dom";
 
 import { isPeriodReady, periodParams, type MetricsPeriod } from "@/features/analytics/period";
@@ -96,23 +97,19 @@ export function ComparisonBadge({ current, previous }: { current: number; previo
 const shortDay = (day: string) =>
   new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "short", timeZone: "UTC" }).format(new Date(`${day}T00:00:00Z`));
 
-/** Two lines over the same days: views and revenue, each on its own scale. */
+const VIEWS_COLOR = "#8295ff";
+const REVENUE_COLOR = "#34d399";
+
+/** Two area series over the same days: views and revenue. */
 export function PerformanceChart({ period }: { period: MetricsPeriod }) {
   const query = usePerformance(period);
-  const [hover, setHover] = useState<number | null>(null);
   const days = query.data?.days ?? [];
-  const hovered = hover !== null ? days[hover] : undefined;
   const totalViews = days.reduce((sum, { views }) => sum + views, 0);
   const totalRevenue = days.reduce((sum, { revenue }) => sum + revenue, 0);
-  const line = (key: "views" | "revenue") => {
-    const top = Math.max(...days.map((day) => day[key]), 1);
-    return days
-      .map((day, index) => `${days.length > 1 ? (index / (days.length - 1)) * 100 : 50},${40 - (day[key] / top) * 34}`)
-      .join(" ");
-  };
+  const chartData = days.map((d) => ({ day: shortDay(d.day), views: d.views, revenue: d.revenue }));
   const series = [
-    { key: "views" as const, label: "Visualizações", total: count(totalViews), color: "#8295ff" },
-    { key: "revenue" as const, label: "Faturamento", total: brl(totalRevenue), color: "#34d399" },
+    { key: "views" as const, label: "Visualizações", total: count(totalViews), color: VIEWS_COLOR },
+    { key: "revenue" as const, label: "Faturamento", total: brl(totalRevenue), color: REVENUE_COLOR },
   ];
 
   return (
@@ -128,58 +125,42 @@ export function PerformanceChart({ period }: { period: MetricsPeriod }) {
         ))}
       </ul>
       {days.length ? (
-        <div className="relative mt-4 flex flex-1 flex-col">
-          {hovered && (
-            <div className="pointer-events-none absolute right-0 top-0 z-10 rounded-lg border border-line-soft bg-surface px-3 py-2 text-[11px] shadow-lg">
-              <p className="font-medium text-fg">{shortDay(hovered.day)}</p>
-              <p className="text-muted">Visualizações <strong className="text-fg tabular-nums">{count(hovered.views)}</strong></p>
-              <p className="text-muted">Faturamento <strong className="text-fg tabular-nums">{brl(hovered.revenue)}</strong></p>
-            </div>
-          )}
-          <svg
-            onPointerLeave={() => setHover(null)}
-            onPointerMove={(event) => {
-              const box = event.currentTarget.getBoundingClientRect();
-              const ratio = Math.min(Math.max((event.clientX - box.left) / box.width, 0), 1);
-              setHover(Math.round(ratio * (days.length - 1)));
-            }}
-            aria-label="Gráfico diário de visualizações e faturamento"
-            className="min-h-40 w-full flex-1 overflow-visible"
-            preserveAspectRatio="none"
-            role="img"
-            viewBox="0 0 100 44"
-          >
-            {[6, 23, 40].map((y) => (
-              <line key={y} stroke="currentColor" strokeOpacity="0.08" vectorEffect="non-scaling-stroke" x1="0" x2="100" y1={y} y2={y} />
-            ))}
-            {hover !== null && days.length > 1 && (
-              <line
-                stroke="currentColor"
-                strokeOpacity="0.25"
-                vectorEffect="non-scaling-stroke"
-                x1={(hover / (days.length - 1)) * 100}
-                x2={(hover / (days.length - 1)) * 100}
-                y1="2"
-                y2="42"
+        <div className="mt-4 min-h-40 flex-1">
+          <ResponsiveContainer height="100%" width="100%">
+            <AreaChart data={chartData} margin={{ bottom: 0, left: 0, right: 0, top: 4 }}>
+              <defs>
+                <linearGradient id="perfViews" x1="0" x2="0" y1="0" y2="1">
+                  <stop offset="5%" stopColor={VIEWS_COLOR} stopOpacity={0.28} />
+                  <stop offset="95%" stopColor={VIEWS_COLOR} stopOpacity={0} />
+                </linearGradient>
+                <linearGradient id="perfRevenue" x1="0" x2="0" y1="0" y2="1">
+                  <stop offset="5%" stopColor={REVENUE_COLOR} stopOpacity={0.28} />
+                  <stop offset="95%" stopColor={REVENUE_COLOR} stopOpacity={0} />
+                </linearGradient>
+              </defs>
+              <CartesianGrid stroke="currentColor" strokeDasharray="3 3" strokeOpacity={0.07} vertical={false} />
+              <XAxis
+                axisLine={false}
+                dataKey="day"
+                tick={{ fill: "var(--muted)", fontSize: 10 }}
+                tickLine={false}
               />
-            )}
-            {series.map(({ key, color }) => (
-              <polyline
-                fill="none"
-                key={key}
-                points={line(key)}
-                stroke={color}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth="2"
-                vectorEffect="non-scaling-stroke"
+              <Tooltip
+                contentStyle={{
+                  background: "var(--nm-bg)",
+                  border: "1px solid rgb(255 255 255 / 0.08)",
+                  borderRadius: 8,
+                  fontSize: 12,
+                }}
+                formatter={(value, name) =>
+                  name === "views" ? [count(Number(value)), "Visualizações"] : [brl(Number(value)), "Faturamento"]
+                }
+                labelStyle={{ color: "var(--fg)", fontWeight: 600 }}
               />
-            ))}
-          </svg>
-          <div className="mt-1 flex justify-between text-[10px] text-muted">
-            <span>{shortDay(days[0].day)}</span>
-            <span>{shortDay(days[days.length - 1].day)}</span>
-          </div>
+              <Area dataKey="views" dot={false} fill="url(#perfViews)" stroke={VIEWS_COLOR} strokeWidth={2} type="monotone" />
+              <Area dataKey="revenue" dot={false} fill="url(#perfRevenue)" stroke={REVENUE_COLOR} strokeWidth={2} type="monotone" />
+            </AreaChart>
+          </ResponsiveContainer>
         </div>
       ) : (
         <p className="mt-4 flex-1 text-sm text-muted">{query.isLoading ? "Carregando…" : "Sem dados no período."}</p>
