@@ -5,7 +5,8 @@
   window.__fpPanelInjected = true;
 
   const STORE_KEY = "fp_state_v1";
-  const CODE_RE = /\{"status":\s*\d+,\s*"code":\s*"(\d{3,10})",\s*"all_codes":\s*\[[^\]]*\]\}/;
+  const CODE_RE = /\{"status":\s*\d+,\s*"code":\s*"(\d{3,10})",\s*"all_codes":\s*\[([^\]]*)\]\}/;
+  const ORDINALS = ["1º", "2º", "3º", "4º", "5º"];
 
   const defaults = {
     seconds: 30,
@@ -47,7 +48,10 @@
     <div id="fp-body">
       <div class="fp-section">
         <div class="fp-label">Código &middot; 1 clique copia</div>
-        <div id="fp-code" class="fp-empty">aguardando código...</div>
+        <div id="fp-code-row">
+          <div id="fp-code" class="fp-empty">aguardando código...</div>
+          <div id="fp-code-pos" class="fp-hidden-pos"></div>
+        </div>
         <div id="fp-gmail" class="fp-empty">sem gmail</div>
       </div>
       <div class="fp-section">
@@ -80,6 +84,7 @@
     header: panel.querySelector("#fp-header"),
     min: panel.querySelector("#fp-min"),
     code: panel.querySelector("#fp-code"),
+    codePos: panel.querySelector("#fp-code-pos"),
     gmail: panel.querySelector("#fp-gmail"),
     urlInput: panel.querySelector("#fp-url-input"),
     seconds: panel.querySelector("#fp-seconds"),
@@ -168,14 +173,27 @@
       } catch (e) {}
     }
     const code = match ? match[1] : null;
+    const allCodesRaw = match ? match[2] : "";
     if (code !== lastCode) {
       lastCode = code;
       if (code) {
         els.code.textContent = code;
         els.code.classList.remove("fp-empty");
+
+        const list = [...allCodesRaw.matchAll(/"(\d+)"/g)].map((m) => m[1]);
+        const idx = list.indexOf(code);
+        if (idx !== -1 && idx < ORDINALS.length) {
+          els.codePos.textContent = ORDINALS[idx];
+          els.codePos.classList.remove("fp-hidden-pos");
+        } else {
+          els.codePos.textContent = "";
+          els.codePos.classList.add("fp-hidden-pos");
+        }
       } else {
         els.code.textContent = "aguardando código...";
         els.code.classList.add("fp-empty");
+        els.codePos.textContent = "";
+        els.codePos.classList.add("fp-hidden-pos");
       }
     }
   }

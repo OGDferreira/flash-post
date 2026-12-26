@@ -38,6 +38,10 @@
   font-size: 10px; text-transform: uppercase; letter-spacing: .6px; color: #7a8292; margin-bottom: 4px;
 }
 
+#fp-code-row {
+  position: relative;
+}
+
 #fp-code {
   font-size: 30px;
   font-weight: 800;
@@ -51,6 +55,21 @@
   color: #58e08a;
   transition: background .15s, transform .08s;
 }
+
+#fp-code-pos {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  background: #58e08a;
+  color: #0c0d10;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1;
+  padding: 3px 6px;
+  border-radius: 999px;
+  letter-spacing: .3px;
+}
+#fp-code-pos.fp-hidden-pos { display: none; }
 #fp-code:hover { background: #171a22; }
 #fp-code:active { transform: scale(.97); }
 #fp-code.fp-empty { color: #55606e; font-size: 14px; font-weight: 500; letter-spacing: normal; }
