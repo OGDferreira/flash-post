@@ -6,7 +6,7 @@
 
   const STORE_KEY_BASE = "fp_state_v1";
   let STORE_KEY = STORE_KEY_BASE; // overwritten with a per-tab key once the tab id is known
-  const CODE_RE = /\{"status":\s*\d+,\s*"code":\s*"\d{3,10}",\s*"all_codes":\s*\[([^\]]*)\]\}/;
+  const CODE_RE = /\{"status":\s*\d+,\s*"code":\s*"(\d{3,10})",\s*"all_codes":\s*\[([^\]]*)\]\}/;
 
   const defaults = {
     seconds: 30,
@@ -183,10 +183,11 @@
         match = CODE_RE.exec(document.documentElement.innerHTML || "");
       } catch (e) {}
     }
-    const allCodesRaw = match ? match[1] : "";
+    const code = match ? match[1] : null; // "code" é sempre o mais recente, independente da ordem de all_codes
+    const allCodesRaw = match ? match[2] : "";
     const list = [...allCodesRaw.matchAll(/"(\d+)"/g)].map((m) => m[1]);
-    const code = list.length ? list[0] : null; // all_codes[0] = sempre o mais recente
-    const position = list.length; // quantos códigos já chegaram: 1º, 2º, 3º...
+    const idx = code ? list.indexOf(code) : -1;
+    const position = idx !== -1 ? idx + 1 : list.length; // posição do código atual dentro de all_codes
     if (code !== lastCode) {
       lastCode = code;
       if (code) {
