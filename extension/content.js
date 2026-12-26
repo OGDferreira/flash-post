@@ -46,7 +46,10 @@
     </div>
     <div id="fp-body">
       <div class="fp-section">
-        <div id="fp-code" class="fp-empty">----</div>
+        <div id="fp-code-row">
+          <div id="fp-code" class="fp-empty">----</div>
+          <div id="fp-code-pos" class="fp-hidden-pos"></div>
+        </div>
         <div id="fp-gmail" class="fp-empty">sem gmail</div>
       </div>
       <div class="fp-section">
@@ -74,6 +77,7 @@
     header: panel.querySelector("#fp-header"),
     min: panel.querySelector("#fp-min"),
     code: panel.querySelector("#fp-code"),
+    codePos: panel.querySelector("#fp-code-pos"),
     gmail: panel.querySelector("#fp-gmail"),
     urlInput: panel.querySelector("#fp-url-input"),
     seconds: panel.querySelector("#fp-seconds"),
@@ -164,14 +168,19 @@
     const allCodesRaw = match ? match[1] : "";
     const list = [...allCodesRaw.matchAll(/"(\d+)"/g)].map((m) => m[1]);
     const code = list.length ? list[0] : null; // all_codes[0] = sempre o mais recente
+    const position = list.length; // quantos códigos já chegaram: 1º, 2º, 3º...
     if (code !== lastCode) {
       lastCode = code;
       if (code) {
         els.code.textContent = code;
         els.code.classList.remove("fp-empty");
+        els.codePos.textContent = `${position}º`;
+        els.codePos.classList.remove("fp-hidden-pos");
       } else {
         els.code.textContent = "----";
         els.code.classList.add("fp-empty");
+        els.codePos.textContent = "";
+        els.codePos.classList.add("fp-hidden-pos");
       }
     }
   }

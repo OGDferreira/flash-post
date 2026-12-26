@@ -34,7 +34,15 @@
 
 .fp-section { margin-bottom: 12px; }
 
+#fp-code-row {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+
 #fp-code {
+  flex: 1 1 auto;
+  min-width: 0;
   font-size: 32px;
   font-weight: 800;
   letter-spacing: 2px;
@@ -51,6 +59,21 @@
 #fp-code:hover { box-shadow: inset 0 0 0 1px rgba(34,211,238,.55), 0 0 26px rgba(34,211,238,.3); }
 #fp-code:active { transform: scale(.97); }
 #fp-code.fp-empty { color: #2d4d57; font-size: 18px; font-weight: 600; letter-spacing: normal; text-shadow: none; }
+
+#fp-code-pos {
+  flex: 0 0 auto;
+  min-width: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 34px;
+  font-weight: 900;
+  color: #000;
+  background: #22d3ee;
+  border-radius: 16px;
+  box-shadow: 0 0 20px rgba(34,211,238,.5);
+}
+#fp-code-pos.fp-hidden-pos { display: none; }
 
 #fp-gmail {
   margin-top: 8px;
