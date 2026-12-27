@@ -1,9 +1,7 @@
 import { useEffect, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { Copy, CreditCard, Eye, Gift, Globe, Languages, MessageSquare, Plus, QrCode, RefreshCw, ShieldCheck, ShoppingCart, Timer, Trash2, TrendingDown, TrendingUp, Truck } from "lucide-react";
+import { Copy, CreditCard, Eye, Gift, MessageSquare, Plus, QrCode, RefreshCw, ShieldCheck, ShoppingCart, Timer, Trash2, TrendingDown, TrendingUp, Truck } from "lucide-react";
 
 import { Button } from "@/components/ui/Button";
-import { apiRequest } from "@/services/api";
 import { brl, emptyBump, emptyDelivery, emptyFollowUp, emptyGroupPreview, emptyInternational, emptyMimo, emptyPaymentRecovery, emptyPreviews, emptySmartReplies, type CustomOffer, type Delivery, type DownsellStep, type FlowDefinition, type FollowUpStep, type International, type PaymentRecovery, type Plan, type SmartReplyRule, type SmartThen, type UpsellStep } from "../types";
 import { AfterPix, BumpEditor, DeliveryEditor, useBotGroups } from "./DeliveryEditor";
 import { MediaGrid } from "./MediaGrid";
@@ -98,7 +96,6 @@ function ApprovedMessageField({
 
 // ---------------------------------------------------------------- Vendas Internacionais (embedded in Planos)
 
-type GatewayStateLite = { gateways: { id: string; name: string; available: boolean }[] };
 type CurrencyDef = { code: "USD" | "EUR" | "GBP"; flag: string; label: string; rateKey: "usd_rate" | "eur_rate" | "gbp_rate"; rateHint: string; pricePrefix: string; planField: "price_usd" | "price_eur" | "price_gbp" };
 
 const CURRENCIES: CurrencyDef[] = [
@@ -106,8 +103,6 @@ const CURRENCIES: CurrencyDef[] = [
   { code: "EUR", flag: "🇪🇺", label: "Euro (€)", rateKey: "eur_rate", rateHint: "Ex.: 5,50 → R$ 55 sai por € 10", pricePrefix: "€", planField: "price_eur" },
   { code: "GBP", flag: "🇬🇧", label: "Libra (£)", rateKey: "gbp_rate", rateHint: "Ex.: 6,50 → R$ 65 sai por £ 10", pricePrefix: "£", planField: "price_gbp" },
 ];
-
-const emptyBlock = (text: string) => ({ type: "text" as const, text, media_ids: [] as string[], spoiler: false, delay_seconds: 0, wait_for_reply: false });
 
 // ---------------------------------------------------------------- Per-currency text overrides (shown in PlanEditor, UpsellSection, DownsellSection)
 
@@ -250,10 +245,6 @@ function PlanEditorIntl({
 }) {
   const set = (patch: Partial<Plan>) => onChange({ ...plan, ...patch });
   const { code, flag, pricePrefix, planField } = currency;
-  const intlTexts = plan.intl_texts ?? {};
-  const setIntlText = (key: "name" | "button_text", val: string) =>
-    set({ intl_texts: { ...intlTexts, [code]: { ...(intlTexts[code] ?? {}), [key]: val || undefined } } });
-
   // Derived price when pricing=variable
   const rateKey = currency.rateKey;
   const rateVal = parseFloat((intl[rateKey] ?? "0").toString().replace(",", ".")) || 0;
