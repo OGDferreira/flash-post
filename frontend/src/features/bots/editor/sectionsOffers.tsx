@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Copy, CreditCard, Eye, Gift, Globe, Languages, MessageSquare, Plus, QrCode, RefreshCw, ShieldCheck, ShoppingCart, Timer, Trash2, TrendingDown, TrendingUp, Truck } from "lucide-react";
 
@@ -439,14 +439,126 @@ function PlanEditor({ plan, onChange, hasDefaultBump, intl }: { plan: Plan; onCh
   );
 }
 
+// ---------------------------------------------------------------- Plan editor — foreign-currency tab (name/price/button overrides)
+
+function PlanEditorIntl({
+  plan,
+  currency,
+  intl,
+  onChange,
+}: {
+  plan: Plan;
+  currency: CurrencyDef;
+  intl: International;
+  onChange: (next: Plan) => void;
+}) {
+  const set = (patch: Partial<Plan>) => onChange({ ...plan, ...patch });
+  const { code, flag, pricePrefix, planField } = currency;
+  const intlTexts = plan.intl_texts ?? {};
+  const setIntlText = (key: "name" | "button_text", val: string) =>
+    set({ intl_texts: { ...intlTexts, [code]: { ...(intlTexts[code] ?? {}), [key]: val || undefined } } });
+
+  // Derived price when pricing=variable
+  const rateKey = currency.rateKey;
+  const rateVal = parseFloat((intl[rateKey] ?? "0").toString().replace(",", ".")) || 0;
+  const brlVal = parseFloat((plan.price ?? "0").toString().replace(",", ".")) || 0;
+  const derivedPrice = rateVal > 0 ? (brlVal / rateVal).toFixed(2) : null;
+
+  return (
+    <div className="space-y-3">
+      {!intl.translate && (
+        <>
+          <Field label={`${flag} Nome do plano (${code})`} hint="Vazio = usa o nome em português">
+            <input
+              className="field"
+              maxLength={60}
+              placeholder={plan.name}
+              value={intlTexts[code]?.name ?? ""}
+              onChange={(e) => setIntlText("name", e.target.value)}
+            />
+          </Field>
+          <Field label={`${flag} Texto do botão (${code})`} hint="Vazio = usa o botão em português">
+            <input
+              className="field"
+              maxLength={64}
+              placeholder={plan.button_text ?? `${plan.name} · ${pricePrefix} ${intl.pricing === "fixed" ? (plan[planField] ?? "?") : (derivedPrice ?? "?")}`}
+              value={intlTexts[code]?.button_text ?? ""}
+              onChange={(e) => setIntlText("button_text", e.target.value)}
+            />
+          </Field>
+        </>
+      )}
+      {intl.pricing === "fixed" ? (
+        <Field label={`${flag} Preço em ${pricePrefix}`}>
+          <span className="flex items-center gap-1 text-sm text-muted">
+            {pricePrefix}
+            <input
+              aria-label={`Preço em ${pricePrefix}`}
+              className="field !w-28"
+              inputMode="decimal"
+              placeholder="0.00"
+              value={(plan[planField] as string | null) ?? ""}
+              onChange={(e) =>
+                set({ [planField]: e.target.value.replace(/[^\d.,]/g, "") || null } as Partial<Plan>)
+              }
+            />
+          </span>
+        </Field>
+      ) : (
+        <p className="text-xs text-muted">
+          Preço calculado pela cotação: {brl(plan.price || 0)} ÷ cotação → {derivedPrice ? `${pricePrefix} ${derivedPrice}` : "configure a cotação acima"}
+        </p>
+      )}
+    </div>
+  );
+}
+
 export function PlansSection({ draft, set }: SectionProps) {
   const { open, toggle, setOpen } = useOpen();
+  const [currencyTab, setCurrencyTab] = useState<"BRL" | "USD" | "EUR" | "GBP">("BRL");
+
+  const gateways = useQuery({
+    queryKey: ["payment-gateways"],
+    queryFn: () => apiRequest<GatewayStateLite>("/api/payment-gateways"),
+    retry: false,
+  });
+  const stripe = gateways.data?.gateways.find((item) => item.id === "stripe");
+  const stripeReady = Boolean(stripe?.available);
+
+  const intl = draft.international ?? emptyInternational();
+  const setIntl = (patch: Partial<International>) => set({ international: { ...intl, ...patch } });
+  const toggleIntl = (on: boolean) =>
+    setIntl(on ? { enabled: true, currencies: intl.currencies.length ? intl.currencies : ["USD"] } : { enabled: false });
+  const toggleCurrency = (code: "USD" | "EUR" | "GBP", on: boolean) => {
+    const next = on ? [...intl.currencies.filter((c) => c !== code), code] : intl.currencies.filter((c) => c !== code);
+    setIntl({ currencies: next as ("USD" | "EUR" | "GBP")[] });
+  };
+  const setPlanPrice = (index: number, field: "price_usd" | "price_eur" | "price_gbp", raw: string) =>
+    set({ plans: draft.plans.map((plan, i) => (i === index ? { ...plan, [field]: raw.replace(/[^\d.,]/g, "") || null } : plan)) });
+
+  const [openWelcome, setOpenWelcome] = useState<string | null>(null);
+  const welcomeText = (code: "USD" | "EUR" | "GBP") => intl.welcomes[code]?.[0]?.text ?? "";
+  const setWelcomeText = (code: "USD" | "EUR" | "GBP", text: string) =>
+    setIntl({ welcomes: { ...intl.welcomes, [code]: text ? [emptyBlock(text)] : [] } });
+
+  const enabledCurrencies = CURRENCIES.filter((c) => intl.currencies.includes(c.code));
+
+  // Reset to BRL if the selected currency tab becomes inactive
+  useEffect(() => {
+    if (currencyTab !== "BRL" && (!intl.enabled || !intl.currencies.includes(currencyTab as "USD" | "EUR" | "GBP"))) {
+      setCurrencyTab("BRL");
+    }
+  }, [intl.enabled, intl.currencies, currencyTab]);
+
   const setPlan = (index: number, plan: Plan) => set({ plans: draft.plans.map((item, i) => (i === index ? plan : item)) });
   const newPlan = (base?: Plan): Plan => ({
     ...(base ?? { name: "Plano mensal", price: "29.90", duration_days: 30, button_text: null, button_style: "default", delivery: null, bump_mode: "default", order_bump: null }),
     id: `p${Date.now().toString(36)}`,
     name: base ? `${base.name} (cópia)`.slice(0, 60) : "Plano mensal",
   });
+
+  const activeCurrencyDef = CURRENCIES.find((c) => c.code === currencyTab);
+
   return (
     <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_380px] xl:items-start [&>*]:min-w-0">
     <Panel
@@ -455,45 +567,234 @@ export function PlansSection({ draft, set }: SectionProps) {
       description="Cada plano vira um botão. O mínimo do Pix é R$ 1,00."
       aside={<span className="text-xs text-muted">{draft.plans.length}/10</span>}
     >
-      <p className="text-xs text-muted">Segure e arraste o ⋮⋮ para mudar a ordem dos botões no bot.</p>
-      <SortableList
-        getKey={(plan) => plan.id}
-        items={draft.plans}
-        onDragStart={() => setOpen(null)}
-        onReorder={(plans) => set({ plans })}
-        render={(plan, index, handle) => (
-          <Collapsible
-            leading={handle}
-            open={open === index}
-            onToggle={() => toggle(index)}
-            title={plan.name || "Sem nome"}
-            subtitle={`${brl(plan.price || 0)} · ${durationLabel(plan.duration_days)} · ${plan.delivery ? "Entrega própria" : "Entrega padrão"}`}
-            actions={
-              <StepActions
-                canCopy={draft.plans.length < 10}
-                onCopy={() => set({ plans: [...draft.plans, newPlan(plan)] })}
-                onRemove={() => set({ plans: draft.plans.filter((_, i) => i !== index) })}
-              />
-            }
-          >
-            <PlanEditor hasDefaultBump={Boolean(draft.order_bump)} plan={plan} onChange={(next) => setPlan(index, next)} intl={draft.international} />
-          </Collapsible>
-        )}
-      />
-      <Button
-        disabled={draft.plans.length >= 10}
-        onClick={() => {
-          set({ plans: [...draft.plans, newPlan()] });
-          setOpen(draft.plans.length);
-        }}
-        size="sm"
-      >
-        <Plus size={14} /> Adicionar plano
-      </Button>
+      {/* Internacional toggle */}
+      {stripeReady && (
+        <div className="flex items-start justify-between gap-3 rounded-xl border border-line-soft p-3">
+          <span className="min-w-0">
+            <span className="flex items-center gap-2 text-sm font-medium text-fg">
+              <Globe size={15} /> Vendas Internacionais
+            </span>
+            <span className="mt-0.5 block text-xs leading-5 text-muted">
+              Venda no cartão (Stripe) em dólar, euro ou libra.
+            </span>
+          </span>
+          <Switch checked={intl.enabled} onChange={toggleIntl} label="Ativar vendas internacionais" />
+        </div>
+      )}
+      {!stripeReady && gateways.data && (
+        <p className="rounded-xl border border-warning/40 bg-warning/10 px-3 py-2 text-xs leading-5 text-warning">
+          Para vender internacionalmente, o administrador precisa liberar <b>Vendas Internacionais</b> em Gateways de pagamento.
+        </p>
+      )}
 
+      {/* Currency config (shown when internacional active) */}
+      {stripeReady && intl.enabled && (
+        <div className="space-y-3 rounded-xl border border-brand/20 bg-brand-soft/30 p-3">
+          <Field label="Moedas aceitas">
+            <div className="flex flex-wrap gap-2">
+              {CURRENCIES.map(({ code, flag, label }) => {
+                const checked = intl.currencies.includes(code);
+                return (
+                  <button
+                    key={code}
+                    type="button"
+                    role="checkbox"
+                    aria-checked={checked}
+                    onClick={() => toggleCurrency(code, !checked)}
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${checked ? "border-brand bg-brand-soft text-accent" : "border-line text-muted hover:border-brand"}`}
+                  >
+                    {flag} {label}
+                  </button>
+                );
+              })}
+            </div>
+          </Field>
+
+          {enabledCurrencies.length > 0 && (
+            <Field label="Preço no cartão">
+              <div className="grid gap-2 sm:grid-cols-2">
+                {(
+                  [
+                    ["variable", "Converter do BRL", "Usa o preço em reais e converte pela cotação."],
+                    ["fixed", "Preço fixo", "Você define o valor em cada moeda por plano."],
+                  ] as const
+                ).map(([value, title, desc]) => (
+                  <button
+                    aria-checked={intl.pricing === value}
+                    className={`rounded-xl border p-3 text-left ${intl.pricing === value ? "border-brand bg-brand-soft" : "border-line hover:border-brand"}`}
+                    key={value}
+                    onClick={() => setIntl({ pricing: value })}
+                    role="radio"
+                    type="button"
+                  >
+                    <span className="block text-sm font-medium text-fg">{title}</span>
+                    <span className="mt-0.5 block text-xs text-muted">{desc}</span>
+                  </button>
+                ))}
+              </div>
+            </Field>
+          )}
+
+          {intl.pricing === "variable" && enabledCurrencies.length > 0 && (
+            <div className="space-y-2">
+              {enabledCurrencies.map(({ code, flag, rateKey, rateHint, pricePrefix }) => (
+                <Field key={code} label={`${flag} Cotação (R$ por ${pricePrefix} 1)`} hint={rateHint}>
+                  <input
+                    className="field !w-40"
+                    inputMode="decimal"
+                    value={intl[rateKey]}
+                    onChange={(event) => setIntl({ [rateKey]: event.target.value.replace(/[^\d.,]/g, "") } as Parameters<typeof setIntl>[0])}
+                  />
+                </Field>
+              ))}
+            </div>
+          )}
+
+          <div className="flex items-start justify-between gap-3">
+            <span className="min-w-0">
+              <span className="flex items-center gap-2 text-sm font-medium text-fg">
+                <Languages size={15} /> Tradução automática
+              </span>
+              <span className="mt-0.5 block text-xs leading-5 text-muted">
+                Traduz a copy do funil para o idioma do lead. Quem estiver em português recebe o texto original.
+              </span>
+            </span>
+            <Switch checked={intl.translate} onChange={(on) => setIntl({ translate: on })} label="Ativar tradução automática" />
+          </div>
+
+          {!intl.translate && enabledCurrencies.length > 0 && (
+            <div className="space-y-2">
+              <p className="text-sm font-medium text-fg">Boas-vindas por país</p>
+              {enabledCurrencies.map(({ code, flag, label }) => (
+                <Collapsible
+                  key={code}
+                  open={openWelcome === code}
+                  onToggle={() => setOpenWelcome(openWelcome === code ? null : code)}
+                  title={`${flag} ${label}`}
+                  subtitle={welcomeText(code) ? "Personalizado" : "Usando o padrão"}
+                >
+                  <RichTextEditor
+                    label={`Boas-vindas para ${flag} ${label}`}
+                    rows={4}
+                    value={welcomeText(code)}
+                    onChange={(text) => setWelcomeText(code, text)}
+                  />
+                  {welcomeText(code) && (
+                    <button className="mt-1 text-xs text-danger hover:underline" type="button" onClick={() => setWelcomeText(code, "")}>
+                      Remover
+                    </button>
+                  )}
+                </Collapsible>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Currency tab switcher */}
+      {stripeReady && intl.enabled && enabledCurrencies.length > 0 && (
+        <div className="flex gap-1 flex-wrap">
+          <button
+            type="button"
+            onClick={() => setCurrencyTab("BRL")}
+            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${currencyTab === "BRL" ? "border-brand bg-brand-soft text-accent" : "border-line text-muted hover:border-brand"}`}
+          >
+            🇧🇷 BRL
+          </button>
+          {enabledCurrencies.map(({ code, flag }) => (
+            <button
+              key={code}
+              type="button"
+              onClick={() => setCurrencyTab(code)}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${currencyTab === code ? "border-brand bg-brand-soft text-accent" : "border-line text-muted hover:border-brand"}`}
+            >
+              {flag} {code}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* Plan list — BRL tab */}
+      {currencyTab === "BRL" && (
+        <>
+          <p className="text-xs text-muted">Segure e arraste o ⋮⋮ para mudar a ordem dos botões no bot.</p>
+          <SortableList
+            getKey={(plan) => plan.id}
+            items={draft.plans}
+            onDragStart={() => setOpen(null)}
+            onReorder={(plans) => set({ plans })}
+            render={(plan, index, handle) => (
+              <Collapsible
+                leading={handle}
+                open={open === index}
+                onToggle={() => toggle(index)}
+                title={plan.name || "Sem nome"}
+                subtitle={`${brl(plan.price || 0)} · ${durationLabel(plan.duration_days)} · ${plan.delivery ? "Entrega própria" : "Entrega padrão"}`}
+                actions={
+                  <StepActions
+                    canCopy={draft.plans.length < 10}
+                    onCopy={() => set({ plans: [...draft.plans, newPlan(plan)] })}
+                    onRemove={() => set({ plans: draft.plans.filter((_, i) => i !== index) })}
+                  />
+                }
+              >
+                <PlanEditor hasDefaultBump={Boolean(draft.order_bump)} plan={plan} onChange={(next) => setPlan(index, next)} intl={draft.international} />
+              </Collapsible>
+            )}
+          />
+          <Button
+            disabled={draft.plans.length >= 10}
+            onClick={() => {
+              set({ plans: [...draft.plans, newPlan()] });
+              setOpen(draft.plans.length);
+            }}
+            size="sm"
+          >
+            <Plus size={14} /> Adicionar plano
+          </Button>
+        </>
+      )}
+
+      {/* Plan list — foreign currency tab */}
+      {currencyTab !== "BRL" && activeCurrencyDef && (
+        <div className="space-y-2">
+          <p className="text-xs text-muted">
+            Visualizando como o lead em {activeCurrencyDef.flag} {activeCurrencyDef.label} vê os planos.
+            {intl.translate ? " Tradução automática ativa — textos serão traduzidos pelo idioma do Telegram." : " Preencha os campos para personalizar o texto."}
+          </p>
+          {draft.plans.map((plan, index) => {
+            const intlName = plan.intl_texts?.[activeCurrencyDef.code]?.name;
+            return (
+              <Collapsible
+                key={plan.id}
+                open={open === index}
+                onToggle={() => toggle(index)}
+                title={intlName || plan.name || "Sem nome"}
+                subtitle={(() => {
+                  const pf = activeCurrencyDef.planField;
+                  if (intl.pricing === "fixed") {
+                    const v = plan[pf] as string | null;
+                    return v ? `${activeCurrencyDef.pricePrefix} ${v}` : `${activeCurrencyDef.pricePrefix} —`;
+                  }
+                  const rate = parseFloat((intl[activeCurrencyDef.rateKey] ?? "0").toString().replace(",", ".")) || 0;
+                  const price = parseFloat((plan.price ?? "0").toString().replace(",", ".")) || 0;
+                  return rate > 0 ? `${activeCurrencyDef.pricePrefix} ${(price / rate).toFixed(2)}` : `${activeCurrencyDef.pricePrefix} —`;
+                })()}
+                actions={<span />}
+              >
+                <PlanEditorIntl
+                  plan={plan}
+                  currency={activeCurrencyDef}
+                  intl={intl}
+                  onChange={(next) => setPlan(index, next)}
+                />
+              </Collapsible>
+            );
+          })}
+        </div>
+      )}
     </Panel>
     <DefaultDeliveryPanel draft={draft} set={set} />
-    <InternacionalControls draft={draft} set={set} />
     </div>
   );
 }

@@ -21,6 +21,7 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from app.auth.dependencies import AuthenticatedUser, DbSession, OwnerAccess, SuperAdminUser, require_csrf
 from app.bots import ab_tests, atenaspay, engine, nexuspag, portable, smokepay, stripe_gateway
+from app.bots import translate as translate_svc
 from app.bots.flow_schema import FlowDefinition, Offer, UpsellStep, default_flow
 from app.bots.telegram import TelegramClient, TelegramError
 from app.core.config import get_settings
@@ -1266,6 +1267,24 @@ async def delete_flow(flow_id: uuid.UUID, access: OwnerAccess, db: DbSession) ->
     await db.execute(delete(TgCampaign).where(TgCampaign.flow_id == flow.id))
     await db.delete(flow)
     await db.commit()
+
+
+# ---------------------------------------------------------------- translate preview
+
+
+class _TranslatePreviewIn(BaseModel):
+    texts: list[str]
+    target: str  # 2-letter lang code, e.g. "en", "fr"
+
+
+@router.post("/translate-preview", dependencies=csrf)
+async def translate_preview(_access: OwnerAccess, body: _TranslatePreviewIn) -> dict:
+    import asyncio
+    if not translate_svc.configured():
+        return {"texts": body.texts}
+    target = translate_svc.lang_of(body.target) or body.target
+    results = await asyncio.gather(*[translate_svc.translate(t, target) for t in body.texts])
+    return {"texts": list(results)}
 
 
 # ---------------------------------------------------------------- media
