@@ -212,9 +212,9 @@ export function simulate(flow: FlowDefinition, actions: string[], currency: SimC
   };
 
   const deliver = (delivery: Delivery | null | undefined, name: string, amount: number) => {
-    if (!delivery || delivery.type === “upsell”) return;
-    note(`📦 Entrega de “${name}”`);
-    const text = fill(delivery.text, { “{plano}”: name, “{valor}”: fmt(amount) });
+    if (!delivery || delivery.type === "upsell") return;
+    note(`📦 Entrega de "${name}"`);
+    const text = fill(delivery.text, { "{plano}": name, "{valor}": fmt(amount) });
     if (delivery.type === "group") {
       bot({
         text: text || "🔓 Seu acesso foi liberado!",
@@ -382,7 +382,7 @@ export function simulate(flow: FlowDefinition, actions: string[], currency: SimC
       st.bumpPlan = null;
     } else if (action === "check") {
       user(labelOf(action));
-      note(`Aviso do Telegram: “${flow.payment.pending_text}”`);
+      note(`Aviso do Telegram: "${flow.payment.pending_text}"`);
     } else if (action === "pay" && st.order && st.stage === "pix") {
       paid(st.order);
     } else if (action === "expire" && st.order && st.stage === "pix") {
