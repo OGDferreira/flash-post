@@ -73,6 +73,7 @@ const AdminSubscriptionsPage = lazyPage(() => import("@/pages/admin/AdminSubscri
 const LinksPage = lazyPage(() => import("@/pages/LinksPage"), "LinksPage");
 const AdminUsersPage = lazyPage(() => import("@/pages/admin/AdminUsersPage"), "AdminUsersPage");
 const AdminWorkspacesPage = lazyPage(() => import("@/pages/admin/AdminWorkspacesPage"), "AdminWorkspacesPage");
+const AdminDevilPostPage = lazyPage(() => import("@/pages/admin/AdminDevilPostPage"), "AdminDevilPostPage");
 
 const DashboardPage = lazyPage(() => import("@/pages/DashboardPage"), "DashboardPage");
 const PartnerDashboardPage = lazyPage(() => import("@/pages/PartnerDashboardPage"), "PartnerDashboardPage");
@@ -185,6 +186,7 @@ export default function App() {
                 <Route path="/admin/awards" element={<AdminAwardsPage />} />
                 <Route path="/admin/notifications" element={<AdminNotificationsPage />} />
                 <Route path="/admin/partner-wallets" element={<AdminPartnerWalletsPage />} />
+                <Route path="/admin/devilpost" element={<AdminDevilPostPage />} />
               </Route>
             </Route>
           </Route>
