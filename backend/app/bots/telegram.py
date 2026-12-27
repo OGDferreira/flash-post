@@ -101,6 +101,23 @@ async def _translate_out(text: str | None) -> str | None:
     return await translate.translate(text, target)
 
 
+async def _translate_markup(markup: dict | None) -> dict | None:
+    """Translate the ``text`` of every inline keyboard button that is not a URL button."""
+    if not markup or not translate_target.get():
+        return markup
+    rows = []
+    for row in markup.get("inline_keyboard", []):
+        new_row = []
+        for btn in row:
+            if isinstance(btn, dict) and "text" in btn and "url" not in btn:
+                translated = await _translate_out(btn["text"])
+                new_row.append({**btn, "text": translated or btn["text"]})
+            else:
+                new_row.append(btn)
+        rows.append(new_row)
+    return {"inline_keyboard": rows}
+
+
 @dataclass
 class TelegramError(Exception):
     method: str
@@ -184,6 +201,7 @@ class TelegramClient:
     # --- messages ---
     async def send_message(self, chat_id: int, text: str, reply_markup: dict | None = None, protect: bool = False) -> dict:
         text = await _translate_out(text) or text
+        reply_markup = await _translate_markup(reply_markup)
         return await self.call(
             "sendMessage",
             {
