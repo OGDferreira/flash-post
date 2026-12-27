@@ -45,7 +45,7 @@ export function AdminDevilPostPage() {
     mutationFn: () =>
       apiRequest<DevilPostConfig>("/api/admin/devilpost", {
         method: "PUT",
-        json: {
+        body: {
           enabled: form.enabled,
           api_url: form.api_url || null,
           api_key: form.api_key || null,
