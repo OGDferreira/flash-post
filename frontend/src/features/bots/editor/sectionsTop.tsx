@@ -192,8 +192,112 @@ export function WelcomeSection({ draft, set }: SectionProps) {
   const [openBlock, setOpenBlock] = useState<number | null>(null);
   const setBlock = (index: number, block: Block) => set({ welcome: draft.welcome.map((item, i) => (i === index ? block : item)) });
 
+  const [currencyTab, setCurrencyTab] = useState<"BRL" | "USD" | "EUR" | "GBP">("BRL");
+  const intl = draft.international ?? emptyInternational();
+  const setIntl = (patch: Partial<International>) => set({ international: { ...intl, ...patch } });
+  const toggleIntl = (on: boolean) =>
+    setIntl(on ? { enabled: true, currencies: intl.currencies.length ? intl.currencies : ["USD"] } : { enabled: false });
+  const toggleCurrency = (code: "USD" | "EUR" | "GBP", on: boolean) => {
+    const next = on ? [...intl.currencies.filter((c) => c !== code), code] : intl.currencies.filter((c) => c !== code);
+    setIntl({ currencies: next as ("USD" | "EUR" | "GBP")[] });
+  };
+  const enabledCurrencies = CURRENCIES.filter((c) => intl.currencies.includes(c.code));
+  const welcomeText = (code: "USD" | "EUR" | "GBP") => intl.welcomes[code]?.[0]?.text ?? "";
+  const setWelcomeText = (code: "USD" | "EUR" | "GBP", text: string) =>
+    setIntl({ welcomes: { ...intl.welcomes, [code]: text ? [emptyBlock(text)] : [] } });
+  const activeCurrencyDef = CURRENCIES.find((c) => c.code === currencyTab);
+
   return (
     <div className="space-y-4">
+      <Panel
+        icon={<Globe size={18} />}
+        title="Vendas Internacionais"
+        description="Configure boas-vindas por idioma para leads de outros países."
+        aside={<Switch checked={intl.enabled} label="Internacional" onChange={toggleIntl} />}
+      >
+        {intl.enabled && (
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <p className="text-xs font-medium text-muted">Moedas ativas</p>
+              {CURRENCIES.map((c) => (
+                <label className="flex items-center gap-2 text-sm" key={c.code}>
+                  <input type="checkbox" checked={intl.currencies.includes(c.code)} onChange={(e) => toggleCurrency(c.code, e.target.checked)} />
+                  <span>{c.flag} {c.label}</span>
+                </label>
+              ))}
+            </div>
+            {enabledCurrencies.length > 0 && (
+              <div className="space-y-3">
+                <div className="space-y-1">
+                  <p className="text-xs font-medium text-muted">Preços</p>
+                  <div className="flex gap-3 flex-wrap">
+                    <label className="flex items-center gap-1.5 text-sm">
+                      <input type="radio" name="intl-pricing" checked={intl.pricing === "variable"} onChange={() => setIntl({ pricing: "variable" })} /> Baseado na taxa de câmbio
+                    </label>
+                    <label className="flex items-center gap-1.5 text-sm">
+                      <input type="radio" name="intl-pricing" checked={intl.pricing === "fixed"} onChange={() => setIntl({ pricing: "fixed" })} /> Preços fixos por moeda
+                    </label>
+                  </div>
+                </div>
+                {intl.pricing === "variable" && (
+                  <div className="grid gap-2 sm:grid-cols-3">
+                    {enabledCurrencies.map((c) => (
+                      <Field key={c.code} label={`Taxa ${c.flag} ${c.code}/BRL`} hint={c.rateHint}>
+                        <input className="field" type="text" value={intl[c.rateKey]} onChange={(e) => setIntl({ [c.rateKey]: e.target.value } as Partial<International>)} />
+                      </Field>
+                    ))}
+                  </div>
+                )}
+                <label className="flex items-center justify-between gap-3 rounded-xl border border-line-soft p-3 text-sm text-fg-2">
+                  <span>
+                    Tradução automática
+                    <span className="block text-xs text-muted">Traduz as mensagens do bot automaticamente para o idioma do lead.</span>
+                  </span>
+                  <Switch checked={intl.translate} label="Tradução automática" onChange={(translate) => setIntl({ translate })} />
+                </label>
+              </div>
+            )}
+          </div>
+        )}
+      </Panel>
+
+      {intl.enabled && enabledCurrencies.length > 0 && (
+        <div className="flex gap-1 rounded-xl bg-well p-1">
+          <button
+            className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg py-1.5 text-sm font-medium transition-colors ${currencyTab === "BRL" ? "bg-bg shadow" : "text-muted hover:text-fg-2"}`}
+            onClick={() => setCurrencyTab("BRL")}
+            type="button"
+          >
+            🇧🇷 BRL
+          </button>
+          {enabledCurrencies.map((c) => (
+            <button
+              className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg py-1.5 text-sm font-medium transition-colors ${currencyTab === c.code ? "bg-bg shadow" : "text-muted hover:text-fg-2"}`}
+              key={c.code}
+              onClick={() => setCurrencyTab(c.code)}
+              type="button"
+            >
+              {c.flag} {c.code}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {currencyTab !== "BRL" && activeCurrencyDef && (
+        <Panel
+          icon={<span className="text-base">{activeCurrencyDef.flag}</span>}
+          title={`Boas-vindas — ${activeCurrencyDef.label}`}
+          description={intl.translate ? "A tradução automática está ligada; esta mensagem substitui a automática para este idioma." : "Exibida quando a tradução automática está desligada."}
+        >
+          <RichTextEditor
+            label="Mensagem de boas-vindas"
+            value={welcomeText(currencyTab as "USD" | "EUR" | "GBP")}
+            onChange={(text) => setWelcomeText(currencyTab as "USD" | "EUR" | "GBP", text)}
+          />
+        </Panel>
+      )}
+
+      {currencyTab === "BRL" && <>
       <Panel title="Mídias" description="Enviadas antes da mensagem de boas-vindas (até 3: fotos, vídeos ou áudios).">
         <MediaGrid max={3} value={offer.media_ids} onChange={(media_ids) => setOffer({ media_ids })} />
         <label className="flex items-center justify-between gap-3 text-sm text-fg-2">
@@ -372,6 +476,8 @@ export function WelcomeSection({ draft, set }: SectionProps) {
           <Plus size={14} /> Adicionar mensagem
         </Button>
       </Panel>
+      </>
+      }
     </div>
   );
 }
