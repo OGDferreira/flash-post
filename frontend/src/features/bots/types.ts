@@ -52,6 +52,8 @@ export type Plan = {
   price_usd?: string | null;
   price_eur?: string | null;
   price_gbp?: string | null;
+  /** Per-currency manual text overrides (name/button_text); only used when translate is OFF. */
+  intl_texts?: Partial<Record<"USD" | "EUR" | "GBP", { name?: string; button_text?: string }>>;
   /** Own "payment approved" message; empty/null = use the funnel default. */
   approved_text?: string | null;
   approved_media_ids?: string[];
@@ -116,6 +118,8 @@ export type UpsellStep = {
   approved_text?: string | null;
   approved_media_ids?: string[];
   approved_spoiler?: boolean;
+  /** Per-currency manual text overrides for the message; only used when translate is OFF. */
+  intl_text?: Partial<Record<"USD" | "EUR" | "GBP", string>>;
 };
 
 export type CustomOffer = {
@@ -139,6 +143,8 @@ export type DownsellStep = {
   plan_ids: string[];
   custom_offer: CustomOffer | null;
   button_style: ButtonStyle;
+  /** Per-currency manual text overrides for the message; only used when translate is OFF. */
+  intl_text?: Partial<Record<"USD" | "EUR" | "GBP", string>>;
 };
 
 export type Previews = {

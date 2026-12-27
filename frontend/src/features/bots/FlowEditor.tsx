@@ -11,7 +11,6 @@ import {
   CreditCard,
   Eye,
   Gift,
-  Globe,
   Hand,
   HandCoins,
   MessageSquare,
@@ -30,7 +29,7 @@ import { ErrorState, LoadingState } from "@/components/PageState";
 import { confirmAction } from "@/lib/confirm";
 import { ApiError, apiRequest } from "@/services/api";
 import type { Delivery, DownsellStep, Flow, FlowDefinition, OrderBump } from "./types";
-import { BotsSection, InternationalSection, WelcomeSection, type SectionProps } from "./editor/sectionsTop";
+import { BotsSection, WelcomeSection, type SectionProps } from "./editor/sectionsTop";
 import { useBotApi } from "./editor/apiBase";
 import { FlowSimulator } from "./simulator/FlowSimulator";
 import { FunnelCanvas } from "./simulator/FunnelCanvas";
@@ -53,7 +52,6 @@ type Section = { id: string; label: string; group: string; icon: ComponentType<{
 // Same order and groups as the SharkBot editor's side navigation.
 const allSections: Section[] = [
   { id: "bots", label: "Bots", group: "Estrutura", icon: BotIcon, component: BotsSection },
-  { id: "international", label: "Vendas Internacionais", group: "Estrutura", icon: Globe, component: InternationalSection },
   { id: "welcome", label: "Boas-vindas", group: "Estrutura", icon: Hand, component: WelcomeSection },
   { id: "plans", label: "Planos", group: "Estrutura", icon: Tags, component: PlansSection },
   { id: "upsell", label: "Upsell", group: "Conversão", icon: TrendingUp, component: UpsellSection },
