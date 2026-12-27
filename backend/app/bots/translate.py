@@ -1,8 +1,8 @@
 """Auto-translation of funnel copy via a self-hosted LibreTranslate on the VPS.
 
-Off by default: with no ``LIBRETRANSLATE_URL`` the copy goes out unchanged. It never
-raises — a failed or slow translation falls back to the original text so a sale is
-never blocked by the translator.
+Uses ``http://libretranslate:5000`` by default (the internal Docker service name).
+Set ``LIBRETRANSLATE_URL=""`` to disable. It never raises — a failed or unreachable
+translator falls back to the original text so a sale is never blocked by the translator.
 """
 
 import httpx

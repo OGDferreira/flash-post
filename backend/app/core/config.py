@@ -72,9 +72,11 @@ class Settings(BaseSettings):
     stripe_secret_key: SecretStr | None = None
     stripe_webhook_secret: SecretStr | None = None
     stripe_base_url: str = "https://api.stripe.com"
-    # LibreTranslate (self-hosted on the VPS) for the funnels' auto-translation. Empty = off
-    # (the copy goes out untranslated). On the VPS: http://libretranslate:5000.
-    libretranslate_url: str = ""
+    # LibreTranslate (self-hosted on the VPS) for the funnels' auto-translation.
+    # Defaults to the internal Docker service name used in production.
+    # Set LIBRETRANSLATE_URL="" to disable. In dev without the service the connection
+    # fails fast (DNS/refused) and translate() falls back to the original text.
+    libretranslate_url: str = "http://libretranslate:5000"
     # NexusPag: central account; each workspace is routed through its own subaccount (shop_id).
     nexuspag_api_key: SecretStr | None = None
     nexuspag_webhook_secret: SecretStr | None = None
