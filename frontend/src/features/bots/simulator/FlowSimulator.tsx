@@ -179,9 +179,45 @@ export function FlowSimulator({ flow, onClose }: { flow: FlowDefinition; onClose
     if (currency && !availableCurrencies.includes(currency)) setCurrency(null);
   }, [currency, availableCurrencies]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Translated message texts when translate=ON and foreign currency selected
+  const shouldTranslate = Boolean(intl?.translate && currency);
+  const [translatedTexts, setTranslatedTexts] = useState<string[]>([]);
+  const translationKey = useRef<string>("");
+
+  useEffect(() => {
+    if (!shouldTranslate || !currency) { setTranslatedTexts([]); return; }
+    const botTexts = result.messages
+      .filter((m) => m.from === "bot" && m.text)
+      .map((m) => m.text as string);
+    const key = JSON.stringify({ currency, texts: botTexts });
+    if (translationKey.current === key) return;
+    translationKey.current = key;
+    if (botTexts.length === 0) { setTranslatedTexts([]); return; }
+    const targetLang = currency === "GBP" || currency === "USD" ? "en" : "de";
+    apiRequest<{ texts: string[] }>("/api/bots/translate-preview", {
+      method: "POST",
+      body: JSON.stringify({ texts: botTexts, target: targetLang }),
+    }).then((res) => {
+      if (translationKey.current === key) setTranslatedTexts(res.texts);
+    }).catch(() => { /* silent — show original on failure */ });
+  }, [shouldTranslate, currency, result.messages]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Build messages with translations applied
+  const displayMessages = useMemo((): SimMessage[] => {
+    if (!shouldTranslate || translatedTexts.length === 0) return result.messages;
+    let botIdx = 0;
+    return result.messages.map((m) => {
+      if (m.from === "bot" && m.text) {
+        const translated = translatedTexts[botIdx++];
+        return translated ? { ...m, text: translated } : m;
+      }
+      return m;
+    });
+  }, [result.messages, translatedTexts, shouldTranslate]);
+
   useEffect(() => {
     end.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [result.messages.length]);
+  }, [displayMessages.length]);
   useEffect(() => {
     if (!toast) return;
     const timer = window.setTimeout(() => setToast(null), 1800);
@@ -293,7 +329,7 @@ export function FlowSimulator({ flow, onClose }: { flow: FlowDefinition; onClose
           </div>
         ) : (
           <>
-            {result.messages.map((message, index) => (
+            {displayMessages.map((message, index) => (
               <Bubble key={index} message={message} onCopy={() => setToast("Código Pix copiado (simulado)")} onTap={tap} />
             ))}
             {!flow.plans.length && <p className="text-center text-[11px] text-white/60">Cadastre um plano para testar a compra.</p>}
