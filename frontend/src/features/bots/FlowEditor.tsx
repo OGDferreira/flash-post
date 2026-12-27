@@ -15,6 +15,7 @@ import {
   Hand,
   HandCoins,
   MessageSquare,
+  Network,
   PlayCircle,
   RefreshCw,
   Save,
@@ -32,6 +33,7 @@ import type { Delivery, DownsellStep, Flow, FlowDefinition, OrderBump } from "./
 import { BotsSection, InternationalSection, WelcomeSection, type SectionProps } from "./editor/sectionsTop";
 import { useBotApi } from "./editor/apiBase";
 import { FlowSimulator } from "./simulator/FlowSimulator";
+import { FunnelCanvas } from "./simulator/FunnelCanvas";
 import {
   BumpSection,
   DownsellSection,
@@ -146,6 +148,7 @@ export function FlowEditor({ flowId, onBack }: { flowId: string; onBack: () => v
   // The live preview is docked on the right while editing on desktop; on phones it opens
   // full-screen, so it stays closed there until the user taps "Testar funil".
   const [testing, setTesting] = useState(() => typeof window !== "undefined" && window.matchMedia("(min-width: 1024px)").matches);
+  const [canvas, setCanvas] = useState(false);
   const [bottomPicker, setBottomPicker] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [autoSaveStatus, setAutoSaveStatus] = useState<"idle" | "saving" | "saved">("idle");
@@ -251,6 +254,15 @@ export function FlowEditor({ flowId, onBack }: { flowId: string; onBack: () => v
           <span className={`size-2 rounded-full ${dirty && autoSaveStatus !== "saving" ? "bg-warning" : autoSaveStatus === "saving" || save.isPending ? "bg-accent animate-pulse" : "bg-success"}`} />
           {save.isPending || autoSaveStatus === "saving" ? "Salvando…" : dirty ? "Aguardando…" : "Tudo salvo"}
         </span>
+        <button
+          aria-pressed={canvas}
+          className={`btn-secondary !min-h-11 ${canvas ? "!border-accent !text-accent" : ""}`}
+          onClick={() => setCanvas(!canvas)}
+          title="Ver o funil como mapa visual (canvas)"
+          type="button"
+        >
+          <Network size={16} /> <span className="hidden sm:inline">Canvas</span>
+        </button>
         <button
           aria-pressed={testing}
           className={`btn-secondary !min-h-11 ${testing ? "!border-accent !text-accent" : ""}`}
@@ -360,6 +372,34 @@ export function FlowEditor({ flowId, onBack }: { flowId: string; onBack: () => v
           <div className="fixed inset-0 z-[90] bg-[var(--nm-bg)] p-2 pb-[calc(env(safe-area-inset-bottom)+8px)] pt-[calc(env(safe-area-inset-top)+8px)] lg:inset-auto lg:bottom-4 lg:right-4 lg:top-24 lg:w-[400px] lg:bg-transparent lg:p-0">
             <FlowSimulator flow={draft} onClose={() => setTesting(false)} />
           </div>,
+          document.body,
+        )}
+      {canvas &&
+        createPortal(
+          <FunnelCanvas
+            flow={draft}
+            onClose={() => setCanvas(false)}
+            onNavigate={(sectionId) => {
+              const index = sections.findIndex((s) => s.id === sectionId);
+              if (index >= 0) go(index);
+              setCanvas(false);
+            }}
+            onAddUpsell={() => {
+              const index = sections.findIndex((s) => s.id === "upsell");
+              if (index >= 0) go(index);
+              setCanvas(false);
+            }}
+            onAddDownsell={() => {
+              const index = sections.findIndex((s) => s.id === "downsell");
+              if (index >= 0) go(index);
+              setCanvas(false);
+            }}
+            onAddBump={() => {
+              const index = sections.findIndex((s) => s.id === "bump");
+              if (index >= 0) go(index);
+              setCanvas(false);
+            }}
+          />,
           document.body,
         )}
       {createPortal(
