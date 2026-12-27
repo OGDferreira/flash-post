@@ -193,6 +193,7 @@ export function WelcomeSection({ draft, set }: SectionProps) {
   const setBlock = (index: number, block: Block) => set({ welcome: draft.welcome.map((item, i) => (i === index ? block : item)) });
 
   const [currencyTab, setCurrencyTab] = useState<"BRL" | "USD" | "EUR" | "GBP">("BRL");
+  const [fetchingRates, setFetchingRates] = useState(false);
   const intl = draft.international ?? emptyInternational();
   const setIntl = (patch: Partial<International>) => set({ international: { ...intl, ...patch } });
   const toggleIntl = (on: boolean) =>
@@ -206,6 +207,21 @@ export function WelcomeSection({ draft, set }: SectionProps) {
   const setWelcomeText = (code: "USD" | "EUR" | "GBP", text: string) =>
     setIntl({ welcomes: { ...intl.welcomes, [code]: text ? [emptyBlock(text)] : [] } });
   const activeCurrencyDef = CURRENCIES.find((c) => c.code === currencyTab);
+  const fetchRates = async () => {
+    setFetchingRates(true);
+    try {
+      const rates = await apiRequest<{ usd?: number; eur?: number; gbp?: number }>("/api/bots/exchange-rates");
+      const patch: Partial<International> = {};
+      if (rates.usd) patch.usd_rate = rates.usd.toFixed(4).replace(".", ",");
+      if (rates.eur) patch.eur_rate = rates.eur.toFixed(4).replace(".", ",");
+      if (rates.gbp) patch.gbp_rate = rates.gbp.toFixed(4).replace(".", ",");
+      setIntl(patch);
+    } catch {
+      // silent — fields stay as they were
+    } finally {
+      setFetchingRates(false);
+    }
+  };
 
   return (
     <div className="space-y-4">
@@ -240,12 +256,22 @@ export function WelcomeSection({ draft, set }: SectionProps) {
                   </div>
                 </div>
                 {intl.pricing === "variable" && (
-                  <div className="grid gap-2 sm:grid-cols-3">
-                    {enabledCurrencies.map((c) => (
-                      <Field key={c.code} label={`Taxa ${c.flag} ${c.code}/BRL`} hint={c.rateHint}>
-                        <input className="field" type="text" value={intl[c.rateKey]} onChange={(e) => setIntl({ [c.rateKey]: e.target.value } as Partial<International>)} />
-                      </Field>
-                    ))}
+                  <div className="space-y-2">
+                    <div className="grid gap-2 sm:grid-cols-3">
+                      {enabledCurrencies.map((c) => (
+                        <Field key={c.code} label={`Taxa ${c.flag} ${c.code}/BRL`} hint={c.rateHint}>
+                          <input className="field" type="text" value={intl[c.rateKey]} onChange={(e) => setIntl({ [c.rateKey]: e.target.value } as Partial<International>)} />
+                        </Field>
+                      ))}
+                    </div>
+                    <button
+                      type="button"
+                      disabled={fetchingRates}
+                      onClick={fetchRates}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-line px-3 py-1.5 text-xs text-muted hover:border-brand hover:text-accent disabled:opacity-40 transition-colors"
+                    >
+                      {fetchingRates ? "Buscando…" : "Buscar cotação da Stripe"}
+                    </button>
                   </div>
                 )}
                 <label className="flex items-center justify-between gap-3 rounded-xl border border-line-soft p-3 text-sm text-fg-2">

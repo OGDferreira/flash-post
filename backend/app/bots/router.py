@@ -2190,6 +2190,18 @@ async def smokepay_webhook(request: Request, db: DbSession) -> dict:
     return {"ok": True}
 
 
+@router.get("/exchange-rates", include_in_schema=False)
+async def exchange_rates(_: AuthenticatedUser) -> dict:
+    """Return USD/EUR/GBP exchange rates expressed as BRL-per-unit, via Stripe."""
+    if not stripe_gateway.api_configured():
+        raise HTTPException(status_code=503, detail="Stripe não configurada.")
+    try:
+        rates = await stripe_gateway.get_exchange_rates()
+    except stripe_gateway.StripeError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    return rates
+
+
 @router.post("/pay/stripe", include_in_schema=False)
 async def stripe_webhook(request: Request, db: DbSession) -> dict:
     raw = await request.body()

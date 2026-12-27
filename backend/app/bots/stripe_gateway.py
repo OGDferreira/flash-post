@@ -111,6 +111,43 @@ async def create_checkout_session(
     return CheckoutSession(session_id=str(session_id), url=str(checkout_url))
 
 
+async def get_exchange_rates() -> dict[str, float]:
+    """Fetch USD, EUR, GBP exchange rates relative to BRL via Stripe's exchange-rate API.
+
+    Returns a dict ``{"usd": 5.72, "eur": 6.21, "gbp": 7.30}`` where each value is the
+    amount of BRL needed to buy 1 unit of that currency (i.e. the rate for the UI fields).
+    Stripe's /v1/exchange_rates/brl gives ``{"rates": {"usd": 0.1739, ...}}`` meaning how
+    many USD per 1 BRL, so we invert each value.
+    """
+    key = _secret_key()
+    if key is None:
+        raise StripeError("Stripe não está configurada no servidor.")
+    url = f"{get_settings().stripe_base_url.rstrip('/')}/v1/exchange_rates/brl"
+    try:
+        async with http.client() as session:
+            response = await session.get(url, headers={"Authorization": f"Bearer {key}"})
+    except httpx.HTTPError as exc:
+        raise StripeError(f"Stripe fora do ar: {exc}") from exc
+    if response.status_code >= 400:
+        message = "Stripe não devolveu a cotação."
+        try:
+            message = (response.json().get("error") or {}).get("message") or message
+        except ValueError:
+            pass
+        raise StripeError(message, status=response.status_code)
+    rates_raw: dict = (response.json().get("rates") or {})
+    result: dict[str, float] = {}
+    for code in ("usd", "eur", "gbp"):
+        raw = rates_raw.get(code)
+        if raw:
+            try:
+                inverted = 1.0 / float(raw)
+                result[code] = round(inverted, 4)
+            except (ValueError, ZeroDivisionError):
+                pass
+    return result
+
+
 def verify_signature(payload: bytes, signature_header: str | None, *, tolerance: int = 300) -> bool:
     """Validate the ``Stripe-Signature`` header against the webhook secret.
 

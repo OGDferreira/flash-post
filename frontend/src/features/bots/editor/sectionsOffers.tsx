@@ -244,15 +244,36 @@ function PlanEditorIntl({
   onChange: (next: Plan) => void;
 }) {
   const set = (patch: Partial<Plan>) => onChange({ ...plan, ...patch });
-  const { flag, pricePrefix, planField } = currency;
-  // Derived price when pricing=variable
+  const { code, flag, pricePrefix, planField } = currency;
   const rateKey = currency.rateKey;
   const rateVal = parseFloat((intl[rateKey] ?? "0").toString().replace(",", ".")) || 0;
   const brlVal = parseFloat((plan.price ?? "0").toString().replace(",", ".")) || 0;
   const derivedPrice = rateVal > 0 ? (brlVal / rateVal).toFixed(2) : null;
+  const intlTexts = plan.intl_texts ?? {};
+  const setIntlText = (key: "name" | "button_text", val: string) =>
+    set({ intl_texts: { ...intlTexts, [code]: { ...(intlTexts[code] ?? {}), [key]: val || undefined } } });
 
   return (
     <div className="space-y-3">
+      {/* Nome do plano */}
+      <Field label="Nome do plano">
+        {intl.translate ? (
+          <div className="field cursor-default bg-well text-sm">
+            <span className="text-fg-2">{plan.name}</span>
+            <span className="ml-2 text-xs text-muted">· será traduzido automaticamente</span>
+          </div>
+        ) : (
+          <input
+            className="field"
+            maxLength={60}
+            placeholder={plan.name}
+            value={intlTexts[code]?.name ?? ""}
+            onChange={(e) => setIntlText("name", e.target.value)}
+          />
+        )}
+      </Field>
+
+      {/* Preço */}
       {intl.pricing === "fixed" ? (
         <Field label={`${flag} Preço em ${pricePrefix}`}>
           <span className="flex items-center gap-1 text-sm text-muted">
@@ -274,6 +295,29 @@ function PlanEditorIntl({
           Preço calculado pela cotação: {brl(plan.price || 0)} ÷ cotação → {derivedPrice ? `${pricePrefix} ${derivedPrice}` : "configure a cotação acima"}
         </p>
       )}
+
+      {/* Duração — igual ao BRL, somente leitura */}
+      <Field label="Duração">
+        <div className="field cursor-default bg-well text-sm text-fg-2">{durationLabel(plan.duration_days)}</div>
+      </Field>
+
+      {/* Texto do botão */}
+      <Field label="Texto do botão (opcional)">
+        {intl.translate ? (
+          <div className="field cursor-default bg-well text-sm">
+            <span className="text-fg-2">{plan.button_text || `${plan.name} · ${pricePrefix} ${derivedPrice ?? "preço"}`}</span>
+            <span className="ml-2 text-xs text-muted">· será traduzido automaticamente</span>
+          </div>
+        ) : (
+          <input
+            className="field"
+            maxLength={64}
+            placeholder={plan.button_text || `${plan.name} · ${pricePrefix} preço`}
+            value={intlTexts[code]?.button_text ?? ""}
+            onChange={(e) => setIntlText("button_text", e.target.value)}
+          />
+        )}
+      </Field>
     </div>
   );
 }
