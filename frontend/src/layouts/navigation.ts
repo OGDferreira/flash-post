@@ -22,6 +22,7 @@ import {
   UsersRound,
   Wallet,
   BellRing,
+  Plug,
   type LucideIcon,
   Share2,
   Twitter,
@@ -96,6 +97,7 @@ export const adminLinks: NavItem[] = [
   { label: "Funis", to: "/admin/flows", icon: GitBranch },
   { label: "Premiações", to: "/admin/awards", icon: Trophy },
   { label: "Notificações", to: "/admin/notifications", icon: BellRing },
+  { label: "App Meta DevilPost", short: "DevilPost", to: "/admin/devilpost", icon: Plug },
   { label: "Sistema", to: "/admin/system", icon: Settings2 },
 ];
 
