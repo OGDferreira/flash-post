@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Copy, Download, FlaskConical, GitBranch, KeyRound, Lock, Megaphone, Plus, Settings2, SplitSquareHorizontal, Trash2, Upload, Zap } from "lucide-react";
+import { Copy, Download, FlaskConical, GitBranch, KeyRound, Lock, Megaphone, Network, Plus, Settings2, SplitSquareHorizontal, Trash2, Upload, Zap } from "lucide-react";
 
 import { EmptyState, ErrorState, LoadingState } from "@/components/PageState";
 import { Badge } from "@/components/ui/Badge";
@@ -42,6 +42,7 @@ export function FlowsPanel({
   const queryClient = useQueryClient();
   const [searchParams] = useSearchParams();
   const [editing, setEditing] = useState<string | null>(searchParams.get("edit"));
+  const [editingCanvas, setEditingCanvas] = useState(false);
   useEffect(() => onEditingChange?.(editing !== null), [editing, onEditingChange]);
   const flows = useQuery({
     queryKey: ["bots", "flows"],
@@ -65,7 +66,7 @@ export function FlowsPanel({
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["bots"] }),
   });
 
-  if (editing) return <FlowEditor flowId={editing} onBack={() => setEditing(null)} />;
+  if (editing) return <FlowEditor flowId={editing} initialCanvas={editingCanvas} onBack={() => { setEditing(null); setEditingCanvas(false); }} />;
   if (flows.isLoading) return <LoadingState label="Carregando fluxos" />;
   if (!flows.data) {
     return <ErrorState message="Não foi possível carregar os fluxos." onRetry={() => void flows.refetch()} />;
@@ -181,6 +182,13 @@ export function FlowsPanel({
                     </button>
                   </>
                 )}
+                <button
+                  className="btn-ghost !min-h-9 !px-2.5 text-xs"
+                  onClick={() => { setEditingCanvas(true); setEditing(flow.id); }}
+                  type="button"
+                >
+                  <Network size={14} /> Canvas
+                </button>
                 <button
                   className="btn-ghost !min-h-9 !px-2.5 text-xs text-danger"
                   onClick={async () => {

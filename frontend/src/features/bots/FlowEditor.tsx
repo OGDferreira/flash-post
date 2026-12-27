@@ -129,7 +129,7 @@ function toPayload(definition: FlowDefinition): FlowDefinition {
   };
 }
 
-export function FlowEditor({ flowId, onBack }: { flowId: string; onBack: () => void }) {
+export function FlowEditor({ flowId, onBack, initialCanvas }: { flowId: string; onBack: () => void; initialCanvas?: boolean }) {
   const queryClient = useQueryClient();
   const api = useBotApi();
   const sections = useMemo(
@@ -146,7 +146,7 @@ export function FlowEditor({ flowId, onBack }: { flowId: string; onBack: () => v
   // The live preview is docked on the right while editing on desktop; on phones it opens
   // full-screen, so it stays closed there until the user taps "Testar funil".
   const [testing, setTesting] = useState(() => typeof window !== "undefined" && window.matchMedia("(min-width: 1024px)").matches);
-  const [canvas, setCanvas] = useState(false);
+  const [canvas, setCanvas] = useState(initialCanvas ?? false);
   const [bottomPicker, setBottomPicker] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [autoSaveStatus, setAutoSaveStatus] = useState<"idle" | "saving" | "saved">("idle");
