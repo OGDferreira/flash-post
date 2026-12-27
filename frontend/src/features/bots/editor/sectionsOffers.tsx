@@ -109,7 +109,7 @@ const CURRENCIES: CurrencyDef[] = [
 
 const emptyBlock = (text: string) => ({ type: "text" as const, text, media_ids: [] as string[], spoiler: false, delay_seconds: 0, wait_for_reply: false });
 
-function InternacionalControls({ draft, set }: SectionProps) {
+function InternacionalControls({ draft, set }: Pick<SectionProps, "draft" | "set">) {
   const [openWelcome, setOpenWelcome] = useState<string | null>(null);
   const gateways = useQuery({
     queryKey: ["payment-gateways"],
