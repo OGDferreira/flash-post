@@ -196,7 +196,7 @@ export function FlowSimulator({ flow, onClose }: { flow: FlowDefinition; onClose
     const targetLang = currency === "GBP" || currency === "USD" ? "en" : "de";
     apiRequest<{ texts: string[] }>("/api/bots/translate-preview", {
       method: "POST",
-      body: JSON.stringify({ texts: botTexts, target: targetLang }),
+      body: { texts: botTexts, target: targetLang },
     }).then((res) => {
       if (translationKey.current === key) setTranslatedTexts(res.texts);
     }).catch(() => { /* silent — show original on failure */ });
