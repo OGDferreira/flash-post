@@ -244,7 +244,7 @@ function PlanEditorIntl({
   onChange: (next: Plan) => void;
 }) {
   const set = (patch: Partial<Plan>) => onChange({ ...plan, ...patch });
-  const { code, flag, pricePrefix, planField } = currency;
+  const { flag, pricePrefix, planField } = currency;
   // Derived price when pricing=variable
   const rateKey = currency.rateKey;
   const rateVal = parseFloat((intl[rateKey] ?? "0").toString().replace(",", ".")) || 0;
