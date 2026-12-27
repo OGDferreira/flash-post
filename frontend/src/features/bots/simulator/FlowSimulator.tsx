@@ -6,7 +6,7 @@ import { apiRequest } from "@/services/api";
 import { useBotApi } from "../editor/apiBase";
 import { useBotMedia } from "../editor/MediaGrid";
 import type { ButtonStyle, FlowDefinition } from "../types";
-import { simulate, type SimButton, type SimMessage } from "./simulate";
+import { simulate, CURRENCY_META, type SimButton, type SimCurrency, type SimMessage } from "./simulate";
 
 const ALLOWED = new Set(["B", "STRONG", "I", "EM", "U", "INS", "S", "STRIKE", "DEL", "CODE", "PRE", "A", "BLOCKQUOTE", "TG-SPOILER", "SPAN", "BR"]);
 
@@ -163,27 +163,39 @@ function Bubble({ message, onTap, onCopy }: { message: SimMessage; onTap: (actio
 /** Test the funnel: a Telegram-like chat that runs the funnel being edited, with simulated
  *  payment. Nothing real happens: no Pix, no charge, no message on Telegram. */
 export function FlowSimulator({ flow, onClose }: { flow: FlowDefinition; onClose?: () => void }) {
-  const [actions, setActions] = useState<string[]>(["start"]);
+  const [started, setStarted] = useState(false);
+  const [actions, setActions] = useState<string[]>([]);
   const [toast, setToast] = useState<string | null>(null);
-  const result = useMemo(() => simulate(flow, actions), [flow, actions]);
+  const [currency, setCurrency] = useState<SimCurrency | null>(null);
+  const result = useMemo(() => simulate(flow, started ? ["start", ...actions] : [], currency), [flow, actions, started, currency]);
   const end = useRef<HTMLDivElement>(null);
   const tap = (action: string) => setActions((current) => [...current, action]);
 
+  const intl = flow.international;
+  const availableCurrencies: SimCurrency[] = (intl?.enabled ? intl.currencies : []) as SimCurrency[];
+
+  // Reset currency if it's no longer available
+  useEffect(() => {
+    if (currency && !availableCurrencies.includes(currency)) setCurrency(null);
+  }, [currency, availableCurrencies]); // eslint-disable-line react-hooks/exhaustive-deps
+
   useEffect(() => {
     end.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [actions.length]);
+  }, [result.messages.length]);
   useEffect(() => {
     if (!toast) return;
     const timer = window.setTimeout(() => setToast(null), 1800);
     return () => window.clearTimeout(timer);
   }, [toast]);
 
+  const restart = () => { setActions([]); setStarted(false); };
+
   const { controls } = result;
   const handle = (flow.bot_handle ?? "").replace(/^@/, "");
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-[28px] border border-line bg-[#0e1621] shadow-2xl">
       <header className="flex items-center gap-2 border-b border-white/10 bg-[#17212b] px-3 py-2.5 text-white">
-        <span className="grid size-9 place-items-center rounded-full bg-[#3390ec] text-sm font-bold">B</span>
+        <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[#3390ec] text-sm font-bold">B</span>
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-semibold">Teste do funil</p>
           {handle ? (
@@ -199,27 +211,83 @@ export function FlowSimulator({ flow, onClose }: { flow: FlowDefinition; onClose
             <p className="text-[11px] text-white/60">simulação · nada é cobrado nem enviado</p>
           )}
         </div>
+        {/* Currency flag selector — only shown when international is enabled */}
+        {availableCurrencies.length > 0 && (
+          <div className="flex items-center gap-0.5">
+            <button
+              className={`min-h-7 rounded-lg px-1.5 text-sm transition-colors ${currency === null ? "bg-white/20 font-semibold" : "text-white/50 hover:bg-white/10"}`}
+              onClick={() => setCurrency(null)}
+              title="Visualizar como lead BRL (padrão)"
+              type="button"
+            >
+              🇧🇷
+            </button>
+            {availableCurrencies.map((code) => (
+              <button
+                className={`min-h-7 rounded-lg px-1.5 text-sm transition-colors ${currency === code ? "bg-white/20 font-semibold" : "text-white/50 hover:bg-white/10"}`}
+                key={code}
+                onClick={() => { setCurrency(code); if (!started) { setStarted(true); } }}
+                title={`Visualizar como lead ${CURRENCY_META[code].flag} ${code}`}
+                type="button"
+              >
+                {CURRENCY_META[code].flag}
+              </button>
+            ))}
+          </div>
+        )}
         <button
           aria-label="Reiniciar o teste"
-          className="grid size-9 place-items-center rounded-full hover:bg-white/10"
-          onClick={() => setActions(["start"])}
+          className="grid size-9 shrink-0 place-items-center rounded-full hover:bg-white/10"
+          onClick={restart}
           title="Reiniciar"
           type="button"
         >
           <RotateCcw size={17} />
         </button>
         {onClose && (
-          <button aria-label="Fechar o teste" className="grid size-9 place-items-center rounded-full hover:bg-white/10" onClick={onClose} type="button">
+          <button aria-label="Fechar o teste" className="grid size-9 shrink-0 place-items-center rounded-full hover:bg-white/10" onClick={onClose} type="button">
             <X size={18} />
           </button>
         )}
       </header>
 
+      {/* Currency badge */}
+      {currency && (
+        <div className="bg-[#17212b] pb-1 px-3">
+          <p className="text-center text-[10px] text-[#6ab2f2]">
+            {CURRENCY_META[currency].flag} Visualizando como lead {CURRENCY_META[currency].label} · preços e boas-vindas na moeda selecionada
+          </p>
+        </div>
+      )}
+
       <div className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain bg-[#0e1621] bg-[radial-gradient(circle_at_20%_10%,rgba(51,144,236,.08),transparent_40%)] p-3">
-        {result.messages.map((message, index) => (
-          <Bubble key={index} message={message} onCopy={() => setToast("Código Pix copiado (simulado)")} onTap={tap} />
-        ))}
-        {!flow.plans.length && <p className="text-center text-[11px] text-white/60">Cadastre um plano para testar a compra.</p>}
+        {!started ? (
+          /* Pre-start landing: shows the bot handle and a big START button */
+          <div className="flex h-full flex-col items-center justify-center gap-5 py-6">
+            <span className="grid size-16 place-items-center rounded-full bg-[#3390ec] text-2xl font-bold text-white">B</span>
+            <div className="text-center">
+              <p className="font-semibold text-white">{flow.bot_handle ? `@${handle}` : "Seu bot"}</p>
+              <p className="mt-0.5 text-[12px] text-white/60">Clique em iniciar para ver como o lead recebe o funil</p>
+            </div>
+            <button
+              className="inline-flex min-h-11 items-center gap-2 rounded-2xl bg-[#3390ec] px-6 text-sm font-semibold text-white active:opacity-80"
+              onClick={() => setStarted(true)}
+              type="button"
+            >
+              <Play size={16} /> Iniciar fluxo
+            </button>
+            {availableCurrencies.length > 0 && (
+              <p className="text-[11px] text-white/40">Troque a bandeira no topo para ver em outra moeda</p>
+            )}
+          </div>
+        ) : (
+          <>
+            {result.messages.map((message, index) => (
+              <Bubble key={index} message={message} onCopy={() => setToast("Código Pix copiado (simulado)")} onTap={tap} />
+            ))}
+            {!flow.plans.length && <p className="text-center text-[11px] text-white/60">Cadastre um plano para testar a compra.</p>}
+          </>
+        )}
         <div ref={end} />
       </div>
 
@@ -227,24 +295,29 @@ export function FlowSimulator({ flow, onClose }: { flow: FlowDefinition; onClose
 
       <footer className="space-y-2 border-t border-white/10 bg-[#17212b] p-2.5">
         <div className="flex flex-wrap gap-1.5">
-          {controls.canPay && (
+          {!started && (
+            <button className="inline-flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#3390ec] px-3 text-xs font-semibold text-white" onClick={() => setStarted(true)} type="button">
+              <Play size={14} /> Iniciar fluxo
+            </button>
+          )}
+          {started && controls.canPay && (
             <button className="inline-flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#31b545] px-3 text-xs font-semibold text-white" onClick={() => tap("pay")} type="button">
               <CreditCard size={14} /> Simular pagamento
             </button>
           )}
-          {controls.canExpire && (
+          {started && controls.canExpire && (
             <button className="inline-flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-lg bg-white/10 px-3 text-xs font-medium text-white" onClick={() => tap("expire")} type="button">
               <Hourglass size={14} /> Pix não pago (downsell)
             </button>
           )}
-          {controls.canSkipNoPix && (
+          {started && controls.canSkipNoPix && (
             <button className="inline-flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-lg bg-white/10 px-3 text-xs font-medium text-white" onClick={() => tap("nopix")} type="button">
               <UserX size={14} /> Lead não gerou Pix
             </button>
           )}
-          {!controls.canPay && !controls.canSkipNoPix && (
-            <button className="inline-flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-lg bg-white/10 px-3 text-xs font-medium text-white" onClick={() => setActions(["start"])} type="button">
-              <Play size={14} /> Testar de novo
+          {started && !controls.canPay && !controls.canSkipNoPix && (
+            <button className="inline-flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-lg bg-white/10 px-3 text-xs font-medium text-white" onClick={restart} type="button">
+              <RotateCcw size={14} /> Testar de novo
             </button>
           )}
         </div>
