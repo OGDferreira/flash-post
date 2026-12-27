@@ -106,6 +106,13 @@ class OrderBump(_Model):
     delivery: Delivery | None = None  # None = the funnel's default delivery
 
 
+class IntlPlanText(_Model):
+    """Per-currency overrides for a plan's name and button text (manual translation)."""
+
+    name: Annotated[str, Field(max_length=60)] | None = None
+    button_text: Label | None = None
+
+
 class Plan(_Model):
     id: Annotated[str, Field(min_length=1, max_length=32, pattern=r"^[a-zA-Z0-9_-]+$")]
     name: Annotated[str, Field(min_length=1, max_length=60)]
@@ -128,6 +135,8 @@ class Plan(_Model):
     order_bump: OrderBump | None = None
     # Messages sent to the lead right after a Pix is generated for this plan (all media types).
     after_pix: Annotated[list[Block], Field(max_length=10)] = Field(default_factory=list)
+    # Per-currency text overrides for name/button_text; only used when translate is OFF.
+    intl_texts: dict[Literal["USD", "EUR", "GBP"], "IntlPlanText"] | None = None
 
     @model_validator(mode="after")
     def _check(self) -> "Plan":
@@ -187,6 +196,8 @@ class UpsellStep(_Model):
     approved_text: Text | None = None
     approved_media_ids: MediaList3
     approved_spoiler: bool = False
+    # Per-currency text override for the message; only used when translate is OFF.
+    intl_text: dict[Literal["USD", "EUR", "GBP"], Text] | None = None
 
 
 class CustomOffer(_Model):
@@ -214,6 +225,8 @@ class DownsellStep(_Model):
     plan_ids: list[str] = Field(default_factory=list, max_length=10)  # empty = every plan
     custom_offer: CustomOffer | None = None  # replaces the discounted plans when set
     button_style: ButtonStyle = "success"
+    # Per-currency text override for the message; only used when translate is OFF.
+    intl_text: dict[Literal["USD", "EUR", "GBP"], Text] | None = None
 
     @model_validator(mode="after")
     def _check(self) -> "DownsellStep":

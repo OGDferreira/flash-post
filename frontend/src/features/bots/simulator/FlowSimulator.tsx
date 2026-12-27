@@ -251,12 +251,26 @@ export function FlowSimulator({ flow, onClose }: { flow: FlowDefinition; onClose
         )}
       </header>
 
-      {/* Currency badge */}
-      {currency && (
-        <div className="bg-[#17212b] pb-1 px-3">
-          <p className="text-center text-[10px] text-[#6ab2f2]">
-            {CURRENCY_META[currency].flag} Visualizando como lead {CURRENCY_META[currency].label} · preços e boas-vindas na moeda selecionada
-          </p>
+      {/* Currency tabs — shown when international is enabled */}
+      {availableCurrencies.length > 0 && (
+        <div className="flex items-center gap-1 border-b border-white/10 bg-[#17212b] px-2 py-1.5">
+          <button
+            className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${currency === null ? "bg-white/20 text-white" : "text-white/50 hover:bg-white/10"}`}
+            onClick={() => setCurrency(null)}
+            type="button"
+          >
+            🇧🇷 BRL
+          </button>
+          {availableCurrencies.map((code) => (
+            <button
+              className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${currency === code ? "bg-white/20 text-white" : "text-white/50 hover:bg-white/10"}`}
+              key={code}
+              onClick={() => { setCurrency(code); if (!started) setStarted(true); }}
+              type="button"
+            >
+              {CURRENCY_META[code].flag} {code}
+            </button>
+          ))}
         </div>
       )}
 
@@ -276,9 +290,6 @@ export function FlowSimulator({ flow, onClose }: { flow: FlowDefinition; onClose
             >
               <Play size={16} /> Iniciar fluxo
             </button>
-            {availableCurrencies.length > 0 && (
-              <p className="text-[11px] text-white/40">Troque a bandeira no topo para ver em outra moeda</p>
-            )}
           </div>
         ) : (
           <>

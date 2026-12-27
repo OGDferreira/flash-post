@@ -128,7 +128,11 @@ export function simulate(flow: FlowDefinition, actions: string[], currency: SimC
   const planButtons = (): SimButton[][] =>
     flow.plans.map((plan) => {
       const price = planPrice(plan);
-      const label = plan.button_text || `${plan.name} · ${fmt(price)}`;
+      const intl = flow.international;
+      const useIntlText = currency && intl?.enabled && !intl.translate;
+      const name = (useIntlText ? plan.intl_texts?.[currency]?.name : undefined) ?? plan.name;
+      const buttonText = (useIntlText ? plan.intl_texts?.[currency]?.button_text : undefined) ?? plan.button_text;
+      const label = buttonText || `${name} · ${fmt(price)}`;
       return [{ label, style: plan.button_style, action: `plan:${plan.id}` }];
     });
 
@@ -233,7 +237,10 @@ export function simulate(flow: FlowDefinition, actions: string[], currency: SimC
     note(`🔁 Upsell ${index + 1}${step.delay_minutes ? ` (${minutes(step.delay_minutes)} depois)` : ""}`);
     const buttons: SimButton[][] = [[{ label: step.accept_label, style: step.accept_style, action: `up:y:${index}` }]];
     if (!step.hide_decline) buttons.push([{ label: step.decline_label, action: `up:n:${index}` }]);
-    bot({ text: fill(step.text, { "{plano}": step.name, "{valor}": fmt(money(step.price)) }), media: step.media_ids, spoiler: step.spoiler, buttons });
+    const intlStep = flow.international;
+    const useIntlText = currency && intlStep?.enabled && !intlStep.translate;
+    const stepText = (useIntlText ? step.intl_text?.[currency] : undefined) ?? step.text;
+    bot({ text: fill(stepText, { "{plano}": step.name, "{valor}": fmt(money(step.price)) }), media: step.media_ids, spoiler: step.spoiler, buttons });
     st.stage = "offer";
   };
 
@@ -290,7 +297,10 @@ export function simulate(flow: FlowDefinition, actions: string[], currency: SimC
             }];
           });
       }
-      bot({ text: fill(step.text, { "{desconto}": off }), media: step.media_ids, spoiler: step.spoiler, buttons });
+      const intlDs = flow.international;
+      const useIntlTextDs = currency && intlDs?.enabled && !intlDs.translate;
+      const dsText = (useIntlTextDs ? step.intl_text?.[currency] : undefined) ?? step.text;
+      bot({ text: fill(dsText, { "{desconto}": off }), media: step.media_ids, spoiler: step.spoiler, buttons });
     });
     st.stage = "offer";
   };
