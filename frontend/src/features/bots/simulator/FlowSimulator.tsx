@@ -211,6 +211,30 @@ export function FlowSimulator({ flow, onClose }: { flow: FlowDefinition; onClose
             <p className="text-[11px] text-white/60">simulação · nada é cobrado nem enviado</p>
           )}
         </div>
+        {/* Currency flag selector — only shown when international is enabled */}
+        {availableCurrencies.length > 0 && (
+          <div className="flex items-center gap-0.5">
+            <button
+              className={`min-h-7 rounded-lg px-1.5 text-sm transition-colors ${currency === null ? "bg-white/20 font-semibold" : "text-white/50 hover:bg-white/10"}`}
+              onClick={() => setCurrency(null)}
+              title="Visualizar como lead BRL (padrão)"
+              type="button"
+            >
+              🇧🇷
+            </button>
+            {availableCurrencies.map((code) => (
+              <button
+                className={`min-h-7 rounded-lg px-1.5 text-sm transition-colors ${currency === code ? "bg-white/20 font-semibold" : "text-white/50 hover:bg-white/10"}`}
+                key={code}
+                onClick={() => { setCurrency(code); if (!started) { setStarted(true); } }}
+                title={`Visualizar como lead ${CURRENCY_META[code].flag} ${code}`}
+                type="button"
+              >
+                {CURRENCY_META[code].flag}
+              </button>
+            ))}
+          </div>
+        )}
         <button
           aria-label="Reiniciar o teste"
           className="grid size-9 shrink-0 place-items-center rounded-full hover:bg-white/10"
