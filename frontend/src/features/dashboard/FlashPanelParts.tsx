@@ -7,6 +7,7 @@ import { Link } from "react-router-dom";
 import { isPeriodReady, periodParams, type MetricsPeriod } from "@/features/analytics/period";
 import type { InstagramAnalyticsSummary } from "@/features/analytics/types";
 import { apiRequest } from "@/services/api";
+import { ProfileLink } from "@/components/ProfileLink";
 
 const count = (value: number) => new Intl.NumberFormat("pt-BR").format(value);
 const brl = (value: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(value);
@@ -46,7 +47,8 @@ export function ConnectedAccountsCard({ summary }: { summary: InstagramAnalytics
           {shown.map((account) => (
             <li className="flex items-center gap-2 rounded-lg bg-surface-inset px-3 py-2 text-xs" key={account.account_id}>
               <span className={`size-2 shrink-0 rounded-full ${view === "connected" ? "bg-success" : "bg-danger"}`} />
-              <span className="truncate text-fg">@{account.username}</span>
+              <span className="truncate text-fg flex-1">@{account.username}</span>
+              <ProfileLink username={account.username} />
             </li>
           ))}
           {shown.length === 0 && (
