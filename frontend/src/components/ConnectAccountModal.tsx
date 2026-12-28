@@ -20,6 +20,7 @@ export type InstagramMetaAppsResponse = {
   apps: InstagramMetaApp[];
   /** The platform Instagram app: when available everyone just taps "Conectar". */
   platform?: { available: boolean; blocked: boolean; app_id: string | null };
+  devil_available?: boolean;
 };
 
 /** Whether this user can start a connection right now (platform app or a workspace app). */
