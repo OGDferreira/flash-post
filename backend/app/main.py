@@ -8,7 +8,7 @@ from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
@@ -329,25 +329,29 @@ def create_app(static_assets_dir: Path | None = None) -> FastAPI:
     frontend_dir = static_assets_dir or Path(__file__).parent / "static"
     index_file = frontend_dir / "index.html"
     landing_file = frontend_dir / "landing.html"
-    if landing_file.is_file():
-        _landing_csp = (
-            "default-src 'self'; "
-            "script-src 'self' 'unsafe-inline'; "
-            "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
-            "font-src 'self' https://fonts.gstatic.com; "
-            "img-src 'self' data: https:; "
-            "connect-src 'self'; "
-            "frame-ancestors 'none'; "
-            "base-uri 'self'; "
-            "form-action 'self'"
-        )
+    _landing_csp = (
+        "default-src 'self'; "
+        "script-src 'self' 'unsafe-inline'; "
+        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+        "font-src 'self' https://fonts.gstatic.com; "
+        "img-src 'self' data: https:; "
+        "connect-src 'self'; "
+        "frame-ancestors 'none'; "
+        "base-uri 'self'; "
+        "form-action 'self'"
+    )
 
-        @application.get("/", include_in_schema=False)
-        async def landing_page() -> Response:
+    @application.get("/", include_in_schema=False)
+    async def root(request: Request) -> Response:
+        # Session cookie check: skip landing and go straight to the panel.
+        if request.session.get("user_id"):
+            return RedirectResponse("/dashboard", status_code=302, headers={"Cache-Control": "no-store"})
+        if landing_file.is_file():
             return FileResponse(
                 landing_file,
                 headers={"Cache-Control": "no-cache", "Content-Security-Policy": _landing_csp},
             )
+        return FileResponse(index_file, headers={"Cache-Control": "no-cache"})
 
     if index_file.is_file():
         resolved_frontend_dir = frontend_dir.resolve()
