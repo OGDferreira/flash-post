@@ -66,6 +66,7 @@ from app.schemas.instagram import (
     InstagramAccountFeedResponse,
     InstagramAccountHighlightsRequest,
     InstagramFeedMediaResponse,
+    InstagramVerifyAccountsResponse,
 )
 
 router = APIRouter(prefix="/api/instagram", tags=["Instagram accounts"])
@@ -1263,3 +1264,74 @@ async def remove_broken_accounts(
     if meta_revoked < len(tokens):
         logger.warning("Some broken Instagram accounts were removed locally without confirmed Meta revocation.")
     return InstagramBulkRemoveResponse(removed=len(accounts), meta_revoked=meta_revoked)
+
+
+@router.post(
+    "/accounts/verify",
+    response_model=InstagramVerifyAccountsResponse,
+    dependencies=[Depends(require_csrf)],
+)
+async def verify_accounts(
+    access: WorkspaceMemberAccess,
+    db: DbSession,
+) -> InstagramVerifyAccountsResponse:
+    """Check every 'connected' account against the Graph API and mark unreachable ones as disconnected."""
+    connected_accounts = list(
+        await db.scalars(
+            select(InstagramAccount).where(
+                InstagramAccount.workspace_id == access.workspace.id,
+                InstagramAccount.status == "connected",
+            )
+        )
+    )
+
+    _VERIFY_CONCURRENCY = 8
+    semaphore = asyncio.Semaphore(_VERIFY_CONCURRENCY)
+    deactivated: list[InstagramAccount] = []
+
+    async def _check(account: InstagramAccount) -> bool:
+        """Return True if account is still reachable, False if it failed."""
+        if account.encrypted_access_token is None:
+            return False
+        try:
+            token = decrypt_value(account.encrypted_access_token)
+        except (RuntimeError, ValueError):
+            return False
+        async with semaphore:
+            try:
+                async with httpx.AsyncClient(timeout=httpx.Timeout(12.0)) as client:
+                    resp = await client.get(
+                        f"{graph_base_for(account.login_kind)}/me",
+                        params={"fields": "user_id", "access_token": token},
+                    )
+                    resp.raise_for_status()
+                return True
+            except httpx.HTTPStatusError as exc:
+                detail = instagram_api_error_detail(exc)
+                logger.info(
+                    "verify_accounts: account %s (@%s) failed — %s",
+                    account.id,
+                    account.username,
+                    detail,
+                )
+                await isolate_inactive_account(db, account, "disconnected", detail)
+                deactivated.append(account)
+                return False
+            except httpx.HTTPError as exc:
+                logger.warning(
+                    "verify_accounts: network error checking @%s — %s",
+                    account.username,
+                    type(exc).__name__,
+                )
+                return True  # network hiccup — don't mark as disconnected
+
+    results = await asyncio.gather(*(_check(a) for a in connected_accounts))
+    await db.commit()
+
+    still_active = sum(1 for ok in results if ok)
+    return InstagramVerifyAccountsResponse(
+        checked=len(connected_accounts),
+        still_active=still_active,
+        deactivated=len(deactivated),
+        deactivated_usernames=[a.username for a in deactivated],
+    )
