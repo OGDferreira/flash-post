@@ -9,7 +9,7 @@ from alembic import op
 import sqlalchemy as sa
 
 revision = "20261228_00"
-down_revision = "20261227_00_restore_tg_messages"
+down_revision = "20261227_00"
 branch_labels = None
 depends_on = None
 
