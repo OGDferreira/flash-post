@@ -148,10 +148,11 @@ async def test_devilpost_connection(admin: SuperAdminUser, db: DbSession) -> Dev
             )
         if response.status_code == 200:
             return DevilPostTestResult(ok=True, detail="Conexão estabelecida com sucesso.")
-        return DevilPostTestResult(
-            ok=False,
-            detail=f"DevilPost retornou HTTP {response.status_code}.",
-        )
+        body = response.text[:300].strip() if response.text else ""
+        detail = f"DevilPost retornou HTTP {response.status_code}."
+        if body:
+            detail += f"\n{body}"
+        return DevilPostTestResult(ok=False, detail=detail)
     except httpx.TimeoutException:
         return DevilPostTestResult(ok=False, detail="Timeout ao conectar com a DevilPost.")
     except httpx.HTTPError as exc:

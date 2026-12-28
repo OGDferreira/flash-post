@@ -247,10 +247,15 @@ export function AdminDevilPostPage() {
           <p className="text-sm text-red-500">Erro ao salvar. Tente novamente.</p>
         )}
         {test.data && (
-          <p className={`flex items-center gap-1.5 text-sm ${test.data.ok ? "text-green-600" : "text-red-500"}`}>
-            {test.data.ok ? <CheckCircle size={14} /> : <XCircle size={14} />}
-            {test.data.detail}
-          </p>
+          <div className={`rounded-lg border p-3 text-sm ${test.data.ok ? "border-green-500/30 bg-green-500/5 text-green-600" : "border-red-500/30 bg-red-500/5 text-red-500"}`}>
+            <div className="flex items-center gap-1.5 font-medium">
+              {test.data.ok ? <CheckCircle size={14} /> : <XCircle size={14} />}
+              {test.data.ok ? "Conexão OK" : "Falha na conexão"}
+            </div>
+            {test.data.detail && (
+              <pre className="mt-2 whitespace-pre-wrap break-all font-mono text-xs opacity-80">{test.data.detail}</pre>
+            )}
+          </div>
         )}
       </section>
 
