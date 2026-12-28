@@ -1,4 +1,5 @@
 import { ComparisonBadge, ConnectedAccountsCard, PerformanceChart, usePerformance } from "@/features/dashboard/FlashPanelParts";
+import { ProfileLink } from "@/components/ProfileLink";
 import { AccountsRankingCard, ViewsRankingCard } from "@/features/rankings/RankingLists";
 import { isPeriodReady, periodParams, type MetricsPeriod } from "@/features/analytics/period";
 import { usePartnerMe } from "@/features/partners/api";
@@ -204,7 +205,10 @@ function ConnectionsModal({ open, onClose, period, startDate, endDate }: Connect
               <ul className="space-y-1.5">
                 {connected.map((acc) => (
                   <li key={acc.username} className="rounded-lg bg-surface-raised px-3 py-2">
-                    <p className="text-sm font-medium text-fg">@{acc.username}</p>
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-sm font-medium text-fg truncate">@{acc.username}</p>
+                      <ProfileLink username={acc.username} />
+                    </div>
                     {acc.at && <p className="text-[11px] text-muted">{fmt(acc.at)}</p>}
                   </li>
                 ))}
@@ -221,7 +225,10 @@ function ConnectionsModal({ open, onClose, period, startDate, endDate }: Connect
               <ul className="space-y-1.5">
                 {disconnected.map((acc) => (
                   <li key={acc.username} className="rounded-lg bg-surface-raised px-3 py-2">
-                    <p className="text-sm font-medium text-fg">@{acc.username}</p>
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-sm font-medium text-fg truncate">@{acc.username}</p>
+                      <ProfileLink username={acc.username} />
+                    </div>
                     <p className="text-[11px] text-muted">
                       {KIND_LABEL[acc.kind] ?? acc.kind}
                       {acc.at ? ` · ${fmt(acc.at)}` : ""}
