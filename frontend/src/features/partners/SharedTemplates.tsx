@@ -665,7 +665,6 @@ export function SharedFlowsPanel() {
       <SnakepaySetupModal flowName={setupFlow} onClose={() => setSetupFlow(null)} />
       <Modal
         busy={dismiss.isPending}
-        description={`O funil "${confirmRemove?.name}" vai sair do seu painel. Você pode pedir ao ${chief} para compartilhar de novo se mudar de ideia.`}
         footer={
           <div className="flex flex-wrap justify-end gap-2">
             <Button onClick={() => setConfirmRemove(null)}>Cancelar</Button>
@@ -684,7 +683,11 @@ export function SharedFlowsPanel() {
         onClose={() => setConfirmRemove(null)}
         open={confirmRemove !== null}
         title={`Remover "${confirmRemove?.name}"?`}
-      />
+      >
+        <p className="text-sm text-muted">
+          O funil vai sair do seu painel. Você pode pedir ao {chief} para compartilhar de novo se mudar de ideia.
+        </p>
+      </Modal>
     </div>
   );
 }
