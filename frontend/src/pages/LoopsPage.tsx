@@ -599,6 +599,34 @@ export function LoopsPage() {
               </p>
             ) : (
               <div className="space-y-3">
+                {loops.data.can_manage && (editAccounts.data?.accounts ?? []).length > 0 && (
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      className="text-[11px] font-medium text-accent hover:text-white disabled:opacity-50"
+                      disabled={!loops.data.can_manage}
+                      type="button"
+                      onClick={() =>
+                        setForm((current) => ({
+                          ...current,
+                          account_ids: (editAccounts.data?.accounts ?? []).map(({ id }) => id),
+                        }))
+                      }
+                    >
+                      Selecionar todas
+                    </button>
+                    <span className="text-[11px] text-line">·</span>
+                    <button
+                      className="text-[11px] font-medium text-danger hover:text-white disabled:opacity-50"
+                      disabled={!loops.data.can_manage || form.account_ids.length === 0}
+                      type="button"
+                      onClick={() =>
+                        setForm((current) => ({ ...current, account_ids: [] }))
+                      }
+                    >
+                      Remover todas
+                    </button>
+                  </div>
+                )}
                 {[
                   ...(folders.data?.folders ?? []).map((folder) => ({
                     id: folder.id,
@@ -711,37 +739,54 @@ export function LoopsPage() {
             <section className="space-y-3 rounded-lg border border-line bg-surface-inset p-3">
               <h4 className="text-sm font-medium text-fg-2">Legenda e capa dos posts</h4>
               <fieldset className="space-y-2">
-                <legend className="mb-1 text-xs text-muted">Legenda</legend>
+                <legend className="mb-1 text-xs text-muted">Legenda dos posts</legend>
                 <div className="flex flex-wrap gap-2">
-                  {([
-                    ["per_media", "Uma legenda por vídeo"],
-                    ["all", "Mesma legenda para todos"],
-                  ] as const).map(([value, label]) => (
-                    <button
-                      className={`min-h-9 rounded-lg border px-3 py-1.5 text-xs ${
-                        form.caption_mode === value
-                          ? "border-brand bg-brand-soft text-accent"
-                          : "border-line text-muted hover:bg-surface-raised"
-                      }`}
-                      key={value}
-                      type="button"
-                      onClick={() => setForm((current) => ({ ...current, caption_mode: value }))}
-                    >
-                      {label}
-                    </button>
-                  ))}
+                  <button
+                    className={`min-h-9 rounded-lg border px-3 py-1.5 text-xs ${
+                      form.caption_mode === "per_media"
+                        ? "border-brand bg-brand-soft text-accent"
+                        : "border-line text-muted hover:bg-surface-raised"
+                    }`}
+                    type="button"
+                    onClick={() => setForm((current) => ({ ...current, caption_mode: "per_media" }))}
+                  >
+                    Individual por vídeo
+                  </button>
+                  <button
+                    className={`min-h-9 rounded-lg border px-3 py-1.5 text-xs ${
+                      form.caption_mode === "all"
+                        ? "border-brand bg-brand-soft text-accent"
+                        : "border-line text-muted hover:bg-surface-raised"
+                    }`}
+                    type="button"
+                    onClick={() => setForm((current) => ({ ...current, caption_mode: "all" }))}
+                  >
+                    Uma única para todos
+                  </button>
                 </div>
                 {form.caption_mode === "all" ? (
-                  <textarea
-                    aria-label="Legenda de todos os posts"
-                    className="min-h-20 w-full rounded-lg border border-line bg-surface-inset px-3 py-2 text-sm text-fg outline-none focus:border-brand"
-                    maxLength={2200}
-                    placeholder="Esta legenda vai em todos os posts do loop"
-                    value={form.caption}
-                    onChange={(event) => setForm((current) => ({ ...current, caption: event.target.value }))}
-                  />
+                  <div className="space-y-1.5">
+                    <p className="text-xs text-muted">
+                      A legenda abaixo é postada em <strong className="text-fg-2">todos os vídeos</strong> deste loop, substituindo as legendas individuais.
+                    </p>
+                    <textarea
+                      aria-label="Legenda única para todos os posts"
+                      className="min-h-20 w-full rounded-lg border border-line bg-surface-inset px-3 py-2 text-sm text-fg outline-none focus:border-brand"
+                      maxLength={2200}
+                      placeholder="Escreva a legenda que vai em todos os posts deste loop…"
+                      value={form.caption}
+                      onChange={(event) => setForm((current) => ({ ...current, caption: event.target.value }))}
+                    />
+                    {!form.caption.trim() && (
+                      <p className="text-xs text-warning" role="alert">
+                        Legenda vazia — os posts serão publicados sem legenda. Escreva algo acima para aplicar.
+                      </p>
+                    )}
+                  </div>
                 ) : (
-                  <p className="text-xs text-muted">Cada vídeo usa a legenda escrita nele, na lista abaixo.</p>
+                  <p className="text-xs text-muted">
+                    Cada vídeo usa a legenda escrita nele individualmente (editável na lista de mídias abaixo).
+                  </p>
                 )}
               </fieldset>
               {showsCover && (

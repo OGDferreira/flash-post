@@ -525,7 +525,29 @@ function LoopAccountsDialog({ loop, onClose, withFolders = true }: { loop: Insta
             )}
           </section>}
           <section>
-            <h4 className="text-xs font-semibold uppercase tracking-wide text-muted">Contas</h4>
+            <div className="flex items-center justify-between gap-2">
+              <h4 className="text-xs font-semibold uppercase tracking-wide text-muted">Contas</h4>
+              {usable.length > 0 && (
+                <div className="flex gap-2">
+                  <button
+                    className="text-[11px] font-medium text-accent hover:text-white"
+                    type="button"
+                    onClick={() => setPicked(new Set(usable.map(({ id }) => id)))}
+                  >
+                    Selecionar todas
+                  </button>
+                  <span className="text-[11px] text-muted">·</span>
+                  <button
+                    className="text-[11px] font-medium text-danger hover:text-white disabled:opacity-50"
+                    type="button"
+                    disabled={picked.size === 0}
+                    onClick={() => setPicked(new Set())}
+                  >
+                    Remover todas
+                  </button>
+                </div>
+              )}
+            </div>
             {usable.length === 0 ? (
               <p className="mt-1 text-sm text-muted">
                 Você ainda não tem contas do Instagram conectadas.{" "}
