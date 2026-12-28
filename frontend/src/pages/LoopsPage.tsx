@@ -337,7 +337,7 @@ export function LoopsPage() {
       media_ids: loop.media_ids,
       auto_folder_ids: loop.auto_folder_ids ?? [],
       media_captions: {},
-      caption_mode: loop.caption_mode ?? "per_media",
+      caption_mode: loop.caption_mode ?? "all",
       caption: loop.caption ?? "",
       cover_mode: loop.cover_mode ?? "auto",
       cover_media_id: loop.cover_media_id ?? null,
@@ -740,71 +740,52 @@ export function LoopsPage() {
               <h4 className="text-sm font-medium text-fg-2">Legenda e capa dos posts</h4>
               <fieldset className="space-y-2">
                 <legend className="mb-1 text-xs text-muted">Legenda dos posts</legend>
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    className={`min-h-9 rounded-lg border px-3 py-1.5 text-xs ${
-                      form.caption_mode === "per_media"
-                        ? "border-brand bg-brand-soft text-accent"
-                        : "border-line text-muted hover:bg-surface-raised"
-                    }`}
-                    type="button"
-                    onClick={() => setForm((current) => ({ ...current, caption_mode: "per_media" }))}
-                  >
-                    Individual por vídeo
-                  </button>
-                  <button
-                    className={`min-h-9 rounded-lg border px-3 py-1.5 text-xs ${
-                      form.caption_mode === "all"
-                        ? "border-brand bg-brand-soft text-accent"
-                        : "border-line text-muted hover:bg-surface-raised"
-                    }`}
-                    type="button"
-                    onClick={() => setForm((current) => ({ ...current, caption_mode: "all" }))}
-                  >
-                    Uma única para todos
-                  </button>
-                </div>
-                {form.caption_mode === "all" ? (
+                {form.caption_mode === "all" && (
                   <div className="space-y-1.5">
-                    <p className="text-xs text-muted">
-                      A legenda abaixo é postada em <strong className="text-fg-2">todos os vídeos</strong> deste loop, substituindo as legendas individuais.
-                    </p>
                     <textarea
-                      aria-label="Legenda única para todos os posts"
+                      aria-label="Legenda para todos os posts"
                       className="min-h-20 w-full rounded-lg border border-line bg-surface-inset px-3 py-2 text-sm text-fg outline-none focus:border-brand"
                       maxLength={2200}
-                      placeholder="Escreva a legenda que vai em todos os posts deste loop…"
+                      placeholder="Escreva a legenda dos posts deste loop…"
                       value={form.caption}
                       onChange={(event) => setForm((current) => ({ ...current, caption: event.target.value }))}
                     />
                     {!form.caption.trim() && (
                       <p className="text-xs text-warning" role="alert">
-                        Legenda vazia — os posts serão publicados sem legenda. Escreva algo acima para aplicar.
+                        Legenda vazia — os posts serão publicados sem legenda.
                       </p>
                     )}
                   </div>
-                ) : (
-                  <div className="space-y-1.5">
-                    <p className="text-xs text-muted">
-                      Cada vídeo usa a legenda escrita nele individualmente (editável na lista de mídias abaixo).
-                    </p>
-                    {(() => {
-                      const missing = form.media_ids.filter((mediaId) => {
-                        const caption = mediaId in form.media_captions
-                          ? form.media_captions[mediaId]
-                          : (media.data?.media.find((e) => e.id === mediaId)?.caption ?? null);
-                        return !caption || !caption.trim();
-                      }).length;
-                      return missing > 0 ? (
-                        <p className="text-xs text-warning" role="alert">
-                          {missing === form.media_ids.length
-                            ? "Nenhum vídeo tem legenda — todos serão publicados sem legenda."
-                            : `${missing} de ${form.media_ids.length} vídeos sem legenda — serão publicados sem legenda.`}
-                        </p>
-                      ) : null;
-                    })()}
-                  </div>
                 )}
+                <label className="flex cursor-pointer items-center gap-2 text-xs text-fg-2">
+                  <input
+                    type="checkbox"
+                    className="accent-brand"
+                    checked={form.caption_mode === "per_media"}
+                    onChange={(e) =>
+                      setForm((current) => ({
+                        ...current,
+                        caption_mode: e.target.checked ? "per_media" : "all",
+                      }))
+                    }
+                  />
+                  Legenda individual por vídeo
+                </label>
+                {form.caption_mode === "per_media" && (() => {
+                  const missing = form.media_ids.filter((mediaId) => {
+                    const cap = mediaId in form.media_captions
+                      ? form.media_captions[mediaId]
+                      : (media.data?.media.find((e) => e.id === mediaId)?.caption ?? null);
+                    return !cap || !cap.trim();
+                  }).length;
+                  return missing > 0 ? (
+                    <p className="text-xs text-warning" role="alert">
+                      {missing === form.media_ids.length
+                        ? "Nenhum vídeo tem legenda — todos serão publicados sem legenda."
+                        : `${missing} de ${form.media_ids.length} vídeos sem legenda — serão publicados sem legenda.`}
+                    </p>
+                  ) : null;
+                })()}
               </fieldset>
               {showsCover && (
                 <fieldset className="space-y-2">

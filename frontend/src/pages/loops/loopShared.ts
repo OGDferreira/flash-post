@@ -176,7 +176,7 @@ export const emptyForm: LoopForm = {
   auto_folder_ids: [],
   media_ids: [],
   media_captions: {},
-  caption_mode: "per_media",
+  caption_mode: "all",
   caption: "",
   cover_mode: "auto",
   cover_media_id: null,
