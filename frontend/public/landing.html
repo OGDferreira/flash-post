@@ -1391,22 +1391,22 @@ ul { list-style: none; }
   <div class="hero__content">
     <div class="hero__inner container">
 
-      <div class="hero__badge reveal">
+      <div class="hero__badge">
         <span class="hero__badge-tag">Novo</span>
         Importe seu funil do concorrente em 1 clique
         <svg width="12" height="12" viewBox="0 0 12 12" fill="none" style="opacity:.5"><path d="M2 6h8M7 3l3 3-3 3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </div>
 
-      <h1 class="hero__title reveal reveal-d1">
+      <h1 class="hero__title">
         <span class="line1">Automatize.<br>Venda.</span>
         <span class="line2">Escale.</span>
       </h1>
 
-      <p class="hero__sub reveal reveal-d2">
+      <p class="hero__sub">
         A plataforma que transforma seu <strong>Instagram e Telegram</strong> em máquinas de venda no automático. <strong>FlashPost</strong> gerencia seus loops e posts. <strong>FlashBot</strong> fecha vendas no PIX sem você levantar um dedo.
       </p>
 
-      <div class="hero__cta reveal reveal-d3">
+      <div class="hero__cta">
         <button class="btn btn--primary btn--xl" id="heroRegisterBtn">
           Criar minha conta
           <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M2 7h10M8 3l4 4-4 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -1418,7 +1418,7 @@ ul { list-style: none; }
       </div>
 
       <!-- AUTH CARD WRAP -->
-      <div class="auth-card-wrap reveal reveal-d2">
+      <div class="auth-card-wrap">
         <div class="auth-card">
           <div class="auth-brand">
             <div class="auth-brand-icon">
@@ -1991,7 +1991,7 @@ const io = new IntersectionObserver((entries) => {
       io.unobserve(e.target);
     }
   });
-}, { threshold: 0.12 });
+}, { threshold: 0.08, rootMargin: "0px 0px -60px 0px" });
 revealEls.forEach(el => io.observe(el));
 
 // ── Animated counters ──
