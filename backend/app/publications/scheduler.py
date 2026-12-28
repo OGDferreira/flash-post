@@ -135,14 +135,26 @@ async def process_one_due_scheduled_target(now: datetime | None = None) -> bool:
             await _refresh_post_status(db, post.id)
             await db.commit()
             return True
-        try:
-            access_token = decrypt_value(account.encrypted_access_token or "")
-        except (RuntimeError, ValueError):
+        is_devilpost = getattr(account, "connection_kind", "direct") == "devilpost"
+        devil_account_id = account.devil_account_id if is_devilpost else None
+
+        if is_devilpost and account.status != "connected":
             target.status = TARGET_FAILED
-            target.last_error = "Não foi possível ler o token da conta; reconecte-a."
+            target.last_error = "A conta DevilPost não está mais conectada."
             await _refresh_post_status(db, post.id)
             await db.commit()
             return True
+
+        access_token = None
+        if not is_devilpost:
+            try:
+                access_token = decrypt_value(account.encrypted_access_token or "")
+            except (RuntimeError, ValueError):
+                target.status = TARGET_FAILED
+                target.last_error = "Não foi possível ler o token da conta; reconecte-a."
+                await _refresh_post_status(db, post.id)
+                await db.commit()
+                return True
         try:
             storage = get_storage()
         except (RuntimeError, ValueError):
@@ -166,25 +178,72 @@ async def process_one_due_scheduled_target(now: datetime | None = None) -> bool:
         account_id = account.id
         attempts = target.attempts
 
-    try:
-        published_media_id = await publish_media(
-            account, media, access_token, storage, caption=caption, cover=cover_media, story=is_story,
-        )
-    except Exception as exc:  # noqa: BLE001 - one target never stops the rest
-        async with get_session_factory()() as db:
-            target = await db.get(InstagramScheduledPostTarget, target_id)
-            if target is not None:
-                definitive = isinstance(exc, InstagramPublishingError)
-                if attempts >= MAX_ATTEMPTS or definitive:
+    if is_devilpost:
+        from app.admin.devilpost import get_devilpost_credentials
+        from app.instagram.devil_client import DevilPostError, publish as devil_publish
+        async with get_session_factory()() as cred_db:
+            devil_creds = await get_devilpost_credentials(cred_db)
+        if devil_creds is None:
+            async with get_session_factory()() as db:
+                target = await db.get(InstagramScheduledPostTarget, target_id)
+                if target is not None:
+                    target.status = TARGET_FAILED
+                    target.last_error = "DevilPost integration not configured"
+                    await _refresh_post_status(db, post_id)
+                    await db.commit()
+            return True
+        d_api_url, d_api_key, _ = devil_creds
+        media_url = await storage.create_signed_url(media.storage_path)
+        cover_url: str | None = None
+        if cover_media is not None:
+            cover_url = await storage.create_signed_url(cover_media.storage_path)
+        if is_story:
+            devil_media_type = "STORIES"
+        elif media.media_type == "video":
+            devil_media_type = "REELS"
+        else:
+            devil_media_type = "IMAGE"
+        try:
+            result = await devil_publish(
+                api_url=d_api_url,
+                api_key=d_api_key,
+                devil_account_id=devil_account_id,
+                media_url=media_url,
+                media_type=devil_media_type,
+                caption=caption,
+                cover_url=cover_url,
+                is_video=media.media_type == "video",
+            )
+            published_media_id = result.media_id
+        except DevilPostError as exc:
+            async with get_session_factory()() as db:
+                target = await db.get(InstagramScheduledPostTarget, target_id)
+                if target is not None:
                     target.status = TARGET_FAILED
                     target.last_error = str(exc)[:500]
-                else:
-                    target.status = TARGET_QUEUED  # retry next tick
-                    target.last_error = str(exc)[:500]
-                await _refresh_post_status(db, target.post_id)
-                await db.commit()
-        logger.warning("Scheduled target %s publish failed (attempt %s): %s", target_id, attempts, exc)
-        return True
+                    await _refresh_post_status(db, post_id)
+                    await db.commit()
+            return True
+    else:
+        try:
+            published_media_id = await publish_media(
+                account, media, access_token, storage, caption=caption, cover=cover_media, story=is_story,
+            )
+        except Exception as exc:  # noqa: BLE001 - one target never stops the rest
+            async with get_session_factory()() as db:
+                target = await db.get(InstagramScheduledPostTarget, target_id)
+                if target is not None:
+                    definitive = isinstance(exc, InstagramPublishingError)
+                    if attempts >= MAX_ATTEMPTS or definitive:
+                        target.status = TARGET_FAILED
+                        target.last_error = str(exc)[:500]
+                    else:
+                        target.status = TARGET_QUEUED  # retry next tick
+                        target.last_error = str(exc)[:500]
+                    await _refresh_post_status(db, target.post_id)
+                    await db.commit()
+            logger.warning("Scheduled target %s publish failed (attempt %s): %s", target_id, attempts, exc)
+            return True
 
     async with get_session_factory()() as db:
         target = await db.get(InstagramScheduledPostTarget, target_id)

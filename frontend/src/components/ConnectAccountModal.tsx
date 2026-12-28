@@ -58,12 +58,17 @@ export function ConnectAppsPanel({ onClose, returnTo, kind }: ConnectAppsPanelPr
     retry: false,
   });
   const connect = useMutation({
-    // appId "" = the platform (FlashPost) app; otherwise one of the workspace's own apps
-    mutationFn: (appId: string) =>
-      apiRequest<{ authorization_url: string }>(
-        `/api/instagram/connect?${new URLSearchParams(appId ? { app_id: appId, return_to: returnTo } : { use_platform: "true", return_to: returnTo })}`,
+    // appId "" = platform (FlashPost) app; "__devil__" = DevilPost; otherwise workspace's own app
+    mutationFn: (appId: string) => {
+      let params: Record<string, string>;
+      if (appId === "__devil__") params = { use_devil: "true", return_to: returnTo };
+      else if (!appId) params = { use_platform: "true", return_to: returnTo };
+      else params = { app_id: appId, return_to: returnTo };
+      return apiRequest<{ authorization_url: string }>(
+        `/api/instagram/connect?${new URLSearchParams(params)}`,
         { method: "POST" },
-      ),
+      );
+    },
     onMutate: (appId) => setPendingAppId(appId),
     onSuccess: ({ authorization_url }) => window.location.assign(authorization_url),
     onError: () => setPendingAppId(null),
@@ -245,6 +250,31 @@ export function ConnectAppsPanel({ onClose, returnTo, kind }: ConnectAppsPanelPr
             );
           })}
         </ul>
+      )}
+
+      {apps.data?.devil_available && !kind && (
+        <>
+          {(platformReady || appList.length > 0) && (
+            <p className="mb-2 mt-3 text-xs font-medium uppercase tracking-[0.08em] text-muted">Ou conecte via parceiro</p>
+          )}
+          <button
+            className="group flex w-full items-center gap-3 rounded-2xl border border-line bg-surface p-4 text-left transition-shadow hover:text-accent active:shadow-none disabled:cursor-wait disabled:opacity-60"
+            disabled={connect.isPending}
+            onClick={() => connect.mutate("__devil__")}
+            type="button"
+          >
+            <span className="grid size-10 shrink-0 place-items-center rounded-xl border border-line bg-surface text-sm font-semibold text-muted">DP</span>
+            <span className="min-w-0 flex-1">
+              <span className="truncate font-medium text-fg">DevilPost</span>
+              <span className="mt-1 block text-xs text-muted">Conecte via o app Meta da DevilPost.</span>
+            </span>
+            {pendingAppId === "__devil__" && connect.isPending ? (
+              <LoaderCircle className="shrink-0 animate-spin text-accent" size={18} />
+            ) : (
+              <ArrowUpRight className="shrink-0 text-muted transition group-hover:text-accent" size={18} />
+            )}
+          </button>
+        </>
       )}
 
       {connect.error && (
