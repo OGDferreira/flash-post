@@ -1,5 +1,6 @@
 """Admin endpoints for DevilPost integration config."""
 import logging
+import secrets
 from typing import Annotated
 
 import httpx
@@ -19,6 +20,7 @@ _KEY_API_URL = "devilpost.api_url"
 _KEY_API_KEY = "devilpost.api_key"
 _KEY_WEBHOOK_SECRET = "devilpost.webhook_secret"
 _KEY_ENABLED = "devilpost.enabled"
+_KEY_FLASHPOST_API_KEY = "devilpost.flashpost_api_key"
 
 
 class DevilPostConfig(BaseModel):
@@ -26,6 +28,10 @@ class DevilPostConfig(BaseModel):
     api_url: str | None
     api_key_configured: bool
     webhook_secret_configured: bool
+    # Credentials to share with the DevilPost partner
+    flashpost_api_key: str | None
+    flashpost_meta_app_id: str = "33d23935-822a-4241-84e2-55850fcbf307"
+    flashpost_allowed_origins: str = "https://flashpost.tech"
 
 
 class DevilPostConfigUpdate(BaseModel):
@@ -59,11 +65,19 @@ async def get_devilpost_config(admin: SuperAdminUser, db: DbSession) -> DevilPos
     api_url_row = await _get_setting(db, _KEY_API_URL)
     api_key_row = await _get_setting(db, _KEY_API_KEY)
     webhook_row = await _get_setting(db, _KEY_WEBHOOK_SECRET)
+    flashpost_key_row = await _get_setting(db, _KEY_FLASHPOST_API_KEY)
+    flashpost_api_key: str | None = None
+    if flashpost_key_row and flashpost_key_row.value:
+        try:
+            flashpost_api_key = decrypt_value(str(flashpost_key_row.value))
+        except (RuntimeError, ValueError):
+            flashpost_api_key = None
     return DevilPostConfig(
         enabled=bool(enabled_row.value) if enabled_row else False,
         api_url=str(api_url_row.value) if api_url_row else None,
         api_key_configured=bool(api_key_row and api_key_row.value),
         webhook_secret_configured=bool(webhook_row and webhook_row.value),
+        flashpost_api_key=flashpost_api_key,
     )
 
 
@@ -94,6 +108,21 @@ async def update_devilpost_config(
                 detail="Secure credential storage is not configured.",
             ) from None
         await _upsert(db, _KEY_WEBHOOK_SECRET, encrypted_ws, admin.id)
+    await db.commit()
+    return await get_devilpost_config(admin, db)
+
+
+@router.post("/generate-key", response_model=DevilPostConfig, dependencies=[Depends(require_csrf)])
+async def generate_flashpost_api_key(admin: SuperAdminUser, db: DbSession) -> DevilPostConfig:
+    new_key = secrets.token_hex(32)
+    try:
+        encrypted = encrypt_value(new_key)
+    except RuntimeError:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Secure credential storage is not configured.",
+        ) from None
+    await _upsert(db, _KEY_FLASHPOST_API_KEY, encrypted, admin.id)
     await db.commit()
     return await get_devilpost_config(admin, db)
 

@@ -482,6 +482,8 @@ async def list_meta_apps(
     # Meta apps, so they can connect with the tool's app or pick their own. The Super Admin can
     # still block it per user; only the Super Admin sees the raw platform app id.
     platform_blocked = user is not None and user.platform_app_blocked and not is_super_admin
+    from app.admin.devilpost import get_devilpost_credentials
+    devil_creds = await get_devilpost_credentials(db)
     return InstagramMetaAppsResponse(
         can_manage=access.membership.role in {WorkspaceRole.OWNER.value, WorkspaceRole.COLLABORATOR.value},
         callback_url=_redirect_uri(),
@@ -494,6 +496,7 @@ async def list_meta_apps(
             blocked=platform_blocked,
             app_id=platform[0] if platform is not None and is_super_admin else None,
         ),
+        devil_available=devil_creds is not None,
     )
 
 
@@ -685,9 +688,50 @@ async def connect_account(
     db: DbSession,
     app_id: uuid.UUID | None = Query(default=None),
     use_platform: bool = Query(default=False),
+    use_devil: bool = Query(default=False),
     return_to: Literal["/dashboard", "/feature/accounts"] = "/feature/accounts",
 ) -> InstagramConnectResponse:
     settings = get_settings()
+
+    if use_devil:
+        from app.admin.devilpost import get_devilpost_credentials
+        from app.instagram.devil_client import DevilPostError, initiate_connect
+        creds = await get_devilpost_credentials(db)
+        if creds is None:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="A integração com a DevilPost não está configurada ou habilitada.",
+            )
+        api_url, api_key, _webhook_secret = creds
+        state = _sign_state({
+            "nonce": secrets.token_urlsafe(8),
+            "user_id": request.session["user_id"],
+            "workspace_id": str(access.workspace.id),
+            "devil": True,
+            "created_at": int(time.time()),
+            "return_to": return_to,
+        })
+        base = settings.public_base_url.rstrip("/")
+        notify_url = f"{base}/api/instagram/devil-notify"
+        redirect_url = f"{base}/feature/accounts"
+        try:
+            result = await initiate_connect(
+                api_url=api_url,
+                api_key=api_key,
+                workspace_id=str(access.workspace.id),
+                user_id=request.session["user_id"],
+                state=state,
+                notify_url=notify_url,
+                redirect_url=redirect_url,
+            )
+        except DevilPostError as exc:
+            logger.error("DevilPost initiate failed: %s", exc)
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="Não foi possível iniciar a conexão via DevilPost.",
+            ) from None
+        return InstagramConnectResponse(authorization_url=result.redirect_url)
+
     platform = _platform_app()
     # The platform (FlashPost) app is one explicit choice in the picker, offered to every owner
     # next to their own apps; the Super Admin can block it per user. Picked with use_platform.
@@ -778,6 +822,142 @@ async def connect_account(
             credential.app_id, _redirect_uri(), state
         )
     return InstagramConnectResponse(authorization_url=authorization_url)
+
+
+@router.post("/devil-notify", include_in_schema=False)
+async def devil_notify(request: Request, db: DbSession) -> Response:
+    """Server-to-server webhook from DevilPost after a successful Instagram OAuth.
+
+    DevilPost signs the raw body with HMAC-SHA256(webhook_secret, body).
+    We verify on raw bytes before parsing JSON (constant-time compare).
+    """
+    from app.admin.devilpost import get_devilpost_credentials
+    from app.models import Workspace
+
+    raw_body = await request.body()
+
+    creds = await get_devilpost_credentials(db)
+    if creds is None:
+        logger.warning("DevilPost webhook received but integration is not enabled/configured.")
+        return Response(status_code=204)
+
+    _api_url, _api_key, webhook_secret = creds
+
+    signature_header = request.headers.get("x-devil-signature", "")
+    expected_prefix = "sha256="
+    if not signature_header.startswith(expected_prefix):
+        logger.warning("DevilPost webhook: missing or malformed X-Devil-Signature header.")
+        return Response(status_code=204)
+
+    received_hex = signature_header[len(expected_prefix):]
+    expected_hex = hmac.new(
+        webhook_secret.encode(), raw_body, hashlib.sha256
+    ).hexdigest()
+    if not hmac.compare_digest(received_hex, expected_hex):
+        logger.warning("DevilPost webhook: HMAC signature mismatch — rejecting.")
+        return Response(status_code=204)
+
+    try:
+        payload = json.loads(raw_body)
+    except (ValueError, TypeError):
+        logger.warning("DevilPost webhook: invalid JSON body.")
+        return Response(status_code=204)
+
+    # Validate the signed state so we know which workspace/user this belongs to.
+    state_token = payload.get("state")
+    pending = _read_state(state_token)
+    if pending is None or not pending.get("devil"):
+        logger.warning("DevilPost webhook: invalid or expired state.")
+        return Response(status_code=204)
+
+    try:
+        workspace_id = uuid.UUID(str(pending.get("workspace_id")))
+        user_id = uuid.UUID(str(pending.get("user_id")))
+    except (ValueError, TypeError, AttributeError):
+        logger.warning("DevilPost webhook: bad workspace/user in state.")
+        return Response(status_code=204)
+
+    devil_account_id = str(payload.get("account_id") or "").strip()
+    username = str(payload.get("username") or "").strip().lstrip("@")
+    instagram_user_id = str(payload.get("instagram_user_id") or "").strip()
+    profile_picture_url = payload.get("profile_picture_url")
+    follower_count = payload.get("follower_count")
+    media_count = payload.get("media_count")
+
+    if not devil_account_id or not username or not instagram_user_id:
+        logger.warning("DevilPost webhook: missing required fields (account_id/username/instagram_user_id).")
+        return Response(status_code=204)
+
+    workspace = await db.get(Workspace, workspace_id)
+    if workspace is None:
+        logger.warning("DevilPost webhook: workspace %s not found.", workspace_id)
+        return Response(status_code=204)
+
+    from datetime import timedelta
+
+    # Upsert by devil_account_id: reconnecting the same Instagram account returns the same id.
+    from sqlalchemy import select as sa_select
+    existing = await db.scalar(
+        sa_select(InstagramAccount).where(
+            InstagramAccount.workspace_id == workspace_id,
+            InstagramAccount.devil_account_id == devil_account_id,
+        )
+    )
+
+    now = datetime.now(timezone.utc)
+    far_future = now + timedelta(days=36500)  # DevilPost manages token lifecycle
+
+    if existing is not None:
+        existing.username = username
+        existing.instagram_user_id = instagram_user_id
+        if profile_picture_url:
+            existing.profile_picture_url = str(profile_picture_url)[:2048]
+        if follower_count is not None:
+            try:
+                existing.follower_count = int(follower_count)
+            except (ValueError, TypeError):
+                pass
+        if media_count is not None:
+            try:
+                existing.media_count = int(media_count)
+            except (ValueError, TypeError):
+                pass
+        existing.status = "connected"
+        existing.status_reason = None
+        existing.error_at = None
+        existing.token_expires_at = far_future
+        existing.connected_by_user_id = user_id
+        await db.commit()
+        logger.info("DevilPost webhook: updated existing account %s (@%s).", existing.id, username)
+        return Response(status_code=204)
+
+    account = InstagramAccount(
+        workspace_id=workspace_id,
+        connected_by_user_id=user_id,
+        instagram_user_id=instagram_user_id,
+        username=username,
+        profile_picture_url=str(profile_picture_url)[:2048] if profile_picture_url else None,
+        follower_count=int(follower_count) if follower_count is not None else None,
+        media_count=int(media_count) if media_count is not None else None,
+        login_kind="instagram_login",
+        connection_kind="devilpost",
+        devil_account_id=devil_account_id,
+        encrypted_access_token=None,
+        status="connected",
+        token_expires_at=far_future,
+        first_connected_at=now,
+    )
+    db.add(account)
+    try:
+        await db.commit()
+    except Exception as exc:
+        await db.rollback()
+        logger.error("DevilPost webhook: failed to create account for @%s: %s", username, exc)
+        return Response(status_code=204)
+
+    await automate_account(db, account)
+    logger.info("DevilPost webhook: created account %s (@%s) for workspace %s.", account.id, username, workspace_id)
+    return Response(status_code=204)
 
 
 @router.get("/callback", name="instagram_callback")
@@ -1156,12 +1336,25 @@ async def disconnect_account(
         logger.warning("Instagram token could not be decrypted for revocation (%s).", type(exc).__name__)
         access_token = None
     login_kind = account.login_kind
+    connection_kind = account.connection_kind
+    devil_account_id = account.devil_account_id
     account.encrypted_access_token = None
     account.app_credential_id = None
     await isolate_inactive_account(
         db, account, "disconnected", "Conta desconectada manualmente."
     )
     await db.commit()
+
+    if connection_kind == "devilpost" and devil_account_id:
+        from app.admin.devilpost import get_devilpost_credentials
+        from app.instagram.devil_client import disconnect_account as devil_disconnect
+        from app.core.database import get_session_factory
+        async with get_session_factory()() as notify_db:
+            creds = await get_devilpost_credentials(notify_db)
+        if creds is not None:
+            api_url, api_key, _ = creds
+            await devil_disconnect(api_url=api_url, api_key=api_key, devil_account_id=devil_account_id)
+        return InstagramDisconnectResponse(meta_revoked=False)
 
     meta_revoked = False
     if access_token is not None:

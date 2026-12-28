@@ -67,6 +67,17 @@ class InstagramAccount(Base):
     # Unified Login only: the client's business ID, kept for the Business Integration
     # System User token management API. Null for Instagram Login accounts.
     client_business_id: Mapped[str | None] = mapped_column(String(64))
+    # DevilPost integration: "direct" = FlashPost holds the token;
+    # "devilpost" = DevilPost holds the token; FlashPost relays publish via API.
+    connection_kind: Mapped[str] = mapped_column(
+        String(32),
+        nullable=False,
+        default="direct",
+        server_default=text("'direct'"),
+    )
+    # DevilPost's own account identifier — used as a stable reference for upsert
+    # and to call the DevilPost publish/disconnect APIs. Null for direct accounts.
+    devil_account_id: Mapped[str | None] = mapped_column(String(128))
     username: Mapped[str] = mapped_column(String(100), nullable=False)
     profile_picture_url: Mapped[str | None] = mapped_column(String(2048))
     follower_count: Mapped[int | None] = mapped_column()

@@ -540,7 +540,9 @@ async def process_one_queued_publication() -> bool:
                 media is not None,
             )
             return True
-        if (
+        is_devilpost = getattr(account, "connection_kind", "direct") == "devilpost"
+
+        if not is_devilpost and (
             account.status != "connected"
             or account.encrypted_access_token is None
             or _utc_datetime(account.token_expires_at) <= datetime.now(timezone.utc)
@@ -557,23 +559,31 @@ async def process_one_queued_publication() -> bool:
             )
             return True
 
-        try:
-            access_token = decrypt_value(account.encrypted_access_token)
-        except (RuntimeError, ValueError) as exc:
+        if is_devilpost and account.status != "connected":
             job.status = "failed"
-            job.last_error = "The Instagram access token could not be read securely."
-            await _mark_account_as_error(
-                db,
-                account,
-                "O token desta conta não pôde ser lido com segurança.",
-            )
+            job.last_error = "The DevilPost account is no longer connected."
             await db.commit()
-            logger.error(
-                "Publication job %s could not decrypt the account token (%s).",
-                job.id,
-                type(exc).__name__,
-            )
             return True
+
+        access_token = None
+        if not is_devilpost:
+            try:
+                access_token = decrypt_value(account.encrypted_access_token)
+            except (RuntimeError, ValueError) as exc:
+                job.status = "failed"
+                job.last_error = "The Instagram access token could not be read securely."
+                await _mark_account_as_error(
+                    db,
+                    account,
+                    "O token desta conta não pôde ser lido com segurança.",
+                )
+                await db.commit()
+                logger.error(
+                    "Publication job %s could not decrypt the account token (%s).",
+                    job.id,
+                    type(exc).__name__,
+                )
+                return True
         try:
             storage = get_storage()
         except (RuntimeError, ValueError) as exc:
@@ -595,35 +605,70 @@ async def process_one_queued_publication() -> bool:
         job_id = job.id
         account_id = account.id
         media_id = media.id
+        devil_account_id = account.devil_account_id if is_devilpost else None
         logger.info(
             "Starting queued publication job %s for account %s (Instagram user %s, app credential %s), media %s.",
             job_id,
             account.username,
             account.instagram_user_id,
-            account.app_credential_id or "legacy/unlinked",
+            account.app_credential_id or "legacy/unlinked" if not is_devilpost else "devilpost",
             media_id,
         )
 
-    async def before_publish(container_id: str) -> None:
-        # Persisted before media_publish: if the answer is lost we reconcile
-        # through this container instead of publishing the video again.
-        async with get_session_factory()() as marker_db:
-            marker = await marker_db.get(InstagramPublicationJob, job_id)
-            if marker is not None:
-                marker.container_id = container_id[:128]
-                marker.publish_requested_at = datetime.now(timezone.utc)
-                await marker_db.commit()
-
-    try:
-        published_media_id = await publish_media(
-            account, media, access_token, storage, before_publish=before_publish,
-            caption=post_caption, cover=cover,
-        )
-    except Exception as exc:
-        async with get_session_factory()() as db:
-            if not await _hold_for_reconciliation(db, job_id, exc):
+    if is_devilpost:
+        from app.admin.devilpost import get_devilpost_credentials
+        from app.instagram.devil_client import DevilPostError, publish as devil_publish
+        async with get_session_factory()() as cred_db:
+            devil_creds = await get_devilpost_credentials(cred_db)
+        if devil_creds is None:
+            async with get_session_factory()() as db:
+                await _record_publication_failure(
+                    db, job_id, account_id,
+                    RuntimeError("DevilPost integration not configured"),
+                )
+            return True
+        d_api_url, d_api_key, _ = devil_creds
+        media_url = await storage.create_signed_url(media.storage_path)
+        devil_media_type = "REELS" if media.media_type == "video" else "IMAGE"
+        cover_url: str | None = None
+        if cover is not None:
+            cover_url = await storage.create_signed_url(cover.storage_path)
+        try:
+            result = await devil_publish(
+                api_url=d_api_url,
+                api_key=d_api_key,
+                devil_account_id=devil_account_id,
+                media_url=media_url,
+                media_type=devil_media_type,
+                caption=post_caption or None,
+                cover_url=cover_url,
+            )
+            published_media_id = result.media_id
+        except DevilPostError as exc:
+            async with get_session_factory()() as db:
                 await _record_publication_failure(db, job_id, account_id, exc)
-        return True
+            return True
+    else:
+        async def before_publish(container_id: str) -> None:
+            # Persisted before media_publish: if the answer is lost we reconcile
+            # through this container instead of publishing the video again.
+            async with get_session_factory()() as marker_db:
+                marker = await marker_db.get(InstagramPublicationJob, job_id)
+                if marker is not None:
+                    marker.container_id = container_id[:128]
+                    marker.publish_requested_at = datetime.now(timezone.utc)
+                    await marker_db.commit()
+
+        try:
+            published_media_id = await publish_media(
+                account, media, access_token, storage, before_publish=before_publish,
+                caption=post_caption, cover=cover,
+            )
+        except Exception as exc:
+            async with get_session_factory()() as db:
+                if not await _hold_for_reconciliation(db, job_id, exc):
+                    await _record_publication_failure(db, job_id, account_id, exc)
+            return True
 
     async with get_session_factory()() as db:
         job = await db.scalar(

@@ -157,6 +157,8 @@ class InstagramMetaAppsResponse(BaseModel):
     selected_app_id: UUID | None
     apps: list[InstagramMetaAppResponse]
     platform: InstagramPlatformApp = InstagramPlatformApp(available=False)
+    # True when DevilPost integration is configured and enabled.
+    devil_available: bool = False
 
 
 class InstagramMetaAppActionResponse(BaseModel):
