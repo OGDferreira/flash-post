@@ -806,6 +806,7 @@ export function LoopsPage() {
                   {form.cover_mode === "all" && (
                     <CoverPicker
                       coverId={form.cover_media_id}
+                      previewUrl={media.data?.media.find((m) => m.id === form.cover_media_id)?.preview_url}
                       disabled={uploadCover.isPending}
                       label="Imagem de capa de todos os vídeos"
                       onPick={(files) => pickCover(files, null)}
@@ -922,6 +923,9 @@ export function LoopsPage() {
                                 ? form.media_covers[mediaId]
                                 : (item.cover_media_id ?? null)
                             }
+                            previewUrl={media.data?.media.find(
+                              (m) => m.id === (mediaId in form.media_covers ? form.media_covers[mediaId] : (item.cover_media_id ?? null))
+                            )?.preview_url}
                             disabled={uploadCover.isPending}
                             label={`Capa de ${item.filename}`}
                             onPick={(files) => pickCover(files, mediaId)}
@@ -1325,6 +1329,7 @@ export function LoopsPage() {
 
 function CoverPicker({
   coverId,
+  previewUrl,
   label,
   disabled,
   compact = false,
@@ -1332,6 +1337,7 @@ function CoverPicker({
   onClear,
 }: {
   coverId: string | null;
+  previewUrl?: string | null;
   label: string;
   disabled: boolean;
   compact?: boolean;
@@ -1345,7 +1351,7 @@ function CoverPicker({
         <img
           alt={label}
           className={`${size} shrink-0 rounded border border-line object-cover`}
-          src={`/api/media/${coverId}/preview`}
+          src={previewUrl ?? `/api/media/${coverId}/preview`}
         />
       ) : (
         <span

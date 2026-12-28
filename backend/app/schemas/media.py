@@ -16,6 +16,8 @@ class InstagramMediaResponse(BaseModel):
     locked: bool = False
     is_cover: bool = False
     cover_media_id: UUID | None = None
+    # Included when storage can generate URLs cheaply (R2 public URL); null otherwise.
+    preview_url: str | None = None
 
 
 class InstagramMediaListResponse(BaseModel):

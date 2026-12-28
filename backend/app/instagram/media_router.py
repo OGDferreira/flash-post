@@ -73,9 +73,23 @@ async def list_media(
             .order_by(InstagramMedia.created_at.desc(), InstagramMedia.id)
         )
     ).all()
+    # For R2 with a public URL the signed URL is just string concatenation — generate all
+    # preview URLs here so the client doesn't need N separate preview requests.
+    storage = get_storage()
+    has_public_urls = isinstance(storage, R2Storage) and storage._public_url is not None
+
+    def _with_preview(item: InstagramMedia):
+        resp = _media_response(item)
+        if has_public_urls and not item.locked and item.storage_path:
+            try:
+                resp.preview_url = f"{storage._public_url}/{SupabaseStorage.normalize_path(item.storage_path)}"
+            except Exception:
+                pass
+        return resp
+
     return InstagramMediaListResponse(
         can_manage=access.membership.role == WorkspaceRole.OWNER.value,
-        media=[_media_response(item) for item in media],
+        media=[_with_preview(item) for item in media],
     )
 
 
@@ -104,7 +118,9 @@ async def preview_media(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail="The media preview could not be loaded from private storage.",
         ) from None
-    return RedirectResponse(signed_url)
+    # Let the browser reuse this redirect for 1 h — avoids a DB+auth round-trip on
+    # every thumbnail reload. R2 public URLs are stable; presigned URLs live 24 h.
+    return RedirectResponse(signed_url, headers={"Cache-Control": "private, max-age=3600"})
 
 
 @router.post(

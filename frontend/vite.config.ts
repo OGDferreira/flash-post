@@ -18,4 +18,25 @@ export default defineConfig({
       "/api": "http://127.0.0.1:8000",
     },
   },
+  build: {
+    // Split heavy vendor libraries into stable chunks that the browser caches
+    // independently from page code — lucide-react alone is used in 138 files.
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          "v-react": ["react", "react-dom", "react-router-dom"],
+          "v-query": [
+            "@tanstack/react-query",
+            "@tanstack/react-query-persist-client",
+            "@tanstack/query-sync-storage-persister",
+          ],
+          "v-charts": ["recharts"],
+          "v-icons": ["lucide-react"],
+          "v-forms": ["react-hook-form", "@hookform/resolvers", "zod"],
+          "v-ui": ["clsx", "class-variance-authority", "tailwind-merge"],
+        },
+      },
+    },
+    chunkSizeWarningLimit: 600,
+  },
 });

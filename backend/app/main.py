@@ -378,12 +378,21 @@ def create_app(static_assets_dir: Path | None = None) -> FastAPI:
                     if asset_path.startswith("assets/")
                     else "no-cache"
                 )
-                # A pre-compressed copy from the build is sent as is (no CPU spent gzipping).
-                compressed = candidate.with_name(candidate.name + ".gz")
-                if "gzip" in request.headers.get("accept-encoding", "") and compressed.is_file():
+                media_type = mimetypes.guess_type(candidate.name)[0] or "application/octet-stream"
+                accept_enc = request.headers.get("accept-encoding", "")
+                # Prefer Brotli (.br, ~20 % smaller than gzip) then fall back to gzip.
+                br_file = candidate.with_name(candidate.name + ".br")
+                if "br" in accept_enc and br_file.is_file():
                     return FileResponse(
-                        compressed,
-                        media_type=mimetypes.guess_type(candidate.name)[0] or "application/octet-stream",
+                        br_file,
+                        media_type=media_type,
+                        headers={"Cache-Control": cache, "Content-Encoding": "br", "Vary": "Accept-Encoding"},
+                    )
+                gz_file = candidate.with_name(candidate.name + ".gz")
+                if "gzip" in accept_enc and gz_file.is_file():
+                    return FileResponse(
+                        gz_file,
+                        media_type=media_type,
                         headers={"Cache-Control": cache, "Content-Encoding": "gzip", "Vary": "Accept-Encoding"},
                     )
                 return FileResponse(candidate, headers={"Cache-Control": cache})

@@ -21,7 +21,7 @@ import {
 
 import { apiRequest } from "@/services/api";
 
-type Media = { id: string; filename: string; media_type: "image" | "video"; caption: string | null };
+type Media = { id: string; filename: string; media_type: "image" | "video"; caption: string | null; preview_url?: string | null };
 type MediaList = { media: Media[] };
 type Account = { id: string; username: string; profile_folder_id: string | null; profile_picture_url: string | null; status: string };
 type AccountsList = { accounts: Account[] };
@@ -460,7 +460,7 @@ function ScheduleForm({ defaultDay, onClose, onSaved }: { defaultDay: string | n
                 <button key={m.id} type="button" onClick={() => setMediaId(m.id)}
                   className={`relative aspect-square overflow-hidden rounded-lg border ${mediaId === m.id ? "border-brand ring-2 ring-brand" : "border-line"}`}>
                   {m.media_type === "image" ? (
-                    <img src={`/api/media/${m.id}/preview`} alt={m.filename} className="h-full w-full object-cover" loading="lazy" />
+                    <img src={m.preview_url ?? `/api/media/${m.id}/preview`} alt={m.filename} className="h-full w-full object-cover" loading="lazy" />
                   ) : (
                     <span className="grid h-full w-full place-items-center bg-surface-inset text-muted"><Film size={20} /></span>
                   )}
@@ -484,7 +484,7 @@ function ScheduleForm({ defaultDay, onClose, onSaved }: { defaultDay: string | n
               {images.map((m) => (
                 <button key={m.id} type="button" onClick={() => setThumbId(m.id)}
                   className={`relative aspect-square overflow-hidden rounded-lg border ${thumbId === m.id ? "border-brand ring-2 ring-brand" : "border-line"}`}>
-                  <img src={`/api/media/${m.id}/preview`} alt={m.filename} className="h-full w-full object-cover" loading="lazy" />
+                  <img src={m.preview_url ?? `/api/media/${m.id}/preview`} alt={m.filename} className="h-full w-full object-cover" loading="lazy" />
                 </button>
               ))}
             </div>
