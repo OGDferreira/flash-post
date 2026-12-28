@@ -532,6 +532,8 @@ class TgFlowShare(Base):
     # More granular than owner_takes_all_kinds — specific individual offers go 100% to the owner.
     owner_takes_all_offers: Mapped[list | None] = mapped_column(JSON, nullable=True)
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="ACTIVE", server_default="ACTIVE")
+    # True when the partner explicitly removed this shared flow from their panel.
+    partner_dismissed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
     updated_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
     )

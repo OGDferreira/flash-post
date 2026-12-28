@@ -196,14 +196,14 @@ async def shared_templates(access: OwnerAccess, user: AuthenticatedUser, db: DbS
         )
         if await service.flow_offered_to(db, flow, user.id)
     ]
-    rules = {
-        rule.flow_id: rule
-        for rule in await db.scalars(
-            select(TgFlowShare).where(
-                TgFlowShare.partner_user_id == user.id, TgFlowShare.flow_id.in_([flow.id for flow in flows] or [uuid.uuid4()])
-            )
+    flow_share_rows = list(await db.scalars(
+        select(TgFlowShare).where(
+            TgFlowShare.partner_user_id == user.id, TgFlowShare.flow_id.in_([flow.id for flow in flows] or [uuid.uuid4()])
         )
-    }
+    ))
+    dismissed_flow_ids = {row.flow_id for row in flow_share_rows if row.partner_dismissed}
+    flows = [f for f in flows if f.id not in dismissed_flow_ids]
+    rules = {row.flow_id: row for row in flow_share_rows}
     chief_ws_gateway = chief_workspace.payment_gateway or "smokepay"
     seller_has_snakepay = bool(
         access.workspace.snakepay_api_key_encrypted and access.workspace.snakepay_webhook_secret_encrypted
@@ -310,6 +310,38 @@ async def use_shared_flow(flow_id: uuid.UUID, access: OwnerAccess, user: Authent
             loop_out = {"id": str(copy.id), "name": copy.name}
     await db.commit()
     return {"id": str(source.id), "name": source.name, "loop": loop_out}
+
+
+@router.delete("/shared/flows/{flow_id}", status_code=204, dependencies=[Depends(require_csrf)])
+async def dismiss_shared_flow(flow_id: uuid.UUID, access: OwnerAccess, user: AuthenticatedUser, db: DbSession) -> None:
+    """Partner opts out of a shared flow: hides it from their panel."""
+    link = await service.partner_link(db, user.id)
+    chief_workspace = await service.owner_workspace(db, link.chief_user_id) if link else None
+    if chief_workspace is None:
+        raise HTTPException(status_code=404, detail="Funil compartilhado não encontrado.")
+    source = await db.scalar(
+        select(TgFlow).where(TgFlow.id == flow_id, TgFlow.workspace_id == chief_workspace.id, TgFlow.shared.is_(True))
+    )
+    if source is None or not await service.flow_offered_to(db, source, user.id):
+        raise HTTPException(status_code=404, detail="Funil compartilhado não encontrado.")
+    share = await db.scalar(
+        select(TgFlowShare).where(TgFlowShare.flow_id == flow_id, TgFlowShare.partner_user_id == user.id)
+    )
+    if share is None:
+        # Create a minimal share record just to mark as dismissed (no split rules needed).
+        share = TgFlowShare(
+            flow_id=flow_id,
+            owner_user_id=chief_workspace.owner_id,
+            partner_user_id=user.id,
+            gateway=chief_workspace.payment_gateway or "smokepay",
+            owner_percent=0,
+            seller_percent=100,
+            partner_dismissed=True,
+        )
+        db.add(share)
+    else:
+        share.partner_dismissed = True
+    await db.commit()
 
 
 # ------------------------------------------------------------------ chief

@@ -167,6 +167,17 @@ export function useSharedTemplates(enabled = true) {
   });
 }
 
+export function useDismissSharedFlow() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (flowId: string) =>
+      apiRequest(`/api/partners/shared/flows/${flowId}`, { method: "DELETE" }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["partners", "shared"] });
+    },
+  });
+}
+
 export function useUseTemplate(kind: "loops" | "flows") {
   const queryClient = useQueryClient();
   return useMutation({

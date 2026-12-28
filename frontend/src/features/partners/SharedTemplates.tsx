@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, ChevronRight, CopyPlus, Folder, Infinity as InfinityIcon, KeyRound, Lock, RotateCcw, Share2, SlidersHorizontal } from "lucide-react";
+import { Check, ChevronRight, CopyPlus, Folder, Infinity as InfinityIcon, KeyRound, Lock, RotateCcw, Share2, SlidersHorizontal, Trash2 } from "lucide-react";
 
 import { EmptyState, ErrorState, LoadingState } from "@/components/PageState";
 import { Badge } from "@/components/ui/Badge";
@@ -11,7 +11,7 @@ import { CopyField } from "@/components/ui/CopyField";
 import { Modal } from "@/components/ui/Modal";
 import type { InstagramFoldersResponse, InstagramLoop, InstagramLoopAccountsPage } from "@/pages/loops/loopShared";
 import { ApiError, apiRequest } from "@/services/api";
-import { type PartnerOption, useChiefLabel, useMyPartners, useShareToggle, useSharedTemplates, useUseTemplate } from "./api";
+import { type PartnerOption, useChiefLabel, useDismissSharedFlow, useMyPartners, useShareToggle, useSharedTemplates, useUseTemplate } from "./api";
 
 const errorText = (error: unknown) => (error instanceof ApiError ? error.message : "Não foi possível concluir a ação.");
 
@@ -577,7 +577,9 @@ export function SharedFlowsPanel() {
   const chief = useChiefLabel();
   const shared = useSharedTemplates();
   const use = useUseTemplate("flows");
+  const dismiss = useDismissSharedFlow();
   const [setupFlow, setSetupFlow] = useState<string | null>(null);
+  const [confirmRemove, setConfirmRemove] = useState<{ id: string; name: string } | null>(null);
   if (shared.isLoading) return <LoadingState label="Carregando funis compartilhados" />;
   if (shared.error) return <ErrorState message={errorText(shared.error)} onRetry={() => void shared.refetch()} />;
   const data = shared.data!;
@@ -647,11 +649,42 @@ export function SharedFlowsPanel() {
                   {flow.loop_name ? (flow.loop_in_use ? "Usar funil" : "Usar funil + loop") : "Usar funil"}
                 </Button>
               )}
+              <Button
+                className="w-full"
+                disabled={dismiss.isPending}
+                onClick={() => setConfirmRemove({ id: flow.id, name: flow.name })}
+                size="sm"
+                variant="ghost"
+              >
+                <Trash2 size={13} /> Remover da minha lista
+              </Button>
             </Card>
           ))}
         </div>
       )}
       <SnakepaySetupModal flowName={setupFlow} onClose={() => setSetupFlow(null)} />
+      <Modal
+        busy={dismiss.isPending}
+        description={`O funil "${confirmRemove?.name}" vai sair do seu painel. Você pode pedir ao ${chief} para compartilhar de novo se mudar de ideia.`}
+        footer={
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button onClick={() => setConfirmRemove(null)}>Cancelar</Button>
+            <Button
+              disabled={dismiss.isPending}
+              onClick={() => {
+                if (!confirmRemove) return;
+                dismiss.mutate(confirmRemove.id, { onSuccess: () => setConfirmRemove(null) });
+              }}
+              variant="danger"
+            >
+              <Trash2 size={14} /> {dismiss.isPending ? "Removendo…" : "Remover"}
+            </Button>
+          </div>
+        }
+        onClose={() => setConfirmRemove(null)}
+        open={confirmRemove !== null}
+        title={`Remover "${confirmRemove?.name}"?`}
+      />
     </div>
   );
 }
