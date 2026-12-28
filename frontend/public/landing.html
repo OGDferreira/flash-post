@@ -1455,16 +1455,21 @@ ul { list-style: none; }
           <div class="auth-panel" id="auth-register">
             <div class="form-group">
               <label class="form-label">Nome completo</label>
-              <input type="text" class="form-input" placeholder="Seu nome" autocomplete="name">
+              <input type="text" class="form-input" placeholder="Seu nome" autocomplete="name" id="reg-name">
             </div>
             <div class="form-group">
               <label class="form-label">E-mail</label>
-              <input type="email" class="form-input" placeholder="seu@email.com" autocomplete="email">
+              <input type="email" class="form-input" placeholder="seu@email.com" autocomplete="email" id="reg-email">
             </div>
             <div class="form-group">
               <label class="form-label">Senha</label>
-              <input type="password" class="form-input" placeholder="Mínimo 8 caracteres" autocomplete="new-password">
+              <input type="password" class="form-input" placeholder="Mínimo 8 caracteres" autocomplete="new-password" id="reg-password">
             </div>
+            <div class="form-group">
+              <label class="form-label">Confirmar senha</label>
+              <input type="password" class="form-input" placeholder="Repita a senha" autocomplete="new-password-confirm" id="reg-password2">
+            </div>
+            <div class="form-error" id="reg-error" style="display:none;color:#f87171;font-size:13px;margin-bottom:10px;"></div>
             <button class="form-submit" id="registerSubmitBtn">
               Criar conta na Flash
               <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M2 7h10M8 3l4 4-4 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -2046,10 +2051,62 @@ document.getElementById('heroRegisterBtn')?.addEventListener('click', openRegist
 document.getElementById('navRegisterBtn')?.addEventListener('click', (e) => { e.preventDefault(); openRegister(); });
 document.getElementById('ctaRegisterBtn')?.addEventListener('click', openRegister);
 
-// ── Register submit → show support panel ──
-document.getElementById('registerSubmitBtn')?.addEventListener('click', () => {
-  document.querySelectorAll('.auth-panel, .support-panel').forEach(p => p.classList.remove('active'));
-  document.getElementById('support-panel').classList.add('active');
+// ── Register submit → call /api/auth/register ──
+document.getElementById('registerSubmitBtn')?.addEventListener('click', async () => {
+  const btn = document.getElementById('registerSubmitBtn');
+  const name = document.getElementById('reg-name').value.trim();
+  const email = document.getElementById('reg-email').value.trim();
+  const password = document.getElementById('reg-password').value;
+  const confirm = document.getElementById('reg-password2').value;
+  const errEl = document.getElementById('reg-error');
+
+  let err = '';
+  if (!name || name.length < 2) err = 'Informe seu nome completo.';
+  else if (!email) err = 'Informe seu e-mail.';
+  else if (password.length < 8) err = 'Senha deve ter ao menos 8 caracteres.';
+  else if (password !== confirm) err = 'As senhas não conferem.';
+
+  if (err) { errEl.textContent = err; errEl.style.display = 'block'; return; }
+  errEl.style.display = 'none';
+
+  const originalHTML = btn.innerHTML;
+  btn.disabled = true;
+  btn.textContent = 'Criando conta…';
+
+  try {
+    const csrfRes = await fetch('/api/auth/csrf', { credentials: 'same-origin' });
+    if (!csrfRes.ok) throw new Error('csrf');
+    const { csrf_token } = await csrfRes.json();
+
+    const res = await fetch('/api/auth/register', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf_token },
+      body: JSON.stringify({
+        email,
+        nickname: name.slice(0, 40),
+        full_name: name,
+        password,
+        confirm_password: confirm,
+      }),
+    });
+
+    const data = await res.json();
+    if (res.ok) {
+      document.querySelectorAll('.auth-panel, .support-panel').forEach(p => p.classList.remove('active'));
+      document.getElementById('support-panel').classList.add('active');
+    } else {
+      const msg = data.detail;
+      errEl.textContent = typeof msg === 'string' ? msg : 'Verifique os dados e tente novamente.';
+      errEl.style.display = 'block';
+    }
+  } catch {
+    errEl.textContent = 'Erro de conexão. Tente novamente.';
+    errEl.style.display = 'block';
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = originalHTML;
+  }
 });
 document.getElementById('backToRegisterBtn')?.addEventListener('click', () => {
   document.querySelectorAll('.auth-panel, .support-panel').forEach(p => p.classList.remove('active'));
