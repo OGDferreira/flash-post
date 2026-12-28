@@ -784,9 +784,26 @@ export function LoopsPage() {
                     )}
                   </div>
                 ) : (
-                  <p className="text-xs text-muted">
-                    Cada vídeo usa a legenda escrita nele individualmente (editável na lista de mídias abaixo).
-                  </p>
+                  <div className="space-y-1.5">
+                    <p className="text-xs text-muted">
+                      Cada vídeo usa a legenda escrita nele individualmente (editável na lista de mídias abaixo).
+                    </p>
+                    {(() => {
+                      const missing = form.media_ids.filter((mediaId) => {
+                        const caption = mediaId in form.media_captions
+                          ? form.media_captions[mediaId]
+                          : (media.data?.media.find((e) => e.id === mediaId)?.caption ?? null);
+                        return !caption || !caption.trim();
+                      }).length;
+                      return missing > 0 ? (
+                        <p className="text-xs text-warning" role="alert">
+                          {missing === form.media_ids.length
+                            ? "Nenhum vídeo tem legenda — todos serão publicados sem legenda."
+                            : `${missing} de ${form.media_ids.length} vídeos sem legenda — serão publicados sem legenda.`}
+                        </p>
+                      ) : null;
+                    })()}
+                  </div>
                 )}
               </fieldset>
               {showsCover && (
