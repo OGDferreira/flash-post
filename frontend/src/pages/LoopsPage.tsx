@@ -740,23 +740,23 @@ export function LoopsPage() {
               <h4 className="text-sm font-medium text-fg-2">Legenda e capa dos posts</h4>
               <fieldset className="space-y-2">
                 <legend className="mb-1 text-xs text-muted">Legenda dos posts</legend>
-                {form.caption_mode === "all" && (
-                  <div className="space-y-1.5">
-                    <textarea
-                      aria-label="Legenda para todos os posts"
-                      className="min-h-20 w-full rounded-lg border border-line bg-surface-inset px-3 py-2 text-sm text-fg outline-none focus:border-brand"
-                      maxLength={2200}
-                      placeholder="Escreva a legenda dos posts deste loop…"
-                      value={form.caption}
-                      onChange={(event) => setForm((current) => ({ ...current, caption: event.target.value }))}
-                    />
-                    {!form.caption.trim() && (
-                      <p className="text-xs text-warning" role="alert">
-                        Legenda vazia — os posts serão publicados sem legenda.
-                      </p>
-                    )}
-                  </div>
-                )}
+                <div className="space-y-1.5">
+                  <textarea
+                    aria-label="Legenda dos posts"
+                    className="min-h-20 w-full rounded-lg border border-line bg-surface-inset px-3 py-2 text-sm text-fg outline-none focus:border-brand"
+                    maxLength={2200}
+                    placeholder={form.caption_mode === "per_media"
+                      ? "Legenda padrão (usada nos vídeos sem legenda individual)…"
+                      : "Escreva a legenda dos posts deste loop…"}
+                    value={form.caption}
+                    onChange={(event) => setForm((current) => ({ ...current, caption: event.target.value }))}
+                  />
+                  {form.caption_mode === "all" && !form.caption.trim() && (
+                    <p className="text-xs text-warning" role="alert">
+                      Legenda vazia — os posts serão publicados sem legenda.
+                    </p>
+                  )}
+                </div>
                 <label className="flex cursor-pointer items-center gap-2 text-xs text-fg-2">
                   <input
                     type="checkbox"
@@ -771,21 +771,11 @@ export function LoopsPage() {
                   />
                   Legenda individual por vídeo
                 </label>
-                {form.caption_mode === "per_media" && (() => {
-                  const missing = form.media_ids.filter((mediaId) => {
-                    const cap = mediaId in form.media_captions
-                      ? form.media_captions[mediaId]
-                      : (media.data?.media.find((e) => e.id === mediaId)?.caption ?? null);
-                    return !cap || !cap.trim();
-                  }).length;
-                  return missing > 0 ? (
-                    <p className="text-xs text-warning" role="alert">
-                      {missing === form.media_ids.length
-                        ? "Nenhum vídeo tem legenda — todos serão publicados sem legenda."
-                        : `${missing} de ${form.media_ids.length} vídeos sem legenda — serão publicados sem legenda.`}
-                    </p>
-                  ) : null;
-                })()}
+                {form.caption_mode === "per_media" && (
+                  <p className="text-xs text-muted">
+                    Vídeos sem legenda individual usam a legenda padrão acima.
+                  </p>
+                )}
               </fieldset>
               {showsCover && (
                 <fieldset className="space-y-2">

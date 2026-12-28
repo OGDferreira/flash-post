@@ -465,7 +465,12 @@ async def _post_caption_and_cover(
     """The caption (None = the media's own) and Reels cover the loop sets for this post."""
     if loop is None or media is None:
         return None, None
-    caption = (loop.caption or "") if loop.caption_mode == "all" else None
+    # "all": every post uses the loop-level caption (empty string prevents media.caption fallback)
+    # "per_media": each post uses its own caption; falls back to loop.caption when not set
+    if loop.caption_mode == "all":
+        caption = loop.caption or ""
+    else:
+        caption = media.caption or loop.caption
     cover_id = None
     if media.media_type == "video":
         if loop.cover_mode == "all":
