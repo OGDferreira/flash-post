@@ -1,15 +1,32 @@
 {
   "manifest_version": 3,
   "name": "Reset & Signup",
-  "version": "1.0.0",
-  "description": "Botão flutuante discreto: limpa cookies e cache e abre a página de cadastro do Instagram.",
-  "permissions": ["browsingData", "tabs"],
-  "background": { "service_worker": "background.js" },
+  "version": "1.1.0",
+  "description": "Botão flutuante discreto: fecha as outras abas, limpa cookies e cache e abre o cadastro do Instagram.",
+  "permissions": [
+    "browsingData",
+    "tabs"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
   "content_scripts": [
     {
-      "matches": ["<all_urls>"],
-      "js": ["content.js"],
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "content.js"
+      ],
       "run_at": "document_idle"
     }
-  ]
+  ],
+  "commands": {
+    "wipe_and_go": {
+      "suggested_key": {
+        "default": "Alt+Shift+R"
+      },
+      "description": "Fechar abas, limpar cookies/cache e abrir cadastro do Instagram"
+    }
+  }
 }

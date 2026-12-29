@@ -25,7 +25,7 @@
       button:hover { opacity: .9; transform: scale(1.15); }
       button[disabled] { opacity: .6; cursor: progress; }
     </style>
-    <button title="Limpar cookies/cache e abrir cadastro do Instagram">↻</button>
+    <button title="Fecha as outras abas, limpa cookies/cache e abre o cadastro do Instagram (Alt+Shift+R)">↻</button>
   `;
 
   const btn = root.querySelector("button");
