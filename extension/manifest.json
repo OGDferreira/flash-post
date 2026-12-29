@@ -1,0 +1,33 @@
+{
+  "manifest_version": 3,
+  "name": "SMS Bower - Code Grabber",
+  "version": "2.0.0",
+  "description": "SMS Bower: painel flutuante que captura código/gmail, abre até 4 conjuntos GMAIL----LINK (divisão de abas) e auto-atualiza a partir de 1s.",
+  "permissions": ["storage", "system.display"],
+  "host_permissions": [
+    "https://smsbower.app/*",
+    "https://*.smsbower.app/*",
+    "https://smsbower.page/*",
+    "https://*.smsbower.page/*"
+  ],
+  "action": {
+    "default_title": "SMS Bower - mostrar/ocultar painel"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://smsbower.app/*",
+        "https://*.smsbower.app/*",
+        "https://smsbower.page/*",
+        "https://*.smsbower.page/*"
+      ],
+      "js": ["parser.js", "content.js"],
+      "css": ["style.css"],
+      "run_at": "document_idle",
+      "all_frames": false
+    }
+  ]
+}

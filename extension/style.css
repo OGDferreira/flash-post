@@ -1,0 +1,225 @@
+/* language: css, file: style.css, target: injected floating panel UI — tema preto + azul neon */
+#sb-panel {
+  position: fixed;
+  top: 20px;
+  right: 20px;
+  width: 340px;
+  z-index: 2147483647;
+  background: #000000;
+  color: #e8fbff;
+  border-radius: 20px;
+  box-shadow: 0 0 0 1px rgba(34,211,238,.25), 0 14px 36px rgba(0,0,0,.6), 0 0 24px rgba(34,211,238,.12);
+  font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+  overflow: hidden;
+  user-select: none;
+}
+#sb-panel.sb-hidden { display: none; }
+
+#sb-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  background: #050709;
+  cursor: move;
+  border-bottom: 1px solid rgba(34,211,238,.2);
+}
+#sb-header .sb-title { font-weight: 700; letter-spacing: .3px; color: #22d3ee; text-shadow: 0 0 10px rgba(34,211,238,.5); }
+#sb-header .sb-actions button {
+  background: none; border: none; color: #4fc9e0; cursor: pointer; font-size: 15px; padding: 2px 6px;
+}
+#sb-header .sb-actions button:hover { color: #fff; }
+
+#sb-body { padding: 14px; user-select: text; }
+
+.sb-section { margin-bottom: 12px; }
+
+#sb-code-row {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+
+#sb-code {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 32px;
+  font-weight: 800;
+  letter-spacing: 2px;
+  text-align: center;
+  padding: 14px 8px;
+  background: #0a0d10;
+  border-radius: 16px;
+  box-shadow: inset 0 0 0 1px rgba(34,211,238,.3), 0 0 18px rgba(34,211,238,.18);
+  cursor: pointer;
+  color: #22d3ee;
+  text-shadow: 0 0 14px rgba(34,211,238,.6);
+  transition: box-shadow .15s, transform .08s;
+}
+#sb-code:hover { box-shadow: inset 0 0 0 1px rgba(34,211,238,.55), 0 0 26px rgba(34,211,238,.3); }
+#sb-code:active { transform: scale(.97); }
+#sb-code.sb-empty { color: #2d4d57; font-size: 18px; font-weight: 600; letter-spacing: normal; text-shadow: none; }
+
+#sb-code-pos {
+  flex: 0 0 auto;
+  min-width: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 34px;
+  font-weight: 900;
+  color: #000;
+  background: #22d3ee;
+  border-radius: 16px;
+  box-shadow: 0 0 20px rgba(34,211,238,.5);
+}
+#sb-code-pos.sb-hidden-pos { display: none; }
+
+#sb-gmail {
+  margin-top: 8px;
+  font-size: 17px;
+  font-weight: 600;
+  color: #bdf3ff;
+  text-align: center;
+  padding: 10px 10px;
+  background: #0a0d10;
+  border-radius: 14px;
+  box-shadow: inset 0 0 0 1px rgba(34,211,238,.18);
+  cursor: pointer;
+  word-break: break-all;
+  transition: box-shadow .15s;
+}
+#sb-gmail:hover { box-shadow: inset 0 0 0 1px rgba(34,211,238,.4); }
+#sb-gmail.sb-empty { color: #2d4d57; font-size: 13px; font-weight: 500; cursor: default; }
+
+#sb-url-input {
+  width: 100%;
+  box-sizing: border-box;
+  background: #0a0d10;
+  border: none;
+  color: #e8fbff;
+  border-radius: 14px;
+  box-shadow: inset 0 0 0 1px rgba(34,211,238,.2);
+  padding: 10px 12px;
+  font-size: 12px;
+}
+#sb-url-input::placeholder { color: #3a5a63; }
+#sb-url-input:focus { outline: none; box-shadow: inset 0 0 0 1px rgba(34,211,238,.55); }
+
+.sb-config-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+#sb-seconds {
+  width: 64px;
+  background: #0a0d10;
+  border: none;
+  color: #e8fbff;
+  border-radius: 14px;
+  box-shadow: inset 0 0 0 1px rgba(34,211,238,.2);
+  padding: 10px 10px;
+  font-size: 12px;
+  text-align: center;
+}
+#sb-seconds:focus { outline: none; box-shadow: inset 0 0 0 1px rgba(34,211,238,.55); }
+
+#sb-toggle-btn {
+  flex: 0 0 auto;
+  min-width: 70px;
+  border: none;
+  border-radius: 14px;
+  padding: 10px 10px;
+  font-weight: 800;
+  cursor: pointer;
+  font-size: 12px;
+  letter-spacing: .3px;
+  color: #000;
+  background: #22d3ee;
+  box-shadow: 0 0 16px rgba(34,211,238,.4);
+}
+#sb-toggle-btn:hover { box-shadow: 0 0 22px rgba(34,211,238,.6); }
+#sb-toggle-btn.sb-running { background: #ff5577; box-shadow: 0 0 16px rgba(255,85,119,.4); }
+#sb-toggle-btn:active { transform: scale(.97); }
+
+#sb-countdown {
+  margin-top: 8px;
+  text-align: center;
+  font-size: 12px;
+  color: #5aa7b8;
+}
+#sb-countdown b { color: #22d3ee; }
+
+#sb-toast {
+  position: absolute;
+  bottom: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #22d3ee;
+  color: #000;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .15s, transform .15s;
+  box-shadow: 0 0 16px rgba(34,211,238,.5);
+}
+#sb-toast.sb-show { opacity: 1; transform: translateX(-50%) translateY(-4px); }
+
+#sb-handle-min {
+  position: fixed;
+  z-index: 2147483647;
+  top: 20px;
+  right: 20px;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: #000;
+  color: #22d3ee;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 18px;
+  cursor: pointer;
+  box-shadow: inset 0 0 0 1px rgba(34,211,238,.4), 0 0 18px rgba(34,211,238,.35);
+}
+#sb-handle-min.sb-hidden { display: none; }
+
+#sb-header .sb-title #sb-badge { margin-left: 6px; font-size: 11px; color: #000; background: #22d3ee; border-radius: 999px; padding: 1px 7px; text-shadow: none; }
+#sb-header .sb-title #sb-badge:empty { display: none; }
+
+#sb-refresh-btn {
+  flex: 1;
+  border: none;
+  border-radius: 14px;
+  padding: 10px 8px;
+  font-weight: 800;
+  cursor: pointer;
+  font-size: 11px;
+  letter-spacing: .2px;
+  white-space: nowrap;
+  color: #22d3ee;
+  background: #0a0d10;
+  box-shadow: inset 0 0 0 1px rgba(34,211,238,.55), 0 0 12px rgba(34,211,238,.2);
+}
+#sb-refresh-btn:hover { box-shadow: inset 0 0 0 1px #22d3ee, 0 0 20px rgba(34,211,238,.45); }
+#sb-refresh-btn:active { transform: scale(.97); }
+#sb-refresh-btn.sb-busy { opacity: .55; cursor: default; }
+
+#sb-msg {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  font-size: 11px;
+  line-height: 1.35;
+  white-space: pre-line;
+  word-break: break-word;
+  color: #ff8aa0;
+  background: #1a0b10;
+  box-shadow: inset 0 0 0 1px rgba(255,85,119,.35);
+}
+#sb-msg.sb-warn { color: #ffd479; background: #1a1507; box-shadow: inset 0 0 0 1px rgba(255,212,121,.35); }
+#sb-msg.sb-hidden-msg { display: none; }
