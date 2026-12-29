@@ -87,7 +87,7 @@ def _apply(item: FinancialWithdrawal, result: cashout.Cashout) -> None:
 
 
 async def withdraw(
-    db, actor: User, workspace: Workspace, *, amount: Decimal | None, pix_key: str, key_type: str, estimate: Decimal
+    db, actor: User, workspace: Workspace, *, amount: Decimal | None, pix_key: str, key_type: str, estimate: Decimal, kind: str = "withdrawal"
 ) -> FinancialWithdrawal:
     """``amount`` None = everything available ("MAX")."""
     creds = await credentials(db, workspace)
@@ -119,7 +119,7 @@ async def withdraw(
         raise HTTPException(status_code=409, detail="Há um saque da SnakePay em andamento. Aguarde a confirmação.")
     item = FinancialWithdrawal(
         workspace_id=workspace.id, created_by_user_id=actor.id, gateway="snakepay", status="PROCESSING",
-        amount=amount, requested_max=False,
+        amount=amount, requested_max=False, kind=kind,
         request_id=str(uuid.uuid4()), pix_key_type=key_type, pix_key=pix_key, processed_by_user_id=actor.id,
     )
     db.add(item)

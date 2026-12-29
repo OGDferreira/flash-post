@@ -12,10 +12,8 @@ import { useAuth } from "@/features/auth/AuthProvider";
 import { AuthShell } from "@/features/auth/AuthShell";
 import { ApiError, apiRequest, type User } from "@/services/api";
 import { isValidPublicNickname, normalizePublicNickname } from "@/features/auth/nickname";
-
 const registerSchema = z
   .object({
-    full_name: z.string().trim().min(1, "Informe seu nome completo.").max(160),
     email: z.string().trim().email("Informe um e-mail válido."),
     nickname: z
       .string()
@@ -44,7 +42,6 @@ export function RegisterPage() {
     resolver: zodResolver(registerSchema),
     mode: "onChange",
     defaultValues: {
-      full_name: "",
       email: "",
       nickname: "",
       password: "",
@@ -144,15 +141,6 @@ export function RegisterPage() {
             onSubmit={form.handleSubmit((values) => mutation.mutate(values))}
             noValidate
           >
-            <Field
-              id="register-name"
-              label="Nome completo"
-              error={form.formState.errors.full_name?.message}
-              inputProps={{
-                autoComplete: "name",
-                ...form.register("full_name"),
-              }}
-            />
             <Field
               id="register-email"
               label="E-mail"
@@ -264,6 +252,21 @@ export function RegisterPage() {
               {mutation.isPending && <LoaderCircle size={16} className="animate-spin" />}
               {mutation.isPending ? "Criando conta..." : "Criar conta"}
             </button>
+            <p className="mt-3 text-xs leading-5 text-muted">
+              Ao criar uma conta, você concorda com os{" "}
+              <a href="/termosdeuso" target="_blank" rel="noreferrer" className="text-accent hover:text-white">
+                Termos de Serviço
+              </a>
+              , a{" "}
+              <a href="/privacidade" target="_blank" rel="noreferrer" className="text-accent hover:text-white">
+                Política de Privacidade
+              </a>{" "}
+              e a{" "}
+              <a href="/cookies" target="_blank" rel="noreferrer" className="text-accent hover:text-white">
+                Política de Cookies
+              </a>
+              .
+            </p>
           </form>
           <p className="mt-4 border-t border-line-soft pt-4 sm:mt-6 sm:pt-5 text-sm text-muted">
             Já tem uma conta?{" "}

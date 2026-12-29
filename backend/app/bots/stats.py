@@ -32,11 +32,18 @@ def _rate(buyers: int, leads: int) -> float:
 
 
 async def conversion_stats(
-    db: AsyncSession, workspace_id: uuid.UUID, start: datetime, end: datetime, zone: ZoneInfo = BRAZIL_TIME_ZONE, *, hide: bool = False
+    db: AsyncSession, workspace_id: uuid.UUID, start: datetime, end: datetime, zone: ZoneInfo = BRAZIL_TIME_ZONE, *, hide: bool = False, is_affiliate: bool = False
 ) -> dict:
-    """``hide``: leave out bots the Super Admin hid from this operation."""
+    """``hide``: leave out bots the Super Admin hid from this operation.
+    ``is_affiliate``: exclude cycle-owner orders (100% went to chief) from all counters."""
     lead_shown = (not_hidden_bot(TgLead.bot_id),) if hide else ()
     order_shown = (not_hidden_bot(TgOrder.bot_id),) if hide else ()
+    # Cycle-owner orders belong to the sócio's workspace but revenue went 100% to chief.
+    # Exclude them so they don't inflate pix_generated or distort conversion.
+    not_cycle: tuple = (
+        (TgOrder.split_percent.is_not(None) | TgOrder.split_chief_user_id.is_(None),)
+        if is_affiliate else ()
+    )
     lead_rows = (
         await db.execute(
             select(TgLead.id, TgLead.bot_id, TgLead.flow_id, TgLead.created_at).where(
@@ -48,7 +55,7 @@ async def conversion_stats(
         await db.execute(
             select(TgOrder.lead_id, TgOrder.bot_id, TgOrder.flow_id, TgOrder.amount, TgOrder.paid_at).where(
                 TgOrder.workspace_id == workspace_id, TgOrder.status == "paid",
-                TgOrder.paid_at >= start, TgOrder.paid_at < end, *order_shown,
+                TgOrder.paid_at >= start, TgOrder.paid_at < end, *order_shown, *not_cycle,
             )
         )
     ).all()
@@ -56,7 +63,7 @@ async def conversion_stats(
     pix_generated = await db.scalar(
         select(func.count(TgOrder.id)).where(
             TgOrder.workspace_id == workspace_id, TgOrder.created_at >= start, TgOrder.created_at < end,
-            TgOrder.gateway_transaction_id.is_not(None), TgOrder.gateway_transaction_id != "", *order_shown,
+            TgOrder.gateway_transaction_id.is_not(None), TgOrder.gateway_transaction_id != "", *order_shown, *not_cycle,
         )
     )
 
@@ -66,7 +73,7 @@ async def conversion_stats(
     pix_paid = await db.scalar(select(func.count(TgOrder.id)).where(
         TgOrder.workspace_id == workspace_id, TgOrder.status == "paid",
         TgOrder.paid_at >= start, TgOrder.paid_at < end,
-        TgOrder.gateway_transaction_id.is_not(None), TgOrder.gateway_transaction_id != "", *order_shown,
+        TgOrder.gateway_transaction_id.is_not(None), TgOrder.gateway_transaction_id != "", *order_shown, *not_cycle,
     )) or 0
 
     def bucket():
@@ -140,10 +147,10 @@ async def plans_ranking(
 
 
 async def flows_ranking(
-    db: AsyncSession, workspace_id: uuid.UUID, start: datetime, end: datetime, zone: ZoneInfo, *, hide: bool = False
+    db: AsyncSession, workspace_id: uuid.UUID, start: datetime, end: datetime, zone: ZoneInfo, *, hide: bool = False, is_affiliate: bool = False
 ) -> list[dict]:
     """Which funnels sold most: the per-flow conversion numbers with the funnel's name."""
-    data = await conversion_stats(db, workspace_id, start, end, zone, hide=hide)
+    data = await conversion_stats(db, workspace_id, start, end, zone, hide=hide, is_affiliate=is_affiliate)
     names = dict(
         (str(fid), name)
         for fid, name in (
@@ -244,26 +251,43 @@ async def partners_ranking_of(db: AsyncSession, user_id: uuid.UUID, start: datet
     }
 
 
-async def recent_activity(db: AsyncSession, workspace_id: uuid.UUID, limit: int = 30, *, hide: bool = False) -> list[dict]:
+async def recent_activity(
+    db: AsyncSession,
+    workspace_id: uuid.UUID,
+    limit: int = 30,
+    *,
+    hide: bool = False,
+    is_affiliate: bool = False,
+    chief_user_id: uuid.UUID | None = None,
+) -> list[dict]:
     """Latest leads, Pix generated and approved sales of one operation, newest first.
-    ``hide``: leave out bots the Super Admin hid from this operation."""
+    ``hide``: leave out bots the Super Admin hid from this operation.
+    ``is_affiliate``: sócio view — exclude cycle-owner paid orders.
+    ``chief_user_id``: when set (owner view), also include cycle-owner orders from affiliated
+    workspaces (orders where split_chief_user_id=chief_user_id and split_percent IS NULL),
+    labelled with the sócio's name in quotes."""
     lead_shown = (not_hidden_bot(TgLead.bot_id),) if hide else ()
     shown = (not_hidden_bot(TgOrder.bot_id),) if hide else ()
     leads = (
         await db.execute(
-            select(TgLead.first_name, TgLead.username, TgLead.created_at, TgBot.username)
+            select(TgLead.id, TgLead.first_name, TgLead.username, TgLead.created_at, TgBot.username)
             .join(TgBot, TgBot.id == TgLead.bot_id)
             .where(TgLead.workspace_id == workspace_id, *lead_shown)
             .order_by(TgLead.created_at.desc())
             .limit(limit)
         )
     ).all()
-    order_cols = (TgLead.first_name, TgLead.username, TgOrder.amount, TgBot.username)
+    order_cols = (TgLead.id, TgLead.first_name, TgLead.username, TgOrder.amount, TgBot.username)
+    # Affiliates must not see cycle-owner orders (split_percent IS NULL AND split_chief_user_id IS NOT NULL)
+    not_cycle = (
+        (TgOrder.split_percent.is_not(None) | TgOrder.split_chief_user_id.is_(None),)
+        if is_affiliate else ()
+    )
     pix = (
         await db.execute(
             select(*order_cols, TgOrder.created_at)
             .join(TgLead, TgLead.id == TgOrder.lead_id).join(TgBot, TgBot.id == TgOrder.bot_id)
-            .where(TgOrder.workspace_id == workspace_id, *shown)
+            .where(TgOrder.workspace_id == workspace_id, *shown, *not_cycle)
             .order_by(TgOrder.created_at.desc())
             .limit(limit)
         )
@@ -272,7 +296,7 @@ async def recent_activity(db: AsyncSession, workspace_id: uuid.UUID, limit: int 
         await db.execute(
             select(*order_cols, TgOrder.paid_at)
             .join(TgLead, TgLead.id == TgOrder.lead_id).join(TgBot, TgBot.id == TgOrder.bot_id)
-            .where(TgOrder.workspace_id == workspace_id, TgOrder.status == "paid", TgOrder.paid_at.is_not(None), *shown)
+            .where(TgOrder.workspace_id == workspace_id, TgOrder.status == "paid", TgOrder.paid_at.is_not(None), *shown, *not_cycle)
             .order_by(TgOrder.paid_at.desc())
             .limit(limit)
         )
@@ -281,14 +305,49 @@ async def recent_activity(db: AsyncSession, workspace_id: uuid.UUID, limit: int 
     def who(first_name: str | None, username: str | None) -> str:
         return (first_name or "").strip() or (f"@{username}" if username else "Lead")
 
-    events = [
-        {"kind": "lead", "lead": who(first, user), "bot": bot, "amount": None, "at": at}
-        for first, user, at, bot in leads
+    events: list[dict] = [
+        {"kind": "lead", "lead": who(first, user), "lead_id": str(lead_id), "bot": bot, "amount": None, "at": at}
+        for lead_id, first, user, at, bot in leads
     ]
     events += [
-        {"kind": kind, "lead": who(first, user), "bot": bot, "amount": _f(amount), "at": at}
+        {"kind": kind, "lead": who(first, user), "lead_id": str(lead_id), "bot": bot, "amount": _f(amount), "at": at}
         for kind, rows in (("pix", pix), ("sale", paid))
-        for first, user, amount, bot, at in rows
+        for lead_id, first, user, amount, bot, at in rows
     ]
+
+    # Cross-workspace cycle-owner orders: sales from affiliated workspaces that went 100% to this owner.
+    if chief_user_id is not None:
+        cycle_cols = (TgLead.id, TgLead.first_name, TgLead.username, TgOrder.amount, TgBot.username, TgOrder.id, User.nickname, User.full_name)
+        cycle_paid = (
+            await db.execute(
+                select(*cycle_cols, TgOrder.paid_at)
+                .join(TgLead, TgLead.id == TgOrder.lead_id)
+                .join(TgBot, TgBot.id == TgOrder.bot_id)
+                .join(Workspace, Workspace.id == TgOrder.workspace_id)
+                .join(User, User.id == Workspace.owner_id)
+                .where(
+                    TgOrder.split_chief_user_id == chief_user_id,
+                    TgOrder.split_percent.is_(None),
+                    TgOrder.status == "paid",
+                    TgOrder.paid_at.is_not(None),
+                    TgOrder.workspace_id != workspace_id,
+                )
+                .order_by(TgOrder.paid_at.desc())
+                .limit(limit)
+            )
+        ).all()
+        for lead_id, first, user_tg, amount, bot, order_id, socio_nick, socio_full, at in cycle_paid:
+            socio_label = socio_nick or (socio_full.split()[0] if socio_full else "sócio")
+            events.append({
+                "kind": "sale",
+                "lead": who(first, user_tg),
+                "lead_id": str(lead_id),
+                "bot": bot,
+                "amount": _f(amount),
+                "at": at,
+                "socio_name": socio_label,
+                "order_id": str(order_id),
+            })
+
     events.sort(key=lambda event: event["at"], reverse=True)
     return [{**event, "at": event["at"].isoformat()} for event in events[:limit]]

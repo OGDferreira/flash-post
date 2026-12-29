@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import JSON, CheckConstraint, DateTime, ForeignKey, Index, Numeric, String, func
+from sqlalchemy import JSON, CheckConstraint, DateTime, ForeignKey, Index, Integer, Numeric, String, func
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.types import Uuid
 
@@ -44,6 +44,11 @@ class Affiliation(Base):
     # Which Flash Post / Flash Bot features this sócio may use (None = the default set);
     # validated by app.partners.permissions. Only the Super Admin (or the chief) changes it.
     permissions: Mapped[dict | None] = mapped_column(JSON)
+    # Commission cycle rule: every ``commission_cycle_every`` sales by this sócio,
+    # ``commission_cycle_owner_takes`` of them go fully to the chief (sócio gets 0).
+    # Both must be set together and commission_cycle_owner_takes < commission_cycle_every.
+    commission_cycle_every: Mapped[int | None] = mapped_column(Integer)
+    commission_cycle_owner_takes: Mapped[int | None] = mapped_column(Integer)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

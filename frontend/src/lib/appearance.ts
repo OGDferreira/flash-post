@@ -1,8 +1,20 @@
 /** User appearance: main color and motion. Stored per browser, applied on <html>. */
 const ACCENT_KEY = "flashpost-accent";
+const ACCENT_POST_KEY = "flashpost-accent-post";
+const ACCENT_BOT_KEY = "flashpost-accent-bot";
 const MOTION_KEY = "flashpost-motion";
 const GALAXY_KEY = "flashpost-galaxy";
+const MONO_KEY = "flashpost-mono";
 const LOGO_KEY = "flashpost-flashbot-logo";
+
+function currentPanel(): "post" | "bot" {
+  return document.documentElement.dataset.app === "bot" ? "bot" : "post";
+}
+
+function accentKeyForPanel(panel?: "post" | "bot"): string {
+  const p = panel ?? currentPanel();
+  return p === "bot" ? ACCENT_BOT_KEY : ACCENT_POST_KEY;
+}
 
 export const accentPresets = [
   { name: "Azul", hex: "#1e9cfd" },
@@ -14,6 +26,12 @@ export const accentPresets = [
   { name: "Ciano", hex: "#06b6d4" },
 ] as const;
 export const DEFAULT_ACCENT = "#1e9cfd";
+export const DEFAULT_ACCENT_BOT = "#8b5cf6";
+
+/** Default accent per panel: Flash Post blue, Flash Bot purple. */
+export function defaultAccentFor(panel?: "post" | "bot"): string {
+  return (panel ?? currentPanel()) === "bot" ? DEFAULT_ACCENT_BOT : DEFAULT_ACCENT;
+}
 
 function read(key: string): string | null {
   try {
@@ -85,12 +103,41 @@ export function applyAccent(hex: string | null, theme: "dark" | "light") {
   style.setProperty("--tx-accent", accent);
 }
 
-export function getAccent(): string {
-  return read(ACCENT_KEY) ?? DEFAULT_ACCENT;
+export function getAccent(panel?: "post" | "bot"): string {
+  const p = panel ?? currentPanel();
+  const key = accentKeyForPanel(p);
+  // Fall back to legacy global key for backwards compat
+  return read(key) ?? read(ACCENT_KEY) ?? defaultAccentFor(p);
 }
-export function setAccent(hex: string, theme: "dark" | "light") {
-  write(ACCENT_KEY, hex.toLowerCase() === DEFAULT_ACCENT ? null : hex);
+export function setAccent(hex: string, theme: "dark" | "light", panel?: "post" | "bot") {
+  const p = panel ?? currentPanel();
+  const key = accentKeyForPanel(p);
+  write(key, hex.toLowerCase() === defaultAccentFor(p).toLowerCase() ? null : hex);
+  // Clear legacy key when per-panel keys are set
+  write(ACCENT_KEY, null);
   applyAccent(hex, theme);
+}
+
+/** Re-apply accent for the current panel (called when app panel switches). */
+export function reapplyAccentForPanel() {
+  const theme = document.documentElement.dataset.theme === "light" ? "light" : "dark";
+  applyAccent(getAccent(), theme);
+}
+
+export function getMono(): boolean {
+  return read(MONO_KEY) === "on";
+}
+export function setMono(on: boolean, theme: "dark" | "light") {
+  write(MONO_KEY, on ? "on" : null);
+  if (on) {
+    document.documentElement.dataset.mono = "";
+    delete document.documentElement.dataset.galaxy;
+    write(GALAXY_KEY, null);
+  } else {
+    delete document.documentElement.dataset.mono;
+  }
+  applyAccent(getAccent(), theme);
+  notify();
 }
 
 export function getMotionOff(): boolean {
@@ -120,9 +167,14 @@ export function getGalaxy(): boolean {
 /** Deep-space dark theme (neon cyan/violet/magenta). Only shows on the dark theme. */
 export function setGalaxy(on: boolean, theme: "dark" | "light") {
   write(GALAXY_KEY, on ? "on" : null);
-  if (on) document.documentElement.dataset.galaxy = "";
-  else delete document.documentElement.dataset.galaxy;
-  applyAccent(read(ACCENT_KEY), theme);
+  if (on) {
+    document.documentElement.dataset.galaxy = "";
+    delete document.documentElement.dataset.mono;
+    write(MONO_KEY, null);
+  } else {
+    delete document.documentElement.dataset.galaxy;
+  }
+  applyAccent(getAccent(), theme);
   notify();
 }
 
@@ -137,7 +189,11 @@ export function setFlashBotLogo(style: FlashBotLogoStyle) {
 /** Run once before the first render. */
 export function initAppearance() {
   if (getMotionOff()) document.documentElement.dataset.motion = "off";
-  if (getGalaxy()) document.documentElement.dataset.galaxy = "";
+  if (getMono()) {
+    document.documentElement.dataset.mono = "";
+  } else if (getGalaxy()) {
+    document.documentElement.dataset.galaxy = "";
+  }
   const theme = document.documentElement.dataset.theme === "light" ? "light" : "dark";
-  applyAccent(read(ACCENT_KEY), theme);
+  applyAccent(getAccent(), theme);
 }

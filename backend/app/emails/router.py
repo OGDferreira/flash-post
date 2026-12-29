@@ -22,7 +22,7 @@ from app.auth.dependencies import (
 )
 from app.core.crypto import decrypt_value, encrypt_value
 from app.core.security import WorkspaceRole
-from app.instagram.storage import SupabaseStorage, SupabaseStorageError
+from app.instagram.storage import R2Storage, SupabaseStorage, SupabaseStorageError, get_storage
 from app.models import EmailAccount
 from app.schemas.emails import (
     EmailAccountAttachmentResponse,
@@ -62,9 +62,9 @@ STATUS_NEXT = {
 }
 
 
-def _storage_or_http_error() -> SupabaseStorage:
+def _storage_or_http_error() -> SupabaseStorage | R2Storage:
     try:
-        return SupabaseStorage.from_settings()
+        return get_storage()
     except RuntimeError:
         logger.error("Email error attachment storage is not configured.")
         raise HTTPException(

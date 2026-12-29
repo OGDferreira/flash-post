@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, Check, CircleAlert, CreditCard, Inbox, KeyRound, Lock, Settings2, ShieldCheck } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, CircleAlert, CreditCard, ExternalLink, Inbox, KeyRound, Lock, Settings2, ShieldCheck } from "lucide-react";
 
 import { ErrorState, LoadingState } from "@/components/PageState";
 import { Badge } from "@/components/ui/Badge";
@@ -9,8 +9,8 @@ import { CopyField } from "@/components/ui/CopyField";
 import { Modal } from "@/components/ui/Modal";
 import { ApiError, apiRequest } from "@/services/api";
 
-type GatewayId = "smokepay" | "snakepay" | "atenaspay";
-type Gateway = { id: GatewayId; name: string; available: boolean; fee: string; description: string };
+type GatewayId = "smokepay" | "snakepay" | "atenaspay" | "stripe" | "nexuspag";
+type Gateway = { id: GatewayId; name: string; available: boolean; fee: string; description: string; site_url: string; balance: number | null };
 type PriorityStatus = "ativo" | "desligado" | "pausado" | "configurar" | "indisponivel";
 type PriorityRow = { gateway: GatewayId; enabled: boolean; priority: number; flow_ids: string[] | null; status: PriorityStatus };
 type GatewayState = {
@@ -46,6 +46,14 @@ type GatewayState = {
     atenaspay_secret_set: boolean;
     atenaspay_enabled: boolean;
     atenaspay_webhook_url: string;
+    stripe_key_set: boolean;
+    stripe_secret_set: boolean;
+    stripe_enabled: boolean;
+    stripe_webhook_url: string;
+    nexuspag_key_set: boolean;
+    nexuspag_secret_set: boolean;
+    nexuspag_enabled: boolean;
+    nexuspag_webhook_url: string;
   };
 };
 
@@ -86,6 +94,14 @@ export function GatewaysPanel() {
   });
   const releaseAthenas = useMutation({
     mutationFn: (enabled: boolean) => apiRequest("/api/payment-gateways/atenaspay/enabled", { method: "PUT", body: { enabled } }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: KEY }),
+  });
+  const releaseStripe = useMutation({
+    mutationFn: (enabled: boolean) => apiRequest("/api/payment-gateways/stripe/enabled", { method: "PUT", body: { enabled } }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: KEY }),
+  });
+  const releaseNexuspag = useMutation({
+    mutationFn: (enabled: boolean) => apiRequest("/api/payment-gateways/nexuspag/enabled", { method: "PUT", body: { enabled } }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: KEY }),
   });
 
@@ -196,10 +212,114 @@ export function GatewaysPanel() {
     </div>
   );
 
+  const stripeAdminCard = data.admin && (
+    <div className="glass-panel p-4 sm:p-5">
+      <div className="flex items-center gap-2">
+        <ShieldCheck className="text-accent" size={18} />
+        <h2 className="text-base font-semibold text-fg">Vendas Internacionais · Stripe (administrador)</h2>
+      </div>
+      <div
+        className={`mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3 ${
+          data.admin.stripe_enabled ? "border-success/40 bg-success/10" : "border-accent/50 bg-brand/10"
+        }`}
+      >
+        <span className="min-w-0">
+          <span className="flex items-center gap-2 text-sm font-semibold text-fg">
+            Vendas Internacionais (cartão) para os usuários:
+            <span className={`rounded-full px-2 py-0.5 text-[11px] ${data.admin.stripe_enabled ? "bg-success/20 text-success" : "bg-warning/20 text-warning"}`}>
+              {data.admin.stripe_enabled ? "LIGADA" : "DESLIGADA"}
+            </span>
+          </span>
+          <span className="mt-0.5 block text-xs text-muted">
+            {data.admin.stripe_enabled
+              ? "Disponível na prioridade dos funis. As vendas caem na conta Stripe da plataforma; a parte de cada vendedor fica registrada para repasse."
+              : "Configure a chave do servidor e libere para o usuário vender no cartão com a sua conta Stripe, sem cadastro próprio."}
+          </span>
+        </span>
+        <button
+          className={data.admin.stripe_enabled ? "btn-secondary" : "btn-primary"}
+          disabled={releaseStripe.isPending || (!data.admin.stripe_enabled && !(data.admin.stripe_key_set && data.admin.stripe_secret_set))}
+          onClick={() => releaseStripe.mutate(!data.admin?.stripe_enabled)}
+          type="button"
+        >
+          {releaseStripe.isPending ? "Salvando…" : data.admin.stripe_enabled ? "Desligar" : "Liberar Vendas Internacionais"}
+        </button>
+      </div>
+      <ul className="mt-3 space-y-1.5 text-xs">
+        {[
+          ["Chave secreta (STRIPE_SECRET_KEY no servidor)", data.admin.stripe_key_set],
+          ["Segredo do webhook (STRIPE_WEBHOOK_SECRET no servidor)", data.admin.stripe_secret_set],
+        ].map(([label, ok]) => (
+          <li className="flex items-center gap-2" key={String(label)}>
+            {ok ? <Check className="text-success" size={14} /> : <CircleAlert className="text-warning" size={14} />}
+            <span className={ok ? "text-fg-2" : "text-warning"}>{label}: {ok ? "configurado" : "falta configurar"}</span>
+          </li>
+        ))}
+      </ul>
+      <div className="mt-3">
+        <CopyField hint="Cadastre no painel da Stripe em Developers → Webhooks (evento checkout.session.completed)." label="URL do webhook" value={data.admin.stripe_webhook_url} />
+      </div>
+      {releaseStripe.error && <p className="mt-3 text-xs text-danger">{errorText(releaseStripe.error)}</p>}
+    </div>
+  );
+
+  const nexuspagAdminCard = data.admin && (
+    <div className="glass-panel p-4 sm:p-5">
+      <div className="flex items-center gap-2">
+        <ShieldCheck className="text-accent" size={18} />
+        <h2 className="text-base font-semibold text-fg">Integração NexusPag (administrador)</h2>
+      </div>
+      <div
+        className={`mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3 ${
+          data.admin.nexuspag_enabled ? "border-success/40 bg-success/10" : "border-accent/50 bg-brand/10"
+        }`}
+      >
+        <span className="min-w-0">
+          <span className="flex items-center gap-2 text-sm font-semibold text-fg">
+            NexusPag para os usuários:
+            <span className={`rounded-full px-2 py-0.5 text-[11px] ${data.admin.nexuspag_enabled ? "bg-success/20 text-success" : "bg-warning/20 text-warning"}`}>
+              {data.admin.nexuspag_enabled ? "LIGADA" : "DESLIGADA"}
+            </span>
+          </span>
+          <span className="mt-0.5 block text-xs text-muted">
+            {data.admin.nexuspag_enabled
+              ? "Disponível na prioridade dos funis como gateway de PIX com subcontas."
+              : "Configure as credenciais do servidor e libere para disponibilizar como gateway."}
+          </span>
+        </span>
+        <button
+          className={data.admin.nexuspag_enabled ? "btn-secondary" : "btn-primary"}
+          disabled={releaseNexuspag.isPending || (!data.admin.nexuspag_enabled && !(data.admin.nexuspag_key_set && data.admin.nexuspag_secret_set))}
+          onClick={() => releaseNexuspag.mutate(!data.admin?.nexuspag_enabled)}
+          type="button"
+        >
+          {releaseNexuspag.isPending ? "Salvando…" : data.admin.nexuspag_enabled ? "Desligar" : "Liberar NexusPag"}
+        </button>
+      </div>
+      <ul className="mt-3 space-y-1.5 text-xs">
+        {[
+          ["Chave da API (NEXUSPAG_API_KEY no servidor)", data.admin.nexuspag_key_set],
+          ["Segredo do webhook (NEXUSPAG_WEBHOOK_SECRET no servidor)", data.admin.nexuspag_secret_set],
+        ].map(([label, ok]) => (
+          <li className="flex items-center gap-2" key={String(label)}>
+            {ok ? <Check className="text-success" size={14} /> : <CircleAlert className="text-warning" size={14} />}
+            <span className={ok ? "text-fg-2" : "text-warning"}>{label}: {ok ? "configurado" : "falta configurar"}</span>
+          </li>
+        ))}
+      </ul>
+      <div className="mt-3">
+        <CopyField hint="Cadastre no painel NexusPag em Integrações → Webhooks → + Endpoint." label="URL do webhook" value={data.admin.nexuspag_webhook_url} />
+      </div>
+      {releaseNexuspag.error && <p className="mt-3 text-xs text-danger">{errorText(releaseNexuspag.error)}</p>}
+    </div>
+  );
+
   return (
     <section className="space-y-4">
       {data.admin && !data.admin.snakepay_enabled && adminCard}
       {data.admin && !data.admin.atenaspay_enabled && atenasAdminCard}
+      {data.admin && !data.admin.stripe_enabled && stripeAdminCard}
+      {data.admin && !data.admin.nexuspag_enabled && nexuspagAdminCard}
 
       {data.shared_flows.length > 0 && (
         <div className="glass-panel p-4 sm:p-5">
@@ -288,6 +408,7 @@ export function GatewaysPanel() {
 
       {data.admin?.snakepay_enabled && adminCard}
       {data.admin?.atenaspay_enabled && atenasAdminCard}
+      {data.admin?.stripe_enabled && stripeAdminCard}
       <GatewayModal data={data} gateway={configuring} onClose={() => setConfiguring(null)} />
     </section>
   );
@@ -369,6 +490,7 @@ function GatewayRanking({ data, onConfigure }: { data: GatewayState; onConfigure
               >
                 <GatewayLogo className="size-14" id={row.gateway} />
                 <span className="text-sm font-semibold text-fg">{gateway?.name ?? row.gateway}</span>
+                {gateway?.balance != null && <span className="text-xs text-muted">{gateway.balance.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}</span>}
                 <Badge tone={STATUS[row.status].tone}>{scope(row)}</Badge>
                 {row.status !== "ativo" && <span className="text-[11px] text-warning">{STATUS[row.status].label}</span>}
               </button>
@@ -376,6 +498,7 @@ function GatewayRanking({ data, onConfigure }: { data: GatewayState; onConfigure
                 <button className="flex items-center gap-1 hover:text-fg" onClick={() => onConfigure(row.gateway)} type="button">
                   <Settings2 size={12} /> Config
                 </button>
+                {gateway?.site_url && <a className="flex items-center gap-1 hover:text-fg" href={gateway.site_url} rel="noopener noreferrer" target="_blank"><ExternalLink size={12} /> Site</a>}
                 <button className="hover:text-fg disabled:opacity-40" disabled={(row.flow_ids === null && onlyGlobal) || save.isPending} onClick={() => toggle(row)} type="button">
                   Desativar
                 </button>
@@ -595,6 +718,27 @@ function GatewayModal({ data, gateway, onClose }: { data: GatewayState; gateway:
               com repasses de comissão e taxas processados automaticamente.
             </p>
             <CopyField hint="Cadastre esta URL no painel Atenas Pay em Integrações → Webhooks." label="URL do webhook" value={data.atenaspay_webhook_url} />
+          </div>
+        ) : gateway === "stripe" ? (
+          <div className="space-y-3">
+            <p className="rounded-xl border border-line-soft px-3 py-2 text-xs leading-5 text-muted">
+              A Stripe é gerenciada pelo administrador: a chave fica no servidor e vale para todas as operações, sem cadastro próprio.
+              Quando ligada, o comprador paga no cartão (nacional e internacional) por um link de pagamento, as vendas caem na conta Stripe
+              da plataforma e a sua parte fica registrada para repasse.
+            </p>
+            {data.admin?.stripe_webhook_url && (
+              <CopyField hint="Cadastre no painel da Stripe em Developers → Webhooks (evento checkout.session.completed)." label="URL do webhook" value={data.admin.stripe_webhook_url} />
+            )}
+          </div>
+        ) : gateway === "nexuspag" ? (
+          <div className="space-y-3">
+            <p className="rounded-xl border border-line-soft px-3 py-2 text-xs leading-5 text-muted">
+              A integração é gerenciada pelo administrador. As cobranças dos seus funis usam uma subconta NexusPag própria da operação,
+              com repasses de comissão e taxas processados automaticamente.
+            </p>
+            {data.admin?.nexuspag_webhook_url && (
+              <CopyField hint="Cadastre no painel NexusPag em Integrações -> Webhooks -> + Endpoint." label="URL do webhook" value={data.admin.nexuspag_webhook_url} />
+            )}
           </div>
         ) : (
           <>

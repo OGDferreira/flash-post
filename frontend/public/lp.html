@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Flash Post — Automatize seu Instagram</title>
+<!-- __LP_BOOT__ -->
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0b0b0f;
+    --accent: #ff2d6f;
+    --accent-hover: #e0205a;
+    --fg: #f0f0f4;
+    --fg-2: #a0a0b0;
+    --surface: #16161e;
+    --surface-2: #1e1e2a;
+    --line: rgba(255,255,255,0.08);
+    --radius: 16px;
+  }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    background: var(--bg);
+    color: var(--fg);
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+    line-height: 1.5;
+    overflow-x: hidden;
+  }
+
+  /* ── AGE GATE ───────────────────────────────────────── */
+  #age-gate {
+    position: fixed; inset: 0; z-index: 9999;
+    background: rgba(11,11,15,0.98);
+    display: flex; align-items: center; justify-content: center;
+    padding: 1.5rem;
+    -webkit-tap-highlight-color: transparent;
+  }
+  #age-gate.hidden { display: none; }
+  .gate-box {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 2.5rem 2rem;
+    max-width: 420px;
+    width: 100%;
+    text-align: center;
+  }
+  .gate-box h2 { font-size: 1.5rem; font-weight: 800; margin-bottom: 0.5rem; }
+  .gate-box p { color: var(--fg-2); font-size: 0.9rem; margin-bottom: 1.5rem; }
+  .gate-buttons { display: flex; gap: 0.75rem; justify-content: center; flex-wrap: wrap; }
+  .btn-yes {
+    background: var(--accent); color: #fff; border: none;
+    padding: 0.75rem 2rem; border-radius: 100px;
+    font-weight: 700; font-size: 1rem; cursor: pointer;
+    transition: background 0.2s;
+  }
+  .btn-yes:hover { background: var(--accent-hover); }
+  .btn-no {
+    background: transparent; color: var(--fg-2); border: 1px solid var(--line);
+    padding: 0.75rem 2rem; border-radius: 100px;
+    font-weight: 600; font-size: 1rem; cursor: pointer;
+    transition: color 0.2s;
+  }
+  .btn-no:hover { color: var(--fg); }
+
+  /* ── HERO ───────────────────────────────────────────── */
+  .hero {
+    position: relative;
+    min-height: 100svh;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    padding: 2rem 1.5rem 4rem;
+    text-align: center;
+    overflow: hidden;
+  }
+  .hero-bg {
+    position: absolute; inset: 0;
+    background-size: cover; background-position: center;
+    background-color: #1a0a1a;
+    z-index: 0;
+  }
+  .hero-overlay {
+    position: absolute; inset: 0; z-index: 1;
+    background: linear-gradient(to top, rgba(11,11,15,1) 0%, rgba(11,11,15,0.65) 50%, rgba(11,11,15,0.3) 100%);
+  }
+  .hero-content { position: relative; z-index: 2; max-width: 680px; }
+  .hero-badge {
+    display: inline-flex; align-items: center; gap: 0.4rem;
+    background: rgba(255,45,111,0.15); border: 1px solid rgba(255,45,111,0.3);
+    color: var(--accent); font-size: 0.75rem; font-weight: 700; letter-spacing: 0.1em;
+    text-transform: uppercase; padding: 0.3rem 0.9rem; border-radius: 100px;
+    margin-bottom: 1.25rem;
+  }
+  .hero h1 {
+    font-size: clamp(2.2rem, 7vw, 4rem);
+    font-weight: 900;
+    line-height: 1.08;
+    letter-spacing: -0.03em;
+    margin-bottom: 1rem;
+  }
+  .hero h1 span { color: var(--accent); }
+  .hero .sub {
+    font-size: clamp(1rem, 3vw, 1.2rem);
+    color: var(--fg-2);
+    max-width: 480px; margin: 0 auto 2rem;
+  }
+  .btn-cta {
+    display: inline-block;
+    background: var(--accent); color: #fff;
+    padding: 1rem 2.5rem; border-radius: 100px;
+    font-weight: 800; font-size: 1.1rem; letter-spacing: -0.01em;
+    text-decoration: none; cursor: pointer; border: none;
+    box-shadow: 0 0 32px rgba(255,45,111,0.35);
+    transition: transform 0.15s, box-shadow 0.15s, background 0.15s;
+  }
+  .btn-cta:hover {
+    transform: translateY(-2px);
+    background: var(--accent-hover);
+    box-shadow: 0 0 48px rgba(255,45,111,0.5);
+  }
+  .hero-scroll {
+    position: absolute; bottom: 2rem; left: 50%; transform: translateX(-50%);
+    z-index: 2; display: flex; flex-direction: column; align-items: center; gap: 0.4rem;
+    color: var(--fg-2); font-size: 0.75rem;
+    animation: bounce 2s infinite;
+  }
+  @keyframes bounce {
+    0%,100% { transform: translateX(-50%) translateY(0); }
+    50% { transform: translateX(-50%) translateY(6px); }
+  }
+
+  /* ── PLANS ──────────────────────────────────────────── */
+  .plans-section {
+    padding: 5rem 1.5rem;
+    max-width: 1100px; margin: 0 auto;
+    text-align: center;
+  }
+  .section-label {
+    color: var(--accent); font-size: 0.75rem; font-weight: 700;
+    letter-spacing: 0.12em; text-transform: uppercase;
+    margin-bottom: 0.75rem;
+  }
+  .section-title {
+    font-size: clamp(1.8rem, 5vw, 2.8rem);
+    font-weight: 900; letter-spacing: -0.03em;
+    margin-bottom: 0.75rem;
+  }
+  .section-sub { color: var(--fg-2); font-size: 1rem; margin-bottom: 3rem; }
+  .plans-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 1.25rem;
+  }
+  @media (min-width: 700px) {
+    .plans-grid { grid-template-columns: repeat(3, 1fr); }
+  }
+  .plan-card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 2rem 1.5rem;
+    display: flex; flex-direction: column; gap: 1.25rem;
+    position: relative; overflow: hidden;
+    transition: transform 0.2s, box-shadow 0.2s;
+  }
+  .plan-card:hover { transform: translateY(-4px); box-shadow: 0 16px 48px rgba(0,0,0,0.4); }
+  .plan-card.featured {
+    border-color: var(--accent);
+    background: linear-gradient(135deg, #16161e 0%, #1f0a16 100%);
+    box-shadow: 0 0 40px rgba(255,45,111,0.15);
+  }
+  .plan-card.featured::before {
+    content: '';
+    position: absolute; top: 0; left: 0; right: 0; height: 3px;
+    background: linear-gradient(90deg, var(--accent), #ff8c00);
+  }
+  .plan-tag {
+    position: absolute; top: 1.25rem; right: 1.25rem;
+    background: var(--accent); color: #fff;
+    font-size: 0.65rem; font-weight: 800; letter-spacing: 0.08em;
+    text-transform: uppercase; padding: 0.25rem 0.65rem; border-radius: 100px;
+  }
+  .plan-img {
+    width: 100%; aspect-ratio: 16/9;
+    object-fit: cover; border-radius: 10px;
+    background: var(--surface-2);
+    min-height: 90px;
+  }
+  .plan-img.empty {
+    display: flex; align-items: center; justify-content: center;
+    color: var(--fg-2); font-size: 0.75rem;
+  }
+  .plan-name {
+    font-size: 1.1rem; font-weight: 800; letter-spacing: -0.02em;
+  }
+  .plan-price {
+    font-size: 2.5rem; font-weight: 900; letter-spacing: -0.04em; line-height: 1;
+  }
+  .plan-price sup { font-size: 1rem; vertical-align: super; font-weight: 700; }
+  .plan-price span { font-size: 0.9rem; color: var(--fg-2); font-weight: 500; }
+  .plan-benefits { list-style: none; display: flex; flex-direction: column; gap: 0.6rem; text-align: left; }
+  .plan-benefits li { display: flex; align-items: flex-start; gap: 0.5rem; font-size: 0.9rem; color: var(--fg-2); }
+  .plan-benefits li::before {
+    content: '✓'; color: var(--accent); font-weight: 700;
+    flex-shrink: 0; margin-top: 0.05rem;
+  }
+  .plan-card.featured .plan-benefits li { color: var(--fg); }
+  .btn-buy {
+    width: 100%; padding: 0.9rem; border-radius: 100px;
+    font-weight: 800; font-size: 1rem; cursor: pointer; border: none;
+    transition: transform 0.15s, opacity 0.15s;
+    margin-top: auto;
+  }
+  .btn-buy:hover { transform: scale(1.02); }
+  .plan-card.featured .btn-buy {
+    background: var(--accent); color: #fff;
+    box-shadow: 0 0 20px rgba(255,45,111,0.3);
+  }
+  .plan-card:not(.featured) .btn-buy {
+    background: var(--surface-2); color: var(--fg);
+    border: 1px solid var(--line);
+  }
+  .btn-buy:disabled { opacity: 0.6; cursor: not-allowed; }
+
+  /* ── TOAST ──────────────────────────────────────────── */
+  #toast {
+    position: fixed; bottom: 2rem; left: 50%; transform: translateX(-50%);
+    background: var(--surface); border: 1px solid var(--line);
+    border-radius: 100px; padding: 0.75rem 1.5rem;
+    font-size: 0.9rem; color: var(--fg); z-index: 999;
+    opacity: 0; transition: opacity 0.3s; pointer-events: none;
+    white-space: nowrap;
+  }
+  #toast.show { opacity: 1; }
+
+  /* ── FOOTER ─────────────────────────────────────────── */
+  footer {
+    border-top: 1px solid var(--line);
+    padding: 2.5rem 1.5rem;
+    text-align: center;
+    max-width: 800px; margin: 0 auto;
+  }
+  footer p { color: var(--fg-2); font-size: 0.8rem; line-height: 1.6; margin-bottom: 0.75rem; }
+  footer nav { display: flex; gap: 1.5rem; justify-content: center; flex-wrap: wrap; }
+  footer nav a { color: var(--fg-2); font-size: 0.8rem; text-decoration: none; }
+  footer nav a:hover { color: var(--fg); }
+
+  /* ── EDIT MODE ──────────────────────────────────────── */
+  .lp-edit-btn {
+    position: absolute; z-index: 10;
+    background: rgba(255,45,111,0.92); color: #fff; border: none;
+    border-radius: 8px; padding: 5px 10px;
+    font-size: 12px; font-weight: 700; cursor: pointer;
+    display: flex; align-items: center; gap: 4px;
+    opacity: 0; transition: opacity 0.15s;
+    pointer-events: none;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.4);
+  }
+  .lp-edit-zone:hover .lp-edit-btn { opacity: 1; pointer-events: all; }
+  .lp-edit-zone { position: relative; outline: 1px dashed transparent; transition: outline-color 0.15s; }
+  .lp-edit-zone:hover { outline-color: rgba(255,45,111,0.3); border-radius: 4px; }
+</style>
+</head>
+<body>
+
+<!-- AGE GATE -->
+<div id="age-gate">
+  <div class="gate-box">
+    <h2>Verificação de idade</h2>
+    <p>Este conteúdo é destinado a maiores de 18 anos. Confirme sua idade para continuar.</p>
+    <div class="gate-buttons">
+      <button type="button" class="btn-yes" id="btn-age-yes">Tenho 18 ou mais</button>
+      <button type="button" class="btn-no" id="btn-age-no">Sou menor de idade</button>
+    </div>
+  </div>
+</div>
+
+<!-- TOAST -->
+<div id="toast"></div>
+
+<!-- HERO -->
+<section class="hero">
+  <div class="hero-bg" id="hero-bg"></div>
+  <div class="hero-overlay"></div>
+  <div class="hero-content" id="hero-content">
+    <div class="hero-badge" id="hero-badge"></div>
+    <h1 id="hero-h1"></h1>
+    <p class="sub" id="hero-sub"></p>
+    <button class="btn-cta" id="hero-cta"></button>
+  </div>
+  <div class="hero-scroll">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12l7 7 7-7"/></svg>
+    ver planos
+  </div>
+</section>
+
+<!-- PLANS -->
+<section class="plans-section" id="planos">
+  <div class="section-label">Planos e preços</div>
+  <h2 class="section-title">Escolha o seu plano</h2>
+  <p class="section-sub">Sem taxa de adesão. Cancele quando quiser.</p>
+  <div class="plans-grid" id="plans-grid"></div>
+</section>
+
+<!-- FOOTER -->
+<footer>
+  <nav>
+    <a href="/termos">Termos de uso</a>
+    <a href="/privacidade">Política de privacidade</a>
+  </nav>
+  <p style="margin-top:1rem;">
+    Ao adquirir qualquer plano, você confirma ter lido e concordado com os nossos Termos de Uso e Política de Privacidade.
+    Os planos são renovados automaticamente e podem ser cancelados a qualquer momento através do painel.
+    Resultados podem variar. Esta plataforma não garante crescimento específico de seguidores ou receita.
+  </p>
+  <p>© 2025 Flash Post. Todos os direitos reservados.</p>
+</footer>
+
+<script>
+(function () {
+  var EDIT_MODE = window.location.search.indexOf('edit=1') >= 0;
+
+  // ── Age gate ──────────────────────────────────────────
+  var gateEl = document.getElementById('age-gate');
+  if (EDIT_MODE || sessionStorage.getItem('age_ok')) {
+    gateEl.classList.add('hidden');
+  }
+  function dismissGate() {
+    sessionStorage.setItem('age_ok', '1');
+    gateEl.style.display = 'none';
+    gateEl.classList.add('hidden');
+  }
+  document.getElementById('btn-age-yes').addEventListener('click', dismissGate);
+  document.getElementById('btn-age-yes').addEventListener('touchend', function(e) {
+    e.preventDefault();
+    dismissGate();
+  });
+  document.getElementById('btn-age-no').addEventListener('click', function () {
+    document.body.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;min-height:100svh;text-align:center;padding:2rem;background:#0b0b0f;color:#a0a0b0;font-family:system-ui,sans-serif;"><div><p style="font-size:1.1rem;margin-bottom:0.5rem;">Acesso restrito.</p><p style="font-size:0.85rem;">Este conteúdo não está disponível para menores de 18 anos.</p></div></div>';
+  });
+
+  // ── Toast ─────────────────────────────────────────────
+  var toastEl = document.getElementById('toast');
+  var toastTimer = null;
+  function showToast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toastEl.classList.remove('show'); }, 3500);
+  }
+
+  // ── Escape HTML ───────────────────────────────────────
+  function esc(s) {
+    return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+
+  // ── Apply hero ────────────────────────────────────────
+  function applyHero(cfg) {
+    var bg = document.getElementById('hero-bg');
+    bg.style.backgroundImage = cfg.bg_image ? 'url(' + cfg.bg_image + ')' : '';
+
+    var badge = document.getElementById('hero-badge');
+    badge.textContent = cfg.badge_text || '';
+
+    var h1 = document.getElementById('hero-h1');
+    h1.innerHTML = esc(cfg.headline) + (cfg.headline_highlight ? '<br/><span>' + esc(cfg.headline_highlight) + '</span>' : '');
+
+    var sub = document.getElementById('hero-sub');
+    sub.textContent = cfg.subheadline || '';
+
+    var cta = document.getElementById('hero-cta');
+    cta.textContent = cfg.cta_text || 'Começar agora';
+    cta.onclick = function() {
+      var firstPlan = (cfg.plans || [])[0];
+      if (firstPlan && firstPlan.checkout_url) {
+        window.location.href = firstPlan.checkout_url;
+      } else {
+        document.getElementById('planos').scrollIntoView({ behavior: 'smooth' });
+      }
+    };
+  }
+
+  // ── Render plans ──────────────────────────────────────
+  function renderPlans(cfg) {
+    var grid = document.getElementById('plans-grid');
+    grid.innerHTML = '';
+    var plans = cfg.plans || [];
+    plans.forEach(function (plan, idx) {
+      var featured = plan.featured;
+      var card = document.createElement('div');
+      card.className = 'plan-card' + (featured ? ' featured' : '');
+
+      var imgHtml = plan.image
+        ? '<img class="plan-img" src="' + esc(plan.image) + '" alt="' + esc(plan.name) + '" loading="lazy" />'
+        : '<div class="plan-img empty">Sem imagem</div>';
+
+      card.innerHTML =
+        (plan.tag ? '<span class="plan-tag">' + esc(plan.tag) + '</span>' : '') +
+        imgHtml +
+        '<div class="plan-name">' + esc(plan.name) + '</div>' +
+        '<div class="plan-price"><sup>R$</sup>' + esc(String(plan.price)) + '<span>/mês</span></div>' +
+        '<ul class="plan-benefits">' +
+          (plan.benefits || []).map(function(b) { return '<li>' + esc(b) + '</li>'; }).join('') +
+        '</ul>' +
+        '<button class="btn-buy" data-idx="' + idx + '" data-checkout="' + esc(plan.checkout_url || '') + '">' +
+          'Começar agora' +
+        '</button>';
+
+      grid.appendChild(card);
+    });
+
+    grid.querySelectorAll('.btn-buy').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var checkoutUrl = btn.getAttribute('data-checkout');
+        if (checkoutUrl) { window.location.href = checkoutUrl; return; }
+        var idx = Number(btn.getAttribute('data-idx'));
+        var plan = plans[idx] || {};
+        btn.disabled = true; btn.textContent = 'Aguarde…';
+        fetch('/api/create-checkout-session', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ plan: plan.id, price: plan.price }),
+        })
+          .then(function(r) { return r.json(); })
+          .then(function(data) {
+            if (data.checkout_url) {
+              window.location.href = data.checkout_url;
+            } else {
+              showToast('Não foi possível iniciar o checkout. Tente novamente.');
+              btn.disabled = false; btn.textContent = 'Começar agora';
+            }
+          })
+          .catch(function() {
+            showToast('Erro de conexão. Tente novamente.');
+            btn.disabled = false; btn.textContent = 'Começar agora';
+          });
+      });
+    });
+  }
+
+  // ── Full apply ────────────────────────────────────────
+  function applyConfig(cfg) {
+    applyHero(cfg);
+    renderPlans(cfg);
+    if (EDIT_MODE) addEditButtons(cfg);
+  }
+
+  // ── Edit mode ─────────────────────────────────────────
+  function addEditButtons(cfg) {
+    // Remove any existing
+    document.querySelectorAll('.lp-edit-btn').forEach(function(b) { b.remove(); });
+    document.querySelectorAll('.lp-edit-zone').forEach(function(z) { z.classList.remove('lp-edit-zone'); });
+
+    // Hero content zone
+    var heroContent = document.getElementById('hero-content');
+    heroContent.classList.add('lp-edit-zone');
+    var btnHero = makeEditBtn('✏ Hero', function() {
+      window.parent.postMessage({ type: 'lp:edit', section: 'hero' }, '*');
+    });
+    btnHero.style.top = '8px'; btnHero.style.right = '8px';
+    heroContent.appendChild(btnHero);
+
+    // Background zone
+    var heroBg = document.getElementById('hero-bg');
+    heroBg.style.pointerEvents = 'all';
+    heroBg.classList.add('lp-edit-zone');
+    var btnBg = makeEditBtn('🖼 Fundo', function() {
+      window.parent.postMessage({ type: 'lp:edit', section: 'bg' }, '*');
+    });
+    btnBg.style.top = '8px'; btnBg.style.left = '8px';
+    heroBg.appendChild(btnBg);
+
+    // Plan cards
+    var cards = document.querySelectorAll('.plan-card');
+    cards.forEach(function(card, idx) {
+      card.classList.add('lp-edit-zone');
+      var btn = makeEditBtn('✏ Plano', function() {
+        window.parent.postMessage({ type: 'lp:edit', section: 'plan-' + idx }, '*');
+      });
+      btn.style.top = '8px'; btn.style.left = '8px';
+      if ((cfg.plans || [])[idx] && (cfg.plans || [])[idx].tag) {
+        btn.style.left = '8px'; btn.style.top = '36px';
+      }
+      card.appendChild(btn);
+    });
+  }
+
+  function makeEditBtn(label, onClick) {
+    var btn = document.createElement('button');
+    btn.className = 'lp-edit-btn';
+    btn.textContent = label;
+    btn.addEventListener('click', function(e) {
+      e.stopPropagation();
+      onClick();
+    });
+    return btn;
+  }
+
+  // ── Listen for preview messages ───────────────────────
+  if (EDIT_MODE) {
+    window.addEventListener('message', function(e) {
+      if (!e.data || e.data.type !== 'lp:preview') return;
+      applyConfig(e.data.config);
+    });
+  }
+
+  // ── Load & boot ───────────────────────────────────────
+  var injected = window.__LP_CONFIG__;
+  if (injected) {
+    applyConfig(injected);
+  } else {
+    // Dev fallback: fetch from backend
+    var slug = window.__LP_SLUG__ || 'default';
+    fetch('/api/admin/landing/projects')
+      .then(function(r) { return r.json(); })
+      .then(function(projects) {
+        var p = projects[0];
+        if (!p) { applyConfig({}); return; }
+        return fetch('/api/admin/landing/projects/' + p.id + '/config')
+          .then(function(r) { return r.json(); })
+          .then(function(cfg) { applyConfig(cfg); });
+      })
+      .catch(function() { applyConfig({}); });
+  }
+})();
+</script>
+</body>
+</html>

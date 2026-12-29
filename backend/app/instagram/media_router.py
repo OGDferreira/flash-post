@@ -15,7 +15,7 @@ from app.auth.dependencies import (
     require_csrf,
 )
 from app.core.security import WorkspaceRole
-from app.instagram.storage import SupabaseStorage, SupabaseStorageError
+from app.instagram.storage import R2Storage, SupabaseStorage, SupabaseStorageError, get_storage
 from app.instagram.video_validation import validate_reel_video
 from app.models import InstagramMedia, InstagramPublicationJob
 from app.schemas.media import InstagramMediaListResponse, InstagramMediaResponse
@@ -50,11 +50,11 @@ def _media_response(media: InstagramMedia) -> InstagramMediaResponse:
     )
 
 
-def _storage_or_http_error() -> SupabaseStorage:
+def _storage_or_http_error() -> SupabaseStorage | R2Storage:
     try:
-        return SupabaseStorage.from_settings()
+        return get_storage()
     except RuntimeError as exc:
-        logger.error("Supabase Storage is not configured (%s).", type(exc).__name__)
+        logger.error("Media storage is not configured (%s).", type(exc).__name__)
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Private media storage is not configured on the server.",
@@ -73,9 +73,23 @@ async def list_media(
             .order_by(InstagramMedia.created_at.desc(), InstagramMedia.id)
         )
     ).all()
+    # For R2 with a public URL the signed URL is just string concatenation — generate all
+    # preview URLs here so the client doesn't need N separate preview requests.
+    storage = get_storage()
+    has_public_urls = isinstance(storage, R2Storage) and storage._public_url is not None
+
+    def _with_preview(item: InstagramMedia):
+        resp = _media_response(item)
+        if has_public_urls and not item.locked and item.storage_path:
+            try:
+                resp.preview_url = f"{storage._public_url}/{SupabaseStorage.normalize_path(item.storage_path)}"
+            except Exception:
+                pass
+        return resp
+
     return InstagramMediaListResponse(
         can_manage=access.membership.role == WorkspaceRole.OWNER.value,
-        media=[_media_response(item) for item in media],
+        media=[_with_preview(item) for item in media],
     )
 
 
@@ -104,7 +118,9 @@ async def preview_media(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail="The media preview could not be loaded from private storage.",
         ) from None
-    return RedirectResponse(signed_url)
+    # Let the browser reuse this redirect for 1 h — avoids a DB+auth round-trip on
+    # every thumbnail reload. R2 public URLs are stable; presigned URLs live 24 h.
+    return RedirectResponse(signed_url, headers={"Cache-Control": "private, max-age=3600"})
 
 
 @router.post(
@@ -191,7 +207,10 @@ async def upload_media(
 
     storage = _storage_or_http_error()
     media_id = uuid.uuid4()
-    storage_path = f"{access.workspace.id}/{media_id}/{safe_filename}"
+    # A chave do Storage precisa ser ASCII-safe (Supabase rejeita "#" etc. com
+    # 400); o nome original com hashtags fica só no campo filename pra exibição.
+    storage_name = SupabaseStorage.safe_object_name(safe_filename)
+    storage_path = f"{access.workspace.id}/{media_id}/{storage_name}"
     try:
         await storage.upload(storage_path, content, content_type)
     except (SupabaseStorageError, httpx.HTTPError) as exc:

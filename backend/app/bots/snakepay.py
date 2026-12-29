@@ -148,36 +148,69 @@ async def create_charge(
     split: list[dict] | None = None,
     api_key: str | None = None,
 ) -> SnakeCharge:
-    """One attempt only: the endpoint has no idempotency key, so a retry could create a
-    second charge. ``split`` = ``[{"recipient_id": ..., "percentage": 12.5}]``."""
+    """No HTTP retry: the endpoint has no idempotency key, so a second POST could create a
+    duplicate charge. Pure connection errors (request never reached the server) are safe to
+    retry once: ConnectError/ConnectTimeout happen before the TCP stream is opened.
+    ``split`` = ``[{"recipient_id": ..., "percentage": 12.5}]``."""
     payload: dict = {"amount": float(amount.quantize(CENT)), "external_reference": external_reference[:64]}
     if split:
         payload["split"] = split
-    body = await _request("POST", "/charges", payload, api_key=api_key, attempts=1)
-    charge = _charge(body.get("charge") if isinstance(body.get("charge"), dict) else body)
-    if not charge.charge_id or not charge.copy_paste:
-        raise SnakepayError("SnakePay answered without the Pix code.")
-    return charge
+    url = f"{get_settings().snakepay_base_url.rstrip('/')}/charges"
+    headers = {"Authorization": "Bearer " + _api_key(api_key), "Content-Type": "application/json"}
+    last_connect_exc: SnakepayError | None = None
+    for attempt in range(2):
+        if attempt and last_connect_exc:
+            await asyncio.sleep(1)
+        try:
+            async with http.client(20.0) as session:
+                response = await session.request("POST", url, headers=headers, json=payload)
+        except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
+            # Safe to retry: request was never sent to the server.
+            last_connect_exc = SnakepayError(f"SnakePay unreachable ({type(exc).__name__}).")
+            continue
+        except httpx.HTTPError as exc:
+            raise SnakepayError(f"SnakePay unreachable ({type(exc).__name__}).") from exc
+        try:
+            body = response.json()
+        except ValueError:
+            body = {}
+        if not isinstance(body, dict):
+            body = {}
+        if response.is_error:
+            raw = body.get("error") or body.get("message") or ""
+            detail = str(raw.get("message") if isinstance(raw, dict) else raw)[:200]
+            raise SnakepayError(f"SnakePay HTTP {response.status_code}: {detail}", response.status_code, detail)
+        charge = _charge(body.get("charge") if isinstance(body.get("charge"), dict) else body)
+        if not charge.charge_id or not charge.copy_paste:
+            raise SnakepayError("SnakePay answered without the Pix code.")
+        return charge
+    assert last_connect_exc is not None
+    raise last_connect_exc
 
 
 async def wallet_balance(api_key: str) -> Decimal:
     """The account's real available balance (``GET /api/wallet``, reais): what can be withdrawn.
 
     Answer ``{balance, available, blocked, pending, month: {...}}``; ``available`` is the
-    balance free to withdraw. One quick attempt: the wallet falls back to its estimate."""
+    balance free to withdraw. One quick attempt: the wallet falls back to its estimate.
+
+    Uses the shared pool (same TLS session already open for /charges) so the VPS does not
+    have to open a second TCP connection; a fresh client triggers ConnectTimeout there."""
     parts = urlsplit(get_settings().snakepay_base_url)
     url = f"{parts.scheme}://{parts.netloc}/api/wallet"
+    headers = {"Authorization": f"Bearer {api_key.strip()}", "Accept": "application/json"}
     try:
-        async with http.client(8.0) as session:
-            response = await session.get(url, headers={"x-api-key": api_key.strip(), "Accept": "application/json"})
+        async with http.client(10.0) as session:
+            response = await session.get(url, headers=headers)
     except httpx.HTTPError as exc:
-        raise SnakepayError(f"SnakePay unreachable ({type(exc).__name__}).") from exc
+        raise SnakepayError(f"SnakePay wallet unreachable ({type(exc).__name__}): {exc}") from exc
     try:
         body = response.json()
     except ValueError:
         body = {}
     if response.is_error or not isinstance(body, dict):
-        raise SnakepayError(f"SnakePay wallet HTTP {response.status_code}.", response.status_code)
+        raw = body.get("error") or body.get("message") or "" if isinstance(body, dict) else ""
+        raise SnakepayError(f"SnakePay wallet HTTP {response.status_code}: {raw}", response.status_code)
     data = body.get("wallet") if isinstance(body.get("wallet"), dict) else body
     value = data.get("available", data.get("balance"))
     try:

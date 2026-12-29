@@ -1,21 +1,26 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useCallback } from "react";
+import { AnimatedBackground } from "@/components/AnimatedBackground";
+import { PanelSwapTransition } from "@/components/PanelSwapTransition";
+import { ProfileMenu } from "@/components/ProfileMenu";
 import { useNotices, usePartnerMe } from "@/features/partners/api";
 import { playCashSound, unlockCashSound } from "@/lib/cashSound";
 import { RevenueBadge } from "@/features/wallet/RevenueBadge";
 import { PushPrompt } from "@/components/PushPrompt";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  ArrowLeft,
   ArrowLeftRight,
+  Bell,
   ChevronDown,
+  Palette,
   Plus,
   LogOut,
-  Pin,
-  PinOff,
   Share,
+  UserRound,
+  Wrench,
   X,
 } from "lucide-react";
-import { buildNavigation, partnerCanOpen } from "./navigation";
-import { RefreshFab } from "@/components/RefreshFab";
+import { buildNavigation, partnerCanOpen, type NavGroup } from "./navigation";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { BrandLogo } from "@/components/BrandLogo";
 import { APPS, appForPath, lastPath, otherApp, rememberPath, type AppId } from "@/lib/brand";
@@ -24,6 +29,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-do
 import type { ShellContext } from "./shellContext";
 import { forgetCache } from "@/lib/queryCache";
 import { useWarmup } from "@/lib/warmup";
+import { reapplyAccentForPanel } from "@/lib/appearance";
 import { useAuth } from "@/features/auth/AuthProvider";
 import { setCsrfToken, apiRequest, reportClientError } from "@/services/api";
 import type { InstagramAnalyticsSummary } from "@/features/analytics/types";
@@ -64,37 +70,10 @@ function AdminEmblem({ className = "" }: { className?: string }) {
   return <img alt="Flash Adm" className={`${className} object-contain`} draggable={false} src="/brand/flash-emblem.svg" />;
 }
 
+
 export function AppShell() {
   const { user } = useAuth();
   const location = useLocation();
-  const [pinned, setPinned] = useState(() => {
-    try {
-      return localStorage.getItem("flashpost-sidebar-pinned") === "1";
-    } catch {
-      return false;
-    }
-  });
-  const [hovered, setHovered] = useState(false);
-  const hoverTimer = useRef<number | undefined>(undefined);
-  const sidebarOpen = pinned || hovered;
-  const openSoon = (next: boolean) => {
-    window.clearTimeout(hoverTimer.current);
-    // Small intent delay so sweeping the mouse past the rail doesn't flicker it open.
-    hoverTimer.current = window.setTimeout(() => setHovered(next), next ? 60 : 220);
-  };
-  useEffect(() => {
-    document.body.dataset.sidebarPinned = pinned ? "1" : "0";
-  }, [pinned]);
-  const togglePin = () => {
-    setPinned((value) => {
-      try {
-        localStorage.setItem("flashpost-sidebar-pinned", value ? "0" : "1");
-      } catch {
-        /* storage unavailable */
-      }
-      return !value;
-    });
-  };
   const isAdminRoute = location.pathname.startsWith("/admin");
   const isSuperAdmin = user?.role === "SUPER_ADMIN";
   const workspaceRole =
@@ -105,18 +84,31 @@ export function AppShell() {
   const app = isAdminRoute || !hasWorkspaceOwnerAccess ? "post" : appForPath(location.pathname);
   const other = otherApp(app);
   // Tool switch inside the menu: the other tool, or both tools from the admin panel.
+  // Super admins also see Flash X as a switch target.
   const switchApps: AppId[] = !hasWorkspaceOwnerAccess
     ? isAdminRoute ? ["post"] : []
-    : isAdminRoute ? ["post", "bot"] : [other];
+    : isAdminRoute
+      ? isSuperAdmin ? ["post", "bot", "x"] : ["post", "bot"]
+      : isSuperAdmin && app !== "x"
+        ? [other, "x"]
+        : app === "x"
+          ? ["post", "bot"]
+          : [other];
   // Pre-loads the heavy screens in the background right after login (instant tabs).
-  useWarmup(Boolean(user) && hasWorkspaceOwnerAccess && !isAdminRoute, app);
+  // X app has no warmup targets yet, so skip it.
+  useWarmup(Boolean(user) && hasWorkspaceOwnerAccess && !isAdminRoute && app !== "x", app === "x" ? "post" : app);
   const partnerMe = usePartnerMe({ period: "today" }, hasWorkspaceOwnerAccess && !isAdminRoute);
   const isPartner = partnerMe.data?.role === "partner";
   useEffect(() => {
     document.documentElement.dataset.app = app;
+    if (isAdminRoute) document.documentElement.dataset.adm = "";
+    else delete document.documentElement.dataset.adm;
+    reapplyAccentForPanel();
     rememberPath(app, location.pathname + location.search);
-  }, [app, location.pathname, location.search]);
+  }, [app, isAdminRoute, location.pathname, location.search]);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [switchingTo, setSwitchingTo] = useState<AppId | null>(null);
+  useEffect(() => { setSwitchingTo(null); }, [location.pathname]);
   const [toast, setToast] = useState<string | null>(null);
   const [installGuideOpen, setInstallGuideOpen] = useState(false);
   const [isStandalone, setIsStandalone] = useState(false);
@@ -198,6 +190,10 @@ export function AppShell() {
       title: item.title,
       message: item.body,
       at: item.created_at,
+      url: item.url,
+      kind: item.kind,
+      order_id: item.order_id,
+      is_cycle_sale: item.is_cycle_sale,
     })),
     ...(analyticsNotifications.data?.disconnected_today_accounts ?? []).slice(0, 10).map((item) => ({
       at: item.at,
@@ -261,10 +257,34 @@ export function AppShell() {
     partnerPermissions: partnerMe.data?.permissions,
     platformAppBlocked: user?.platform_app_blocked,
   });
-  // Unread notices, shown as a counter on "Avisos" (they no longer sit on the panel).
+  // Unread notices shown on the Notificações nav item.
   const unreadNotices = useNotices(!isAdminRoute).data?.unread ?? 0;
   // The phone bar holds a few shortcuts; everything else lives in "Mais", grouped.
   const sidebarDirect = navigation.groups.length === 0 ? navigation.direct : [];
+  // Desktop rail: every admin link lives inside ONE "Admin" category (a wrench icon that
+  // opens the hover flyout), instead of a long stack of individual admin icons.
+  const adminRailItems = isAdminRoute ? navigation.direct : navigation.admin;
+  const railGroups: NavGroup[] = adminRailItems.length > 0
+    ? [...navigation.groups, { id: "__admin", title: "Admin", icon: Wrench, items: adminRailItems }]
+    : navigation.groups;
+  // Only the group that owns the current route is highlighted on the rail (longest match wins,
+  // so one area stands out — not several).
+  let activeRailGroupId: string | undefined;
+  {
+    let best = -1;
+    for (const g of railGroups) {
+      for (const it of g.items) {
+        if ((location.pathname === it.to || location.pathname.startsWith(`${it.to}/`)) && it.to.length > best) {
+          best = it.to.length;
+          activeRailGroupId = g.id;
+        }
+      }
+    }
+  }
+  // In the admin area the rail leads with a "back to panel" shortcut; otherwise the normal direct links.
+  const railDirect = isAdminRoute
+    ? [{ label: "Voltar ao painel", to: "/dashboard", icon: ArrowLeft }]
+    : sidebarDirect;
   const mobileLinks = navigation.direct.slice(0, isAdminRoute ? 4 : 6);
   const mobileOverflow = navigation.direct.slice(mobileLinks.length);
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
@@ -276,6 +296,13 @@ export function AppShell() {
   }, [activeGroupId]);
   useEffect(() => setMobileOpen(false), [location.pathname]);
   const toggleGroup = (id: string) => setOpenGroups((current) => ({ ...current, [id]: !current[id] }));
+  const [hoveredGroupId, setHoveredGroupId] = useState<string | null>(null);
+  const panelTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const openPanel = (id: string) => { clearTimeout(panelTimer.current); setHoveredGroupId(id); };
+  // Generous close delay so there's time to travel from the icon to the flyout and click it.
+  const scheduleClose = () => { panelTimer.current = setTimeout(() => setHoveredGroupId(null), 450); };
+  const keepPanel = () => clearTimeout(panelTimer.current);
+
   useEffect(() => {
     const showToast = (event: Event) => {
       const message = (event as CustomEvent<string>).detail;
@@ -387,122 +414,52 @@ export function AppShell() {
     }
     dismissInstallGuide();
   };
+
+  const [profileOpen, setProfileOpen] = useState(false);
+  const profileRef = useRef<HTMLDivElement>(null);
+  const closeProfile = useCallback(() => setProfileOpen(false), []);
+  useEffect(() => {
+    if (!profileOpen) return;
+    const handler = (e: MouseEvent) => {
+      if (profileRef.current && !profileRef.current.contains(e.target as Node)) setProfileOpen(false);
+    };
+    document.addEventListener("mousedown", handler);
+    return () => document.removeEventListener("mousedown", handler);
+  }, [profileOpen]);
+
   const sidebar = (
-    <div className="flex h-full flex-col">
-      <div className="flex h-[72px] items-center justify-between border-b border-line-soft px-4 lg:px-3 lg:group-data-[open=true]:px-5">
+    <div className="relative z-[1] flex h-full flex-col lg:h-auto">
+      {/* Mobile header — logo + close (desktop logo is a separate floating element) */}
+      <div className="flex h-[60px] items-center justify-between border-b border-line-soft px-4 lg:hidden">
         <Link
-          className="flex items-center gap-3 lg:gap-0 lg:group-data-[open=true]:gap-3"
-          to={
-            hasWorkspaceOwnerAccess
-              ? APPS[app].home
-              : workspaceRole === "COLLABORATOR"
-                ? "/feature/accounts"
-                : isSuperAdmin
-                  ? "/admin"
-                  : "/dashboard"
-          }
+          className="flex items-center gap-3"
+          to={hasWorkspaceOwnerAccess ? APPS[app].home : isSuperAdmin ? "/admin" : "/dashboard"}
           onClick={() => setMobileOpen(false)}
         >
-          {isAdminRoute ? <AdminEmblem className="size-9 shrink-0" /> : <BrandLogo app={app} className="size-9 shrink-0" />}
-          <span className="max-w-[160px] overflow-hidden whitespace-nowrap opacity-100 transition-[max-width,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] lg:max-w-0 lg:opacity-0 lg:group-data-[open=true]:max-w-[160px] lg:group-data-[open=true]:opacity-100">
-            <span className={`block font-display text-base font-semibold leading-tight ${isAdminRoute ? "falcon-adm-text" : "text-fg"}`}>
-              {isAdminRoute ? "Flash Adm" : APPS[app].name}
-            </span>
-            <span className="block text-[10px] text-muted">{isAdminRoute ? "Administração da plataforma" : APPS[app].tagline}</span>
+          {isAdminRoute ? <AdminEmblem className="size-8 shrink-0" /> : <BrandLogo app={app} className="size-8 shrink-0" />}
+          <span className={`font-display text-base font-semibold ${isAdminRoute ? "falcon-adm-text" : "text-fg"}`}>
+            {isAdminRoute ? "Flash Adm" : APPS[app].name}
           </span>
         </Link>
-        <button
-          className="grid size-9 place-items-center rounded-lg text-muted hover:bg-well lg:hidden"
-          onClick={() => setMobileOpen(false)}
-          aria-label="Fechar menu"
-        >
+        <button className="grid size-9 place-items-center rounded-lg text-muted hover:bg-well" onClick={() => setMobileOpen(false)} aria-label="Fechar menu">
           <X size={18} />
-        </button>
-        <button
-          aria-label={pinned ? "Desafixar menu" : "Fixar menu aberto"}
-          aria-pressed={pinned}
-          className={`hidden size-8 shrink-0 place-items-center rounded-lg transition-opacity duration-200 hover:bg-well lg:group-data-[open=true]:grid ${pinned ? "text-accent" : "text-muted"}`}
-          onClick={togglePin}
-          title={pinned ? "Desafixar menu" : "Fixar menu aberto"}
-          type="button"
-        >
-          {pinned ? <PinOff size={15} /> : <Pin size={15} />}
         </button>
       </div>
 
-      <nav className="app-sidebar-nav flex-1 space-y-1 overflow-y-auto px-3 py-5">
-        {/* Administração (Super Admin) comes last, after the product's own sections. */}
-        {[sidebarDirect, navigation.flat].filter((links) => links.length > 0).map((links, index) => (
-        <div className={index ? "mt-4 space-y-1 border-t border-line-soft pt-3" : "space-y-1"} key={index}>
-          {links.map(({ label, to, icon: Icon }) => (
-            <NavLink
-              end={to === "/admin" || to === "/dashboard"}
-              key={to}
-              to={to}
-              title={label}
-              className={({ isActive }) =>
-                `flex min-h-10 items-center gap-3 rounded-xl px-3 text-sm transition-[color,box-shadow] ${
-                  isActive ? "nm-active font-medium" : "nm-hover text-muted"
-                }`
-              }
-            >
-              <Icon className="shrink-0" size={17} strokeWidth={1.8} />
-              <span className="max-w-[170px] flex-1 overflow-hidden whitespace-nowrap lg:max-w-0 lg:opacity-0 lg:transition-[max-width,opacity] lg:duration-300 lg:group-data-[open=true]:max-w-[170px] lg:group-data-[open=true]:opacity-100">
-                {label}
-              </span>
-            </NavLink>
-          ))}
-        </div>
-        ))}
-        {navigation.groups.map((group, index) => (
-          <section
-            className={index ? "mt-4 space-y-1 border-t border-line-soft pt-3" : "space-y-1"}
-            key={group.id}
-          >
-            <p className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted lg:opacity-0 lg:group-data-[open=true]:opacity-100">
-              {group.title}
-            </p>
-            {group.items.map(({ label, to, icon: Icon }) => (
+
+      {/* Nav — desktop: category accordion, mobile: flat list */}
+      <nav className="app-sidebar-nav flex-1 overflow-y-auto px-2 py-2 lg:flex-none">
+        {/* Direct links (back-to-panel in admin / flat) */}
+        {[railDirect, navigation.flat].filter((links) => links.length > 0).map((links, index) => (
+          <div className={index ? "mt-2 border-t border-line-soft pt-2" : ""} key={index}>
+            {links.map(({ label, to, icon: Icon }) => (
               <NavLink
-                end={to === "/dashboard"}
+                end={to === "/admin" || to === "/dashboard" || to === "/bot"}
                 key={to}
                 to={to}
                 title={label}
                 className={({ isActive }) =>
-                  `flex min-h-10 items-center gap-3 rounded-xl px-3 text-sm transition-[color,box-shadow] ${
-                    isActive ? "nm-active font-medium" : "nm-hover text-muted"
-                  }`
-                }
-              >
-                <Icon className="shrink-0" size={17} strokeWidth={1.8} />
-                <span className="max-w-[170px] flex-1 overflow-hidden whitespace-nowrap lg:max-w-0 lg:opacity-0 lg:transition-[max-width,opacity] lg:duration-300 lg:group-data-[open=true]:max-w-[170px] lg:group-data-[open=true]:opacity-100">
-                  {label}
-                </span>
-                {to === "/avisos" && unreadNotices > 0 && (
-                  <span
-                    aria-label={`${unreadNotices} avisos não lidos`}
-                    className="grid min-w-5 shrink-0 place-items-center rounded-full bg-brand px-1.5 text-[10px] font-semibold text-white"
-                  >
-                    {unreadNotices > 99 ? "99+" : unreadNotices}
-                  </span>
-                )}
-              </NavLink>
-            ))}
-          </section>
-        ))}
-        {navigation.admin.length > 0 && (
-          <div className="mt-4 space-y-1 border-t border-line-soft pt-3">
-            <p className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted lg:opacity-0 lg:group-data-[open=true]:opacity-100">
-              Administração
-            </p>
-            {navigation.admin.map(({ label, to, icon: Icon }) => (
-              <NavLink
-                end={to === "/admin"}
-                key={to}
-                to={to}
-                title={label}
-                className={({ isActive }) =>
-                  `flex min-h-10 items-center gap-3 rounded-xl px-3 text-sm transition-[color,box-shadow] ${
+                  `relative flex min-h-10 items-center gap-3 rounded-xl px-3 text-sm transition-[color,box-shadow] ${
                     isActive ? "nm-active font-medium" : "nm-hover text-muted"
                   }`
                 }
@@ -514,16 +471,73 @@ export function AppShell() {
               </NavLink>
             ))}
           </div>
-        )}
+        ))}
+
+        {/* Category groups (includes the Admin category on the desktop rail) */}
+        {railGroups.map((group, groupIndex) => {
+          const GroupIcon = group.icon;
+          const isGroupActive = group.id === activeRailGroupId;
+          const isHovered = hoveredGroupId === group.id;
+          return (
+            <section key={group.id} className={groupIndex || railDirect.length > 0 || navigation.flat.length > 0 ? "mt-1" : ""}>
+              {/* Desktop: icon-only button — only the selected area stands out; hover opens the flyout */}
+              <NavLink
+                to={group.items[0]?.to ?? "/dashboard"}
+                title={group.title}
+                onMouseEnter={() => openPanel(group.id)}
+                className={
+                  `hidden lg:flex w-full items-center justify-center rounded-xl px-3 py-2.5 transition-colors duration-150 ${
+                    isGroupActive
+                      ? "text-accent bg-brand/15 ring-1 ring-inset ring-accent/40"
+                      : isHovered
+                        ? "text-fg bg-well/40"
+                        : "text-fg/45 hover:text-fg hover:bg-well/40"
+                  }`
+                }
+              >
+                <GroupIcon className="shrink-0" size={18} strokeWidth={1.8} />
+              </NavLink>
+
+              {/* Mobile: show all items directly */}
+              <div className="lg:hidden space-y-0.5">
+                <p className="px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">{group.title}</p>
+                {group.items.map(({ label, to, icon: Icon }) => (
+                  <NavLink
+                    end={to === "/dashboard" || to === "/bot"}
+                    key={to}
+                    to={to}
+                    title={label}
+                    className={({ isActive }) =>
+                      `relative flex min-h-10 items-center gap-3 rounded-xl px-3 text-sm transition-[color,box-shadow] ${
+                        isActive ? "nm-active font-medium" : "nm-hover text-muted"
+                      }`
+                    }
+                  >
+                    <Icon className="shrink-0" size={17} strokeWidth={1.8} />
+                    <span>{label}</span>
+                    {(to === "/avisos" || to === "/feature/notifications") && unreadNotices > 0 && (
+                      <span aria-label={`${unreadNotices} notificações não lidas`} className="grid min-w-5 shrink-0 place-items-center rounded-full bg-brand px-1.5 text-[10px] font-semibold text-white">
+                        {unreadNotices > 99 ? "99+" : unreadNotices}
+                      </span>
+                    )}
+                  </NavLink>
+                ))}
+              </div>
+            </section>
+          );
+        })}
+
       </nav>
 
-      <div className="border-t border-line-soft p-3">
+      {/* Bottom: app switch + user — hidden on desktop (sidebar shows icons only) */}
+      <div className="border-t border-line-soft p-2 lg:hidden">
+        {/* Mobile: app-switcher row in sidebar drawer */}
         {switchApps.length > 0 && (
-          <div className="mb-2 space-y-1 border-b border-line-soft pb-2">
+          <div className="mb-2 space-y-1 border-b border-line-soft pb-2 lg:hidden">
             {switchApps.map((target) => (
               <Link
                 aria-label={`Ir para o ${APPS[target].name}`}
-                className="app-switch-row flex min-h-11 items-center justify-center gap-3 rounded-xl px-3 text-sm font-medium text-fg-2 lg:px-0 lg:group-data-[open=true]:justify-start lg:group-data-[open=true]:px-3"
+                className="app-switch-row flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium text-fg-2"
                 data-target={target}
                 key={target}
                 onClick={() => setMobileOpen(false)}
@@ -531,51 +545,66 @@ export function AppShell() {
                 to={lastPath(target)}
               >
                 <BrandLogo app={target} className="size-8 shrink-0" round />
-                <span className="max-w-[150px] flex-1 overflow-hidden whitespace-nowrap opacity-100 transition-[max-width,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] lg:max-w-0 lg:opacity-0 lg:group-data-[open=true]:max-w-[150px] lg:group-data-[open=true]:opacity-100">
-                  {APPS[target].name}
-                </span>
-                <ArrowLeftRight className="hidden shrink-0 text-muted lg:group-data-[open=true]:block" size={14} />
+                <span className="flex-1">{APPS[target].name}</span>
+                <ArrowLeftRight className="shrink-0 text-muted" size={14} />
               </Link>
             ))}
           </div>
         )}
-        <Link
-          to="/profile"
-          onClick={() => setMobileOpen(false)}
-          className="flex items-center justify-center gap-3 rounded-lg px-3 py-3 hover:bg-well lg:px-0 lg:group-data-[open=true]:justify-start lg:group-data-[open=true]:px-3"
-        >
-          {user?.avatar_url ? (
-            <img
-              src={user.avatar_url}
-              alt=""
-              className="size-9 rounded-full border border-line object-cover"
-            />
-          ) : (
-            <span className="grid size-9 shrink-0 place-items-center rounded-full bg-brand-soft text-sm font-semibold text-accent">
-              {(user?.full_name || user?.nickname || "F").slice(0, 1).toUpperCase()}
+        <div ref={profileRef} className="relative">
+          <button
+            type="button"
+            onClick={() => setProfileOpen((v) => !v)}
+            className="flex w-full items-center justify-center gap-3 rounded-lg px-2 py-2.5 hover:bg-well"
+          >
+            {!isSuperAdmin && user?.avatar_url ? (
+              <img src={user.avatar_url} alt="" className="size-9 rounded-full border border-line object-cover" />
+            ) : (
+              <span className="grid size-9 shrink-0 place-items-center rounded-full bg-brand-soft text-sm font-semibold text-accent">
+                {(user?.full_name || user?.nickname || "F").slice(0, 1).toUpperCase()}
+              </span>
+            )}
+            <span className="min-w-0 flex-1 overflow-hidden whitespace-nowrap opacity-100 lg:hidden">
+              <span className="block truncate text-sm font-medium text-fg">{user?.full_name}</span>
             </span>
+            <ChevronDown size={15} className={`hidden shrink-0 text-muted lg:block transition-transform ${profileOpen ? "rotate-180" : ""}`} />
+          </button>
+          {profileOpen && (
+            <div className="absolute bottom-full left-0 right-0 mb-1 overflow-hidden rounded-xl border border-line shadow-xl" style={{ background: "var(--glass-fill-solid)" }}>
+              <Link
+                to="/profile"
+                onClick={() => { closeProfile(); setMobileOpen(false); }}
+                className="flex items-center gap-3 px-4 py-3 text-sm text-fg hover:bg-well"
+              >
+                <UserRound size={15} className="shrink-0 text-muted" />
+                Configuração
+              </Link>
+              <Link
+                to="/profile#aparencia"
+                onClick={() => { closeProfile(); setMobileOpen(false); }}
+                className="flex items-center gap-3 px-4 py-3 text-sm text-fg hover:bg-well"
+              >
+                <Palette size={15} className="shrink-0 text-muted" />
+                Tema
+              </Link>
+              <Link
+                to="/avisos"
+                onClick={() => { closeProfile(); setMobileOpen(false); }}
+                className="flex items-center gap-3 px-4 py-3 text-sm text-fg hover:bg-well"
+              >
+                <Bell size={15} className="shrink-0 text-muted" />
+                Notificações
+              </Link>
+            </div>
           )}
-          <span className="min-w-0 max-w-[145px] flex-1 overflow-hidden whitespace-nowrap opacity-100 transition-[max-width,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] lg:max-w-0 lg:opacity-0 lg:group-data-[open=true]:max-w-[145px] lg:group-data-[open=true]:opacity-100">
-            <span className="block truncate text-sm font-medium text-fg">
-              {user?.full_name}
-            </span>
-            <span className="block truncate text-xs text-muted">
-              {user?.role}
-            </span>
-          </span>
-          <ChevronDown size={15} className="hidden shrink-0 text-muted lg:group-data-[open=true]:block" />
-        </Link>
+        </div>
         <button
-          onClick={() => {
-            logout.mutate();
-          }}
+          onClick={() => { logout.mutate(); }}
           disabled={logout.isPending}
-          className="mt-1 flex min-h-10 w-full items-center justify-center gap-3 rounded-lg px-3 text-sm text-muted hover:bg-danger-soft hover:text-danger disabled:opacity-50 lg:px-0 lg:group-data-[open=true]:justify-start lg:group-data-[open=true]:px-3"
+          className="mt-1 flex min-h-10 w-full items-center justify-center gap-3 rounded-lg px-2 text-sm text-muted hover:bg-danger-soft hover:text-danger disabled:opacity-50 lg:hidden"
         >
           <LogOut className="shrink-0" size={16} />
-          <span className="max-w-[120px] overflow-hidden whitespace-nowrap opacity-100 transition-[max-width,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] lg:max-w-0 lg:opacity-0 lg:group-data-[open=true]:max-w-[120px] lg:group-data-[open=true]:opacity-100">
-            Sair
-          </span>
+          <span>Sair</span>
         </button>
       </div>
     </div>
@@ -583,31 +612,82 @@ export function AppShell() {
 
   return (
     <div className="min-h-screen bg-transparent text-fg">
-      <aside className="glass-bar group fixed inset-y-0 left-0 z-30 hidden w-[68px] !border-y-0 !border-l-0 transition-[width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] data-[open=true]:w-[252px] lg:block"
-        data-open={sidebarOpen}
-        onMouseEnter={() => openSoon(true)}
-        onMouseLeave={() => openSoon(false)}
+      {/* Animated plexus background: flowing curved lines + particles, themed */}
+      <AnimatedBackground />
+      {/* Wave sweep when switching FlashPost <-> FlashBot */}
+      <PanelSwapTransition app={app} />
+      <aside
+        className="sidebar-glow glass-bar fixed left-3 top-1/2 z-30 hidden w-[68px] max-h-[calc(100dvh-24px)] -translate-y-1/2 overflow-y-auto rounded-2xl lg:block"
+        onMouseEnter={keepPanel}
+        onMouseLeave={scheduleClose}
+        onMouseMove={(e) => {
+          const r = e.currentTarget.getBoundingClientRect();
+          e.currentTarget.style.setProperty("--gx", `${e.clientX - r.left}px`);
+          e.currentTarget.style.setProperty("--gy", `${e.clientY - r.top}px`);
+        }}
       >
         {sidebar}
       </aside>
-      <div className={`transition-[padding] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${pinned ? "lg:pl-[252px]" : "lg:pl-[68px]"}`}>
-        <header className="app-shell-header glass-bar sticky top-0 z-20 flex items-center justify-between !border-x-0 !border-t-0 px-4 sm:px-6">
-          {/* Like SharkBot: the logo and the name, and the revenue pill. Theme lives in
-              Configurações and the notices in their own tab (Avisos). */}
-          <Link aria-label={APPS[app].name} className="flex min-w-0 flex-1 items-center gap-3" to={isAdminRoute ? "/admin" : APPS[app].home}>
-            {isAdminRoute ? (
+      {hoveredGroupId && railGroups.find(g => g.id === hoveredGroupId) && (
+        <div
+          className="sidebar-panel-enter glass-bar fixed left-[84px] top-1/2 z-[29] hidden max-h-[calc(100dvh-24px)] w-[210px] -translate-y-1/2 overflow-y-auto rounded-2xl p-2 lg:block"
+          onMouseEnter={keepPanel}
+          onMouseLeave={scheduleClose}
+        >
+          {(() => {
+            const group = railGroups.find(g => g.id === hoveredGroupId)!;
+            return (
               <>
-                <AdminEmblem className="size-8 shrink-0 lg:hidden" />
-                <span className="falcon-adm-text truncate font-display text-base font-semibold sm:text-lg">Flash Adm</span>
+                <p className="px-3 pb-1.5 pt-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">{group.title}</p>
+                {group.items.map(({ label, to, icon: Icon }) => (
+                  <NavLink
+                    end={to === "/dashboard" || to === "/bot"}
+                    key={to}
+                    to={to}
+                    className={({ isActive }) =>
+                      `flex min-h-9 items-center gap-2.5 rounded-xl px-3 text-sm transition-colors ${
+                        isActive ? "nm-active font-medium" : "nm-hover text-muted"
+                      }`
+                    }
+                    onClick={() => setHoveredGroupId(null)}
+                  >
+                    <Icon size={15} strokeWidth={1.8} className="shrink-0" />
+                    <span>{label}</span>
+                  </NavLink>
+                ))}
               </>
+            );
+          })()}
+        </div>
+      )}
+      <div className="lg:pl-[84px]">
+        <header className="app-shell-header sticky top-0 z-20 flex items-center px-4 sm:px-6">
+          {/* Left: logo + name on mobile (desktop uses sidebar) */}
+          <div className="flex shrink-0 items-center">
+            {hasWorkspaceOwnerAccess && !isAdminRoute ? (
+              <Link
+                aria-label="Ir ao painel"
+                className="flex items-center gap-2"
+                to={APPS[app].home}
+              >
+                <BrandLogo app={app} className="size-7 shrink-0" />
+                <span className="font-display text-sm font-semibold text-fg">
+                  Flash <span className="text-muted">|</span>{" "}
+                  <span className={app === "bot" ? "text-[hsl(275,100%,65%)]" : "text-accent"}>
+                    {app === "bot" ? "Bot" : "Post"}
+                  </span>
+                </span>
+              </Link>
             ) : (
-              <>
-                <BrandLogo app={app} className="size-8 shrink-0 lg:hidden" />
-                <span className="truncate font-display text-base font-semibold text-fg sm:text-lg">{APPS[app].name}</span>
-              </>
+              <Link aria-label={isAdminRoute ? "Flash Adm" : APPS[app].name} className="flex items-center gap-2" to={isAdminRoute ? "/admin" : APPS[app].home}>
+                {isAdminRoute ? <AdminEmblem className="size-8 shrink-0" /> : <BrandLogo app={app} className="size-8 shrink-0" />}
+                <span className={`font-display text-base font-semibold ${isAdminRoute ? "falcon-adm-text" : "text-fg"}`}>{isAdminRoute ? "Flash Adm" : APPS[app].name}</span>
+              </Link>
             )}
-          </Link>
-          <div className="app-header-actions flex shrink-0 items-center gap-1 pl-2">
+          </div>
+
+          {/* Right: faturamento total pill only */}
+          <div className="ml-auto flex shrink-0 items-center gap-2">
             <RevenueBadge enabled={hasWorkspaceOwnerAccess && !isAdminRoute} />
           </div>
         </header>
@@ -620,25 +700,45 @@ export function AppShell() {
           </div>
         </main>
       </div>
-      <RefreshFab />
-      {hasWorkspaceOwnerAccess && !isAdminRoute && (
-        // Phones: the other tool is one tap away in the bottom-right corner (refresh sits on the left).
-        <Link
-          aria-label={`Ir para o ${APPS[other].name}`}
-          className="fixed bottom-[calc(env(safe-area-inset-bottom)+92px)] right-4 z-30 shrink-0 rounded-full shadow-lg transition-transform active:scale-95 lg:hidden [body[data-bottom-tabs]_&]:hidden [body[data-flow-editor]_&]:hidden"
-          title={`Ir para o ${APPS[other].name}`}
-          to={lastPath(other)}
-        >
-          <BrandLogo app={other} className="size-12" round />
-        </Link>
-      )}
+      {/* Person icon FAB bottom-left — opens the user menu (tema/conta/notificações). Mobile and desktop. */}
+      <div className="fixed bottom-[calc(env(safe-area-inset-bottom)+92px)] left-4 z-40 lg:bottom-5 lg:left-[88px] [body[data-flow-editor]_&]:hidden [body[data-bottom-tabs]_&]:hidden [body[data-chat-open]_&]:hidden">
+        <ProfileMenu
+          menuPlacement="top"
+          triggerClassName="glass-bar grid size-12 place-items-center rounded-full text-accent shadow-lg transition-transform hover:-translate-y-0.5 active:scale-95"
+          triggerContent={<UserRound size={19} />}
+        />
+      </div>
+      {hasWorkspaceOwnerAccess && !isAdminRoute && (() => {
+        // bot always rightmost; flex-row-reverse makes first DOM item appear on the right.
+        const fabTargets = switchApps
+          .filter((a) => a !== app)
+          .sort((a, b) => (a === "bot" ? -1 : b === "bot" ? 1 : 0));
+        if (fabTargets.length === 0) return null;
+        return (
+          <div className="fixed bottom-6 right-4 z-30 flex flex-row-reverse items-center gap-2 max-lg:bottom-[calc(env(safe-area-inset-bottom)+92px)] [body[data-flow-editor]_&]:hidden [body[data-chat-open]_&]:hidden">
+            {fabTargets.map((target) => (
+              <Link
+                key={target}
+                aria-label={`Ir para o ${APPS[target].name}`}
+                aria-busy={switchingTo === target}
+                className={`shrink-0 rounded-full shadow-lg transition-transform touch-manipulation ${switchingTo === target ? "pointer-events-none scale-90 opacity-60" : "active:scale-95"}`}
+                onClick={() => setSwitchingTo(target)}
+                title={`Ir para o ${APPS[target].name}`}
+                to={lastPath(target)}
+              >
+                <BrandLogo app={target} className={`size-12 ${switchingTo === target ? "animate-pulse" : ""}`} round />
+              </Link>
+            ))}
+          </div>
+        );
+      })()}
       <nav
         aria-label="Navegação principal"
         className="app-mobile-nav glass-bar fixed z-30 flex gap-0.5 lg:hidden"
       >
         {mobileLinks.map(({ label, short, to, icon: Icon }) => (
           <NavLink
-            end={to === "/dashboard" || to === "/admin"}
+            end={to === "/dashboard" || to === "/admin" || to === "/bot"}
             key={to}
             to={to}
             onClick={() => setMobileOpen(false)}

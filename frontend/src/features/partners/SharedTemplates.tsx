@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, ChevronRight, CopyPlus, Folder, Infinity as InfinityIcon, KeyRound, Lock, RotateCcw, Share2, SlidersHorizontal } from "lucide-react";
+import { Check, ChevronRight, CopyPlus, Folder, Infinity as InfinityIcon, KeyRound, Lock, RotateCcw, Share2, SlidersHorizontal, Trash2 } from "lucide-react";
 
 import { EmptyState, ErrorState, LoadingState } from "@/components/PageState";
 import { Badge } from "@/components/ui/Badge";
@@ -11,7 +11,7 @@ import { CopyField } from "@/components/ui/CopyField";
 import { Modal } from "@/components/ui/Modal";
 import type { InstagramFoldersResponse, InstagramLoop, InstagramLoopAccountsPage } from "@/pages/loops/loopShared";
 import { ApiError, apiRequest } from "@/services/api";
-import { type PartnerOption, useChiefLabel, useMyPartners, useShareToggle, useSharedTemplates, useUseTemplate } from "./api";
+import { type PartnerOption, useChiefLabel, useDismissSharedFlow, useMyPartners, useShareToggle, useSharedTemplates, useUseTemplate } from "./api";
 
 const errorText = (error: unknown) => (error instanceof ApiError ? error.message : "Não foi possível concluir a ação.");
 
@@ -332,9 +332,11 @@ export function SharedLoopsSection({ loops }: { loops: InstagramLoop[] }) {
   const queryClient = useQueryClient();
   const shared = useSharedTemplates();
   const [opened, setOpened] = useState<InstagramLoop | null>(null);
-  const linked = loops.filter((loop) => loop.linked || loop.customized);
+  // Loops the chief stopped sharing drop off the partner's screen entirely (no "parou de ser
+  // compartilhado" rows) — only still-shared loops stay.
+  const linked = loops.filter((loop) => (loop.linked || loop.customized) && loop.linked_available);
   const sharedCount = shared.data?.loops.length ?? 0;
-  const availableCount = linked.filter((loop) => loop.linked_available).length;
+  const availableCount = linked.length;
   // Opening the area creates the partner's copies on the server; refresh the list once they exist.
   useEffect(() => {
     if (sharedCount > availableCount) void queryClient.invalidateQueries({ queryKey: ["loops"] });
@@ -363,7 +365,7 @@ export function SharedLoopsSection({ loops }: { loops: InstagramLoop[] }) {
         <div className="grid gap-2 sm:grid-cols-2">
           {linked.map((loop) => (
             <button
-              className="flex items-center justify-between gap-3 rounded-xl border border-line-soft bg-surface-inset p-3 text-left transition-colors hover:border-line disabled:cursor-not-allowed disabled:opacity-60"
+              className="dashboard-card flex items-center justify-between gap-3 rounded-xl p-3 text-left transition disabled:cursor-not-allowed disabled:opacity-60"
               disabled={!data.accepted || !loop.linked_available}
               key={loop.id}
               onClick={() => setOpened(loop)}
@@ -523,7 +525,29 @@ function LoopAccountsDialog({ loop, onClose, withFolders = true }: { loop: Insta
             )}
           </section>}
           <section>
-            <h4 className="text-xs font-semibold uppercase tracking-wide text-muted">Contas</h4>
+            <div className="flex items-center justify-between gap-2">
+              <h4 className="text-xs font-semibold uppercase tracking-wide text-muted">Contas</h4>
+              {usable.length > 0 && (
+                <div className="flex gap-2">
+                  <button
+                    className="text-[11px] font-medium text-accent hover:text-white"
+                    type="button"
+                    onClick={() => setPicked(new Set(usable.map(({ id }) => id)))}
+                  >
+                    Selecionar todas
+                  </button>
+                  <span className="text-[11px] text-muted">·</span>
+                  <button
+                    className="text-[11px] font-medium text-danger hover:text-white disabled:opacity-50"
+                    type="button"
+                    disabled={picked.size === 0}
+                    onClick={() => setPicked(new Set())}
+                  >
+                    Remover todas
+                  </button>
+                </div>
+              )}
+            </div>
             {usable.length === 0 ? (
               <p className="mt-1 text-sm text-muted">
                 Você ainda não tem contas do Instagram conectadas.{" "}
@@ -553,7 +577,9 @@ export function SharedFlowsPanel() {
   const chief = useChiefLabel();
   const shared = useSharedTemplates();
   const use = useUseTemplate("flows");
+  const dismiss = useDismissSharedFlow();
   const [setupFlow, setSetupFlow] = useState<string | null>(null);
+  const [confirmRemove, setConfirmRemove] = useState<{ id: string; name: string } | null>(null);
   if (shared.isLoading) return <LoadingState label="Carregando funis compartilhados" />;
   if (shared.error) return <ErrorState message={errorText(shared.error)} onRetry={() => void shared.refetch()} />;
   const data = shared.data!;
@@ -623,11 +649,45 @@ export function SharedFlowsPanel() {
                   {flow.loop_name ? (flow.loop_in_use ? "Usar funil" : "Usar funil + loop") : "Usar funil"}
                 </Button>
               )}
+              <Button
+                className="w-full"
+                disabled={dismiss.isPending}
+                onClick={() => setConfirmRemove({ id: flow.id, name: flow.name })}
+                size="sm"
+                variant="ghost"
+              >
+                <Trash2 size={13} /> Remover da minha lista
+              </Button>
             </Card>
           ))}
         </div>
       )}
       <SnakepaySetupModal flowName={setupFlow} onClose={() => setSetupFlow(null)} />
+      <Modal
+        busy={dismiss.isPending}
+        footer={
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button onClick={() => setConfirmRemove(null)}>Cancelar</Button>
+            <Button
+              disabled={dismiss.isPending}
+              onClick={() => {
+                if (!confirmRemove) return;
+                dismiss.mutate(confirmRemove.id, { onSuccess: () => setConfirmRemove(null) });
+              }}
+              variant="danger"
+            >
+              <Trash2 size={14} /> {dismiss.isPending ? "Removendo…" : "Remover"}
+            </Button>
+          </div>
+        }
+        onClose={() => setConfirmRemove(null)}
+        open={confirmRemove !== null}
+        title={`Remover "${confirmRemove?.name}"?`}
+      >
+        <p className="text-sm text-muted">
+          O funil vai sair do seu painel. Você pode pedir ao {chief} para compartilhar de novo se mudar de ideia.
+        </p>
+      </Modal>
     </div>
   );
 }

@@ -337,7 +337,7 @@ export function LoopsPage() {
       media_ids: loop.media_ids,
       auto_folder_ids: loop.auto_folder_ids ?? [],
       media_captions: {},
-      caption_mode: loop.caption_mode ?? "per_media",
+      caption_mode: loop.caption_mode ?? "all",
       caption: loop.caption ?? "",
       cover_mode: loop.cover_mode ?? "auto",
       cover_media_id: loop.cover_media_id ?? null,
@@ -599,6 +599,34 @@ export function LoopsPage() {
               </p>
             ) : (
               <div className="space-y-3">
+                {loops.data.can_manage && (editAccounts.data?.accounts ?? []).length > 0 && (
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      className="text-[11px] font-medium text-accent hover:text-white disabled:opacity-50"
+                      disabled={!loops.data.can_manage}
+                      type="button"
+                      onClick={() =>
+                        setForm((current) => ({
+                          ...current,
+                          account_ids: (editAccounts.data?.accounts ?? []).map(({ id }) => id),
+                        }))
+                      }
+                    >
+                      Selecionar todas
+                    </button>
+                    <span className="text-[11px] text-line">·</span>
+                    <button
+                      className="text-[11px] font-medium text-danger hover:text-white disabled:opacity-50"
+                      disabled={!loops.data.can_manage || form.account_ids.length === 0}
+                      type="button"
+                      onClick={() =>
+                        setForm((current) => ({ ...current, account_ids: [] }))
+                      }
+                    >
+                      Remover todas
+                    </button>
+                  </div>
+                )}
                 {[
                   ...(folders.data?.folders ?? []).map((folder) => ({
                     id: folder.id,
@@ -711,37 +739,42 @@ export function LoopsPage() {
             <section className="space-y-3 rounded-lg border border-line bg-surface-inset p-3">
               <h4 className="text-sm font-medium text-fg-2">Legenda e capa dos posts</h4>
               <fieldset className="space-y-2">
-                <legend className="mb-1 text-xs text-muted">Legenda</legend>
-                <div className="flex flex-wrap gap-2">
-                  {([
-                    ["per_media", "Uma legenda por vídeo"],
-                    ["all", "Mesma legenda para todos"],
-                  ] as const).map(([value, label]) => (
-                    <button
-                      className={`min-h-9 rounded-lg border px-3 py-1.5 text-xs ${
-                        form.caption_mode === value
-                          ? "border-brand bg-brand-soft text-accent"
-                          : "border-line text-muted hover:bg-surface-raised"
-                      }`}
-                      key={value}
-                      type="button"
-                      onClick={() => setForm((current) => ({ ...current, caption_mode: value }))}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-                {form.caption_mode === "all" ? (
+                <legend className="mb-1 text-xs text-muted">Legenda dos posts</legend>
+                <div className="space-y-1.5">
                   <textarea
-                    aria-label="Legenda de todos os posts"
+                    aria-label="Legenda dos posts"
                     className="min-h-20 w-full rounded-lg border border-line bg-surface-inset px-3 py-2 text-sm text-fg outline-none focus:border-brand"
                     maxLength={2200}
-                    placeholder="Esta legenda vai em todos os posts do loop"
+                    placeholder={form.caption_mode === "per_media"
+                      ? "Legenda padrão (usada nos vídeos sem legenda individual)…"
+                      : "Escreva a legenda dos posts deste loop…"}
                     value={form.caption}
                     onChange={(event) => setForm((current) => ({ ...current, caption: event.target.value }))}
                   />
-                ) : (
-                  <p className="text-xs text-muted">Cada vídeo usa a legenda escrita nele, na lista abaixo.</p>
+                  {form.caption_mode === "all" && !form.caption.trim() && (
+                    <p className="text-xs text-warning" role="alert">
+                      Legenda vazia — os posts serão publicados sem legenda.
+                    </p>
+                  )}
+                </div>
+                <label className="flex cursor-pointer items-center gap-2 text-xs text-fg-2">
+                  <input
+                    type="checkbox"
+                    className="accent-brand"
+                    checked={form.caption_mode === "per_media"}
+                    onChange={(e) =>
+                      setForm((current) => ({
+                        ...current,
+                        caption_mode: e.target.checked ? "per_media" : "all",
+                      }))
+                    }
+                  />
+                  Legenda individual por vídeo
+                </label>
+                {form.caption_mode === "per_media" && (
+                  <p className="text-xs text-muted">
+                    Vídeos sem legenda individual usam a legenda padrão acima.
+                  </p>
                 )}
               </fieldset>
               {showsCover && (
@@ -773,6 +806,7 @@ export function LoopsPage() {
                   {form.cover_mode === "all" && (
                     <CoverPicker
                       coverId={form.cover_media_id}
+                      previewUrl={media.data?.media.find((m) => m.id === form.cover_media_id)?.preview_url}
                       disabled={uploadCover.isPending}
                       label="Imagem de capa de todos os vídeos"
                       onPick={(files) => pickCover(files, null)}
@@ -889,6 +923,9 @@ export function LoopsPage() {
                                 ? form.media_covers[mediaId]
                                 : (item.cover_media_id ?? null)
                             }
+                            previewUrl={media.data?.media.find(
+                              (m) => m.id === (mediaId in form.media_covers ? form.media_covers[mediaId] : (item.cover_media_id ?? null))
+                            )?.preview_url}
                             disabled={uploadCover.isPending}
                             label={`Capa de ${item.filename}`}
                             onPick={(files) => pickCover(files, mediaId)}
@@ -1292,6 +1329,7 @@ export function LoopsPage() {
 
 function CoverPicker({
   coverId,
+  previewUrl,
   label,
   disabled,
   compact = false,
@@ -1299,6 +1337,7 @@ function CoverPicker({
   onClear,
 }: {
   coverId: string | null;
+  previewUrl?: string | null;
   label: string;
   disabled: boolean;
   compact?: boolean;
@@ -1312,7 +1351,7 @@ function CoverPicker({
         <img
           alt={label}
           className={`${size} shrink-0 rounded border border-line object-cover`}
-          src={`/api/media/${coverId}/preview`}
+          src={previewUrl ?? `/api/media/${coverId}/preview`}
         />
       ) : (
         <span

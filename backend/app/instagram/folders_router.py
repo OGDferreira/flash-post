@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, select, update
 
-from app.auth.dependencies import DbSession, OwnerAccess, require_csrf
+from app.auth.dependencies import DbSession, OwnerAccess, OwnerOrCollaboratorAccess, require_csrf
 from app.instagram.folder_automation import join_auto_loops, normalize_prefixes
 from app.models import InstagramAccount, InstagramProfileFolder, User
 from app.schemas.instagram_folders import (
@@ -102,7 +102,7 @@ async def _workspace_folder(
 
 @router.get("", response_model=InstagramProfileFoldersResponse)
 async def list_profile_folders(
-    access: OwnerAccess,
+    access: OwnerOrCollaboratorAccess,
     db: DbSession,
     include_accounts: bool = True,
 ) -> InstagramProfileFoldersResponse:
@@ -168,7 +168,7 @@ async def list_profile_folders(
 
 
 @router.get("/stats")
-async def profile_folder_stats(access: OwnerAccess, db: DbSession) -> dict:
+async def profile_folder_stats(access: OwnerOrCollaboratorAccess, db: DbSession) -> dict:
     """Per folder: views today and in the last 7 days (Meta's daily views of its connected
     accounts) and its best account over those 7 days."""
     from datetime import timedelta
@@ -213,7 +213,7 @@ async def profile_folder_stats(access: OwnerAccess, db: DbSession) -> dict:
 
 @router.get("/accounts", response_model=InstagramProfileFolderAccountsPage)
 async def list_profile_folder_accounts(
-    access: OwnerAccess,
+    access: OwnerOrCollaboratorAccess,
     db: DbSession,
     folder_id: uuid.UUID | None = None,
     unassigned: bool = False,

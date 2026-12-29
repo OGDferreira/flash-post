@@ -32,3 +32,16 @@ export function formatConnectedDuration(
     hours === 1 ? "hora" : "horas"
   }`;
 }
+
+export function formatOnlineHours(connectedAt: string | null): string {
+  if (!connectedAt) return "";
+  const start = Date.parse(connectedAt);
+  if (!Number.isFinite(start)) return "";
+  const totalHours = Math.floor((Date.now() - start) / 3_600_000);
+  if (totalHours === 0) return "< 1 h online";
+  const days = Math.floor(totalHours / 24);
+  const hours = totalHours % 24;
+  if (days === 0) return `${totalHours} h online`;
+  if (hours === 0) return `${days}d online`;
+  return `${days}d ${hours}h online`;
+}

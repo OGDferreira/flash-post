@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Copy, Download, GitBranch, KeyRound, Lock, Megaphone, Plus, Settings2, Trash2, Upload, Zap } from "lucide-react";
+import { Copy, Download, FlaskConical, GitBranch, KeyRound, Lock, Megaphone, Network, Plus, Settings2, SplitSquareHorizontal, Trash2, Upload, Zap } from "lucide-react";
 
 import { EmptyState, ErrorState, LoadingState } from "@/components/PageState";
 import { Badge } from "@/components/ui/Badge";
@@ -12,6 +13,8 @@ import { useBotStats } from "./ConversionOverview";
 import { AdminHideToggle } from "./AdminHideToggle";
 import { FlowEditor } from "./FlowEditor";
 import { ImportFlowModal, downloadFlow } from "./FlowPortability";
+import { FrankensteinModal } from "./FrankensteinModal";
+import { AbTestsModal } from "./AbTestsModal";
 import { brl, type Flow } from "./types";
 import { useChiefLabel } from "@/features/partners/api";
 
@@ -27,6 +30,8 @@ export function FlowsPanel({
   const chief = useChiefLabel();
   const stats = useBotStats(period);
   const [importOpen, setImportOpen] = useState(false);
+  const [frankOpen, setFrankOpen] = useState(false);
+  const [abOpen, setAbOpen] = useState(false);
   const [code, setCode] = useState<{ name: string; code: string } | null>(null);
   const makeCode = useMutation({
     mutationFn: (flow: Flow) =>
@@ -35,7 +40,9 @@ export function FlowsPanel({
   });
   const [exportError, setExportError] = useState<string | null>(null);
   const queryClient = useQueryClient();
-  const [editing, setEditing] = useState<string | null>(null);
+  const [searchParams] = useSearchParams();
+  const [editing, setEditing] = useState<string | null>(searchParams.get("edit"));
+  const [editingCanvas, setEditingCanvas] = useState(false);
   useEffect(() => onEditingChange?.(editing !== null), [editing, onEditingChange]);
   const flows = useQuery({
     queryKey: ["bots", "flows"],
@@ -59,7 +66,7 @@ export function FlowsPanel({
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["bots"] }),
   });
 
-  if (editing) return <FlowEditor flowId={editing} onBack={() => setEditing(null)} />;
+  if (editing) return <FlowEditor flowId={editing} initialCanvas={editingCanvas} onBack={() => { setEditing(null); setEditingCanvas(false); }} />;
   if (flows.isLoading) return <LoadingState label="Carregando fluxos" />;
   if (!flows.data) {
     return <ErrorState message="Não foi possível carregar os fluxos." onRetry={() => void flows.refetch()} />;
@@ -73,6 +80,12 @@ export function FlowsPanel({
         <div className="flex flex-wrap gap-2">
           <Button onClick={() => setImportOpen(true)}>
             <Upload size={16} /> Importar funil
+          </Button>
+          <Button onClick={() => setFrankOpen(true)}>
+            <FlaskConical size={16} /> Funil Frankenstein
+          </Button>
+          <Button onClick={() => setAbOpen(true)}>
+            <SplitSquareHorizontal size={16} /> Teste A/B
           </Button>
           <Button variant="primary" disabled={create.isPending} onClick={() => create.mutate()}>
             <Plus size={16} /> Novo fluxo
@@ -170,6 +183,13 @@ export function FlowsPanel({
                   </>
                 )}
                 <button
+                  className="btn-ghost !min-h-9 !px-2.5 text-xs"
+                  onClick={() => { setEditingCanvas(true); setEditing(flow.id); }}
+                  type="button"
+                >
+                  <Network size={14} /> Canvas
+                </button>
+                <button
                   className="btn-ghost !min-h-9 !px-2.5 text-xs text-danger"
                   onClick={async () => {
                     const warning = flow.bots ? " Os bots ligados a ele param de responder até você escolher outro fluxo." : "";
@@ -185,6 +205,16 @@ export function FlowsPanel({
         </div>
       )}
       <ImportFlowModal open={importOpen} onClose={() => setImportOpen(false)} onDone={refresh} />
+      <FrankensteinModal
+        onClose={() => setFrankOpen(false)}
+        onCreated={(flowId) => {
+          setFrankOpen(false);
+          refresh();
+          setEditing(flowId);
+        }}
+        open={frankOpen}
+      />
+      <AbTestsModal flows={flows.data.flows} onClose={() => setAbOpen(false)} open={abOpen} />
     </div>
   );
 }

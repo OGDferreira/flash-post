@@ -13,7 +13,6 @@ import {
   UsersRound,
 } from "lucide-react";
 
-import { CollaboratorInvitesPanel } from "@/components/CollaboratorInvitesPanel";
 import { EmptyState, ErrorState, LoadingState } from "@/components/PageState";
 import { apiRequest, type CollaboratorReport } from "@/services/api";
 import { confirmAction } from "@/lib/confirm";
@@ -105,8 +104,6 @@ export function CollaboratorsPage() {
           Gestão de colaboradores
         </h1>
       </header>
-
-      <CollaboratorInvitesPanel pending={report.data.pending ?? []} />
 
       <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <article className="dashboard-card rounded-xl p-4">

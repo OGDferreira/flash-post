@@ -1,12 +1,12 @@
 import { useState } from "react";
-import { History, Pencil, Plus, Share2, Undo2 } from "lucide-react";
+import { History, Pencil, Plus, Share2, Trash2, Undo2 } from "lucide-react";
 
 import { EmptyState, ErrorState, LoadingState } from "@/components/PageState";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { ApiError } from "@/services/api";
-import { type FlowShare, brl, useFlowShares, useRevokeFlowShare, useShareHistory } from "./api";
+import { type FlowShare, brl, useDeleteFlowShare, useFlowShares, useRevokeFlowShare, useShareHistory } from "./api";
 import { FlowShareModal } from "./FlowShareModal";
 
 const errorText = (error: unknown) => (error instanceof ApiError ? error.message : "Não foi possível concluir a ação.");
@@ -22,9 +22,11 @@ const ACTIONS: Record<string, string> = {
 export function SharedByMePanel() {
   const shares = useFlowShares();
   const revoke = useRevokeFlowShare();
+  const hardDelete = useDeleteFlowShare();
   const [editing, setEditing] = useState<FlowShare | null>(null);
   const [creating, setCreating] = useState(false);
   const [confirming, setConfirming] = useState<FlowShare | null>(null);
+  const [deleting, setDeleting] = useState<FlowShare | null>(null);
   const [history, setHistory] = useState<FlowShare | null>(null);
 
   if (shares.isLoading) return <LoadingState label="Carregando seus compartilhamentos" />;
@@ -50,6 +52,7 @@ export function SharedByMePanel() {
             <ShareCard
               item={item}
               key={`${item.flow_id}-${item.partner_id}`}
+              onDelete={item.id ? () => setDeleting(item) : undefined}
               onEdit={() => setEditing(item)}
               onHistory={item.id ? () => setHistory(item) : undefined}
               onRevoke={item.id ? () => setConfirming(item) : undefined}
@@ -63,7 +66,13 @@ export function SharedByMePanel() {
           <summary className="cursor-pointer text-sm font-medium text-fg-2">Compartilhamentos encerrados ({revoked.length})</summary>
           <div className="mt-3 grid gap-3 md:grid-cols-2 2xl:grid-cols-3">
             {revoked.map((item) => (
-              <ShareCard item={item} key={item.id ?? item.flow_id} onEdit={() => setEditing(item)} onHistory={() => setHistory(item)} />
+              <ShareCard
+                item={item}
+                key={item.id ?? item.flow_id}
+                onDelete={item.id ? () => setDeleting(item) : undefined}
+                onEdit={() => setEditing(item)}
+                onHistory={() => setHistory(item)}
+              />
             ))}
           </div>
         </details>
@@ -93,16 +102,39 @@ export function SharedByMePanel() {
         {revoke.error ? <ErrorState message={errorText(revoke.error)} /> : <span />}
       </Modal>
 
+      <Modal
+        busy={hardDelete.isPending}
+        description="O compartilhamento e todas as regras serão apagados permanentemente. O histórico de vendas já feitas não é afetado."
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button onClick={() => setDeleting(null)}>Cancelar</Button>
+            <Button
+              disabled={hardDelete.isPending}
+              onClick={() => deleting?.id && hardDelete.mutate(deleting.id, { onSuccess: () => setDeleting(null) })}
+              variant="danger"
+            >
+              <Trash2 size={14} /> Excluir
+            </Button>
+          </div>
+        }
+        onClose={() => setDeleting(null)}
+        open={deleting !== null}
+        title={deleting ? `Excluir compartilhamento de "${deleting.flow_name}" com ${deleting.partner_name ?? "o sócio"}?` : ""}
+      >
+        {hardDelete.error ? <ErrorState message={errorText(hardDelete.error)} /> : <span />}
+      </Modal>
+
       <HistoryModal item={history} onClose={() => setHistory(null)} />
     </div>
   );
 }
 
-function ShareCard({ item, onEdit, onHistory, onRevoke }: {
+function ShareCard({ item, onEdit, onHistory, onRevoke, onDelete }: {
   item: FlowShare;
   onEdit: () => void;
   onHistory?: () => void;
   onRevoke?: () => void;
+  onDelete?: () => void;
 }) {
   return (
     <article className="dashboard-card space-y-3 p-4">
@@ -156,6 +188,11 @@ function ShareCard({ item, onEdit, onHistory, onRevoke }: {
         {onRevoke && item.status === "ACTIVE" && (
           <Button onClick={onRevoke} size="sm" variant="ghost">
             <Undo2 size={14} /> Parar
+          </Button>
+        )}
+        {onDelete && (
+          <Button onClick={onDelete} size="sm" variant="ghost" className="text-danger hover:text-danger">
+            <Trash2 size={14} />
           </Button>
         )}
       </div>

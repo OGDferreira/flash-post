@@ -11,6 +11,7 @@
  */
 import type { ButtonStyle, Delivery, DownsellStep, FlowDefinition, OrderBump, Plan } from "../types";
 
+export type SimCurrency = "USD" | "EUR" | "GBP";
 export type SimButton = { label: string; style?: ButtonStyle; action?: string; url?: string; copy?: boolean };
 export type SimMessage = {
   from: "bot" | "user" | "note";
@@ -41,6 +42,28 @@ export const SIM_PIX_CODE =
 // Same look as the bot ("R$ 19,90", a plain space).
 const brl = (value: number) => value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }).replace(/\s/g, " ");
 const money = (value: string | number | null | undefined) => Math.max(0, Number(value) || 0);
+
+export const CURRENCY_META: Record<SimCurrency, { locale: string; label: string; flag: string }> = {
+  USD: { locale: "en-US", label: "USD", flag: "🇺🇸" },
+  EUR: { locale: "de-DE", label: "EUR", flag: "🇪🇺" },
+  GBP: { locale: "en-GB", label: "GBP", flag: "🇬🇧" },
+};
+
+function formatCurrency(value: number, currency: SimCurrency): string {
+  const { locale } = CURRENCY_META[currency];
+  return value.toLocaleString(locale, { style: "currency", currency }).replace(/\s/g, " ");
+}
+
+function planPriceInCurrency(plan: Plan, currency: SimCurrency, intl: FlowDefinition["international"]): number {
+  const base = money(plan.price);
+  if (!intl?.enabled) return base;
+  if (intl.pricing === "fixed") {
+    const fixed = currency === "USD" ? plan.price_usd : currency === "EUR" ? plan.price_eur : plan.price_gbp;
+    if (fixed) return money(fixed);
+  }
+  const rate = currency === "USD" ? money(intl.usd_rate) : currency === "EUR" ? money(intl.eur_rate) : money(intl.gbp_rate);
+  return rate > 0 ? Math.round((base / rate) * 100) / 100 : base;
+}
 
 function greeting(now = new Date()) {
   const hour = now.getHours();
@@ -79,7 +102,10 @@ function bumpFor(flow: FlowDefinition, plan: Plan): OrderBump | null {
 const minutes = (value: number) =>
   value >= 60 && value % 60 === 0 ? `${value / 60} h` : `${value} min`;
 
-export function simulate(flow: FlowDefinition, actions: string[]): SimResult {
+const seconds = (value: number) =>
+  value % 3600 === 0 ? `${value / 3600} h` : value % 60 === 0 ? `${value / 60} min` : `${value} s`;
+
+export function simulate(flow: FlowDefinition, actions: string[], currency: SimCurrency | null = null): SimResult {
   const messages: SimMessage[] = [];
   // One holder, so the inner helpers and the loop see the same state.
   const st: {
@@ -89,6 +115,10 @@ export function simulate(flow: FlowDefinition, actions: string[]): SimResult {
     generated: boolean;
   } = { order: null, stage: "idle", bumpPlan: null, generated: false };
 
+  // currency helpers — if viewing as a foreign lead, use that currency; else BRL
+  const fmt = (value: number) => currency ? formatCurrency(value, currency) : brl(value);
+  const planPrice = (plan: Plan) => currency ? planPriceInCurrency(plan, currency, flow.international) : money(plan.price);
+
   const bot = (message: Omit<SimMessage, "from">) => messages.push({ from: "bot", ...message });
   const user = (text: string) => messages.push({ from: "user", text });
   const note = (text: string) => messages.push({ from: "note", text });
@@ -96,9 +126,15 @@ export function simulate(flow: FlowDefinition, actions: string[]): SimResult {
     flow.support_username ? [[{ label: "💬 Suporte", url: `https://t.me/${flow.support_username.replace(/^@/, "")}` }]] : [];
 
   const planButtons = (): SimButton[][] =>
-    flow.plans.map((plan) => [
-      { label: plan.button_text || `${plan.name} · ${brl(money(plan.price))}`, style: plan.button_style, action: `plan:${plan.id}` },
-    ]);
+    flow.plans.map((plan) => {
+      const price = planPrice(plan);
+      const intl = flow.international;
+      const useIntlText = currency && intl?.enabled && !intl.translate;
+      const name = (useIntlText ? plan.intl_texts?.[currency]?.name : undefined) ?? plan.name;
+      const buttonText = (useIntlText ? plan.intl_texts?.[currency]?.button_text : undefined) ?? plan.button_text;
+      const label = buttonText || `${name} · ${fmt(price)}`;
+      return [{ label, style: plan.button_style, action: `plan:${plan.id}` }];
+    });
 
   const offer = () => {
     const o = flow.offer;
@@ -106,6 +142,12 @@ export function simulate(flow: FlowDefinition, actions: string[]): SimResult {
       o.cta_enabled && flow.plans.length ? [[{ label: o.cta_label, style: o.cta_style, action: "plans" }]] : planButtons();
     if (flow.previews?.enabled && flow.previews.media_ids.length) {
       keyboard = [...keyboard, [{ label: flow.previews.label, style: flow.previews.style, action: "prev" }]];
+    }
+    if (flow.group_preview?.enabled && flow.group_preview.group_chat_id) {
+      keyboard = [...keyboard, [{ label: flow.group_preview.label, style: flow.group_preview.style, action: "gprev" }]];
+    }
+    if (flow.mimo?.enabled) {
+      keyboard = [...keyboard, [{ label: flow.mimo.label, style: flow.mimo.style, action: "mimo" }]];
     }
     keyboard = [...keyboard, ...o.redirect_buttons.map((b) => [{ label: b.label, url: b.url }]), ...support()];
     const text = fill(o.text);
@@ -119,9 +161,16 @@ export function simulate(flow: FlowDefinition, actions: string[]): SimResult {
   };
 
   const welcome = () => {
-    for (const block of flow.welcome) {
-      if (block.delay_seconds > 0) note(`⏱ ${block.delay_seconds}s depois`);
-      bot({ text: fill(block.text), media: block.media_ids, spoiler: block.spoiler });
+    if (flow.welcome_enabled !== false) {
+      // If a currency is selected and there's a custom welcome for it, use that; else fallback to default.
+      const intl = flow.international;
+      const intlBlocks = currency && intl?.enabled && !intl.translate ? intl.welcomes?.[currency] : undefined;
+      const blocks = intlBlocks?.length ? intlBlocks : flow.welcome;
+      for (const block of blocks) {
+        if (block.wait_for_reply) note("💬 aguarda o lead responder");
+        else if (block.delay_seconds > 0) note(`⏱ ${block.delay_seconds}s depois`);
+        bot({ text: fill(block.text), media: block.media_ids, spoiler: block.spoiler });
+      }
     }
     offer();
   };
@@ -130,17 +179,29 @@ export function simulate(flow: FlowDefinition, actions: string[]): SimResult {
     st.order = next;
     st.stage = "pix";
     st.generated = true;
-    const vars = { "{plano}": next.name, "{valor}": brl(next.amount) };
+    const vars = { "{plano}": next.name, "{valor}": fmt(next.amount) };
     const p = flow.payment;
-    if (p.layout === "steps") {
+    // Optional warm-up message (media + text) before the Pix.
+    if (p.intro_enabled && (p.intro_text || (p.intro_media_ids?.length ?? 0) > 0)) {
+      bot({ text: fill(p.intro_text, vars), media: p.intro_media_ids ?? [], spoiler: p.intro_spoiler });
+    }
+    let showQr = p.qr_enabled ?? ((p.layout ?? "qr") === "qr");
+    const showSteps = p.steps_enabled ?? ((p.layout ?? "qr") === "steps");
+    if (!showQr && !showSteps) showQr = true;
+    if (showSteps) {
       const steps = fill(p.steps_text, vars);
       if (steps) bot({ text: steps });
-      bot({ text: p.code_intro || "", code: SIM_PIX_CODE });
-      bot({
-        text: fill(p.after_code_text, vars) || "👇",
-        buttons: [[{ label: p.check_button, action: "check" }], [{ label: p.copy_button, copy: true }], ...support()],
-      });
-    } else {
+      if (showQr) {
+        bot({ text: p.code_intro || "", code: SIM_PIX_CODE }); // QR message carries the buttons
+      } else {
+        bot({ text: p.code_intro || "", code: SIM_PIX_CODE });
+        bot({
+          text: fill(p.after_code_text, vars) || "👇",
+          buttons: [[{ label: p.check_button, action: "check" }], [{ label: p.copy_button, copy: true }], ...support()],
+        });
+      }
+    }
+    if (showQr) {
       bot({
         qr: true,
         text: fill(p.pix_text, vars),
@@ -152,8 +213,8 @@ export function simulate(flow: FlowDefinition, actions: string[]): SimResult {
 
   const deliver = (delivery: Delivery | null | undefined, name: string, amount: number) => {
     if (!delivery || delivery.type === "upsell") return;
-    note(`📦 Entrega de “${name}”`);
-    const text = fill(delivery.text, { "{plano}": name, "{valor}": brl(amount) });
+    note(`📦 Entrega de "${name}"`);
+    const text = fill(delivery.text, { "{plano}": name, "{valor}": fmt(amount) });
     if (delivery.type === "group") {
       bot({
         text: text || "🔓 Seu acesso foi liberado!",
@@ -176,7 +237,10 @@ export function simulate(flow: FlowDefinition, actions: string[]): SimResult {
     note(`🔁 Upsell ${index + 1}${step.delay_minutes ? ` (${minutes(step.delay_minutes)} depois)` : ""}`);
     const buttons: SimButton[][] = [[{ label: step.accept_label, style: step.accept_style, action: `up:y:${index}` }]];
     if (!step.hide_decline) buttons.push([{ label: step.decline_label, action: `up:n:${index}` }]);
-    bot({ text: fill(step.text, { "{plano}": step.name, "{valor}": brl(money(step.price)) }), media: step.media_ids, spoiler: step.spoiler, buttons });
+    const intlStep = flow.international;
+    const useIntlText = currency && intlStep?.enabled && !intlStep.translate;
+    const stepText = (useIntlText ? step.intl_text?.[currency] : undefined) ?? step.text;
+    bot({ text: fill(stepText, { "{plano}": step.name, "{valor}": fmt(money(step.price)) }), media: step.media_ids, spoiler: step.spoiler, buttons });
     st.stage = "offer";
   };
 
@@ -192,7 +256,12 @@ export function simulate(flow: FlowDefinition, actions: string[]): SimResult {
     const upsellNext = flow.upsells.length > 0 && (!delivery || delivery.type === "upsell" || delivery.start_upsell);
     const approved = flow.payment.approved_enabled;
     const sendApproved = Boolean(flow.payment.approved_text) && (approved === true || (approved == null && !upsellNext));
-    if (sendApproved) bot({ text: fill(flow.payment.approved_text, { "{plano}": current.name, "{valor}": brl(current.amount) }) });
+    if (sendApproved)
+      bot({
+        text: fill(flow.payment.approved_text, { "{plano}": current.name, "{valor}": fmt(current.amount) }),
+        media: flow.payment.approved_media_ids ?? [],
+        spoiler: flow.payment.approved_spoiler,
+      });
     deliver(delivery, current.planName ?? current.name, current.amount);
     if (current.bump) {
       const bumpDelivery = current.bump.delivery ?? flow.default_delivery ?? null;
@@ -210,22 +279,28 @@ export function simulate(flow: FlowDefinition, actions: string[]): SimResult {
     }
     steps.forEach((step, index) => {
       note(`🏷️ Downsell ${index + 1} · ${minutes(step.delay_minutes)} depois`);
-      const off = step.discount_type === "percent" ? `${money(step.discount_value)}%` : brl(money(step.discount_value));
+      const off = step.discount_type === "percent" ? `${money(step.discount_value)}%` : fmt(money(step.discount_value));
       let buttons: SimButton[][];
       if (step.custom_offer) {
-        buttons = [[{ label: `🔥 ${step.custom_offer.name} · ${brl(money(step.custom_offer.price))}`, style: step.button_style, action: `ds:${sequence}:${index}:@` }]];
+        buttons = [[{ label: `🔥 ${step.custom_offer.name} · ${fmt(money(step.custom_offer.price))}`, style: step.button_style, action: `ds:${sequence}:${index}:@` }]];
       } else {
         buttons = flow.plans
           .filter((plan) => !step.plan_ids.length || step.plan_ids.includes(plan.id))
-          .map((plan) => [
-            {
-              label: `🔥 ${plan.name} por ${brl(discounted(plan.price, step))} (antes ${brl(money(plan.price))})`,
+          .map((plan) => {
+            const basePrice = planPrice(plan);
+            const discountedPrice = discounted(plan.price, step);
+            const finalPrice = currency ? Math.max(0.01, discountedPrice / money(plan.price) * basePrice) : discountedPrice;
+            return [{
+              label: `🔥 ${plan.name} por ${fmt(finalPrice)} (antes ${fmt(basePrice)})`,
               style: step.button_style,
               action: `ds:${sequence}:${index}:${plan.id}`,
-            },
-          ]);
+            }];
+          });
       }
-      bot({ text: fill(step.text, { "{desconto}": off }), media: step.media_ids, spoiler: step.spoiler, buttons });
+      const intlDs = flow.international;
+      const useIntlTextDs = currency && intlDs?.enabled && !intlDs.translate;
+      const dsText = (useIntlTextDs ? step.intl_text?.[currency] : undefined) ?? step.text;
+      bot({ text: fill(dsText, { "{desconto}": off }), media: step.media_ids, spoiler: step.spoiler, buttons });
     });
     st.stage = "offer";
   };
@@ -257,30 +332,49 @@ export function simulate(flow: FlowDefinition, actions: string[]): SimResult {
         bot({ media: pv.media_ids, spoiler: pv.spoiler, text: fill(pv.text, { "{tempo}": `${pv.delete_after_seconds}s` }) });
         note(`🗑️ As prévias somem sozinhas depois de ${pv.delete_after_seconds}s`);
       }
+    } else if (action === "gprev") {
+      user(labelOf(action));
+      const gp = flow.group_preview;
+      if (gp) {
+        const tempo = seconds(gp.access_seconds);
+        bot({ text: fill(gp.grant_text, { "{tempo}": tempo }) || `Acesso liberado por ${tempo}.`, buttons: [[{ label: gp.join_label, url: "https://t.me/+convite-do-grupo" }]] });
+        note(`⏱ Depois de ${tempo} o bot remove o lead do grupo automaticamente`);
+        bot({ text: fill(gp.expired_text), buttons: planButtons() });
+      }
+    } else if (action === "mimo") {
+      user(labelOf(action));
+      const m = flow.mimo;
+      if (m) {
+        bot({ text: fill(m.prompt_text) });
+        note(`💬 o lead digita o valor (entre ${brl(money(m.min_amount))} e ${brl(money(m.max_amount))}) e recebe um Pix para pagar`);
+        bot({ text: fill(m.thanks_text, { "{valor}": brl(money(m.min_amount)) }) });
+      }
     } else if (action.startsWith("plan:")) {
       user(labelOf(action));
       const plan = flow.plans.find((item) => item.id === action.slice(5));
       if (!plan) continue;
+      const price = planPrice(plan);
       const bump = bumpFor(flow, plan);
       if (bump) {
         st.bumpPlan = plan;
         st.stage = "bump";
         bot({
-          text: fill(bump.text, { "{plano}": plan.name, "{valor}": brl(money(plan.price)), "{bump}": bump.name, "{bump_valor}": brl(money(bump.price)) }),
+          text: fill(bump.text, { "{plano}": plan.name, "{valor}": fmt(price), "{bump}": bump.name, "{bump_valor}": fmt(money(bump.price)) }),
           media: bump.media_ids,
           buttons: [[{ label: bump.accept_label, action: "bump:y" }], [{ label: bump.decline_label, action: "bump:n" }]],
         });
       } else {
-        pix({ name: plan.name, amount: money(plan.price), delivery: plan.delivery ?? null, bump: null, kind: "plan" });
+        pix({ name: plan.name, amount: price, delivery: plan.delivery ?? null, bump: null, kind: "plan" });
       }
     } else if ((action === "bump:y" || action === "bump:n") && st.bumpPlan) {
       user(labelOf(action));
       const plan = st.bumpPlan;
+      const price = planPrice(plan);
       const bump = action === "bump:y" ? bumpFor(flow, plan) : null;
       pix({
         name: bump ? `${plan.name} + ${bump.name}` : plan.name,
         planName: plan.name,
-        amount: money(plan.price) + (bump ? money(bump.price) : 0),
+        amount: price + (bump ? money(bump.price) : 0),
         delivery: plan.delivery ?? null,
         bump,
         kind: "plan",
@@ -288,7 +382,7 @@ export function simulate(flow: FlowDefinition, actions: string[]): SimResult {
       st.bumpPlan = null;
     } else if (action === "check") {
       user(labelOf(action));
-      note(`Aviso do Telegram: “${flow.payment.pending_text}”`);
+      note(`Aviso do Telegram: "${flow.payment.pending_text}"`);
     } else if (action === "pay" && st.order && st.stage === "pix") {
       paid(st.order);
     } else if (action === "expire" && st.order && st.stage === "pix") {
@@ -318,7 +412,12 @@ export function simulate(flow: FlowDefinition, actions: string[]): SimResult {
         pix({ name: offerItem.name, amount: money(offerItem.price), delivery: offerItem.delivery, bump: null, kind: "downsell" });
       } else {
         const plan = flow.plans.find((item) => item.id === planId);
-        if (plan) pix({ name: plan.name, amount: discounted(plan.price, step), delivery: plan.delivery ?? null, bump: null, kind: "downsell" });
+        if (plan) {
+          const basePrice = planPrice(plan);
+          const ratio = discounted(plan.price, step) / Math.max(0.01, money(plan.price));
+          const finalPrice = currency ? Math.max(0.01, Math.round(basePrice * ratio * 100) / 100) : discounted(plan.price, step);
+          pix({ name: plan.name, amount: finalPrice, delivery: plan.delivery ?? null, bump: null, kind: "downsell" });
+        }
       }
     }
   }

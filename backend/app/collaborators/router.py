@@ -467,8 +467,7 @@ async def create_collaborator(
         full_name=payload.full_name,
         is_active=True,
         is_verified=True,
-        # Every new account waits for the Super Admin, collaborators included.
-        is_approved=False,
+        is_approved=True,
     )
     db.add(user)
     await db.flush()

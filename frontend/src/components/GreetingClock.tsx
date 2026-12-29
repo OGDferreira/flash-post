@@ -1,39 +1,24 @@
-import { useEffect, useState } from "react";
-
 const TZ = "America/Sao_Paulo";
-const dateFormat = new Intl.DateTimeFormat("pt-BR", {
-  weekday: "long",
-  day: "2-digit",
-  month: "long",
-  year: "numeric",
-  hour: "2-digit",
-  minute: "2-digit",
-  timeZone: TZ,
-});
 
-function capitalize(text: string) {
-  return text.charAt(0).toLocaleUpperCase("pt-BR") + text.slice(1);
+function dateLabel() {
+  const now = new Date();
+  const weekday = now.toLocaleDateString("pt-BR", { weekday: "long", timeZone: TZ }).toUpperCase().replace(".", "");
+  const day = now.toLocaleDateString("pt-BR", { day: "numeric", timeZone: TZ });
+  const month = now.toLocaleDateString("pt-BR", { month: "long", timeZone: TZ }).toUpperCase();
+  return `${weekday}, ${day} DE ${month}`;
 }
 
-/** "Boa tarde, Fulano" + date and time (no seconds). Ticks once per 30 s. */
+/** "Boa tarde, Fulano" + date. Matches FlashBot greeting style with FlashPost accent color. */
 export function GreetingClock({ nickname }: { nickname: string | undefined }) {
-  const [now, setNow] = useState(() => new Date());
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(new Date()), 30_000);
-    return () => window.clearInterval(timer);
-  }, []);
-  const hour = Number(
-    new Intl.DateTimeFormat("en-US", { hour: "numeric", hourCycle: "h23", timeZone: TZ }).format(now),
-  );
-  const greeting = hour < 12 ? "Bom dia" : hour < 18 ? "Boa tarde" : "Boa noite";
+  const h = new Date().getHours();
+  const greeting = h < 12 ? "Bom dia" : h < 18 ? "Boa tarde" : "Boa noite";
   return (
     <div className="min-w-0">
-      <h2 className="truncate text-xl font-semibold tracking-[-0.02em] text-fg sm:text-2xl">
-        {greeting}, {nickname ?? "bem-vindo"}
+      <h2 className="truncate text-xl font-bold tracking-tight text-fg sm:text-2xl">
+        {greeting},{" "}
+        <span className="text-accent">{nickname ?? "bem-vindo"}</span>.
       </h2>
-      <p className="mt-0.5 text-sm text-muted">
-        <time dateTime={now.toISOString()}>{capitalize(dateFormat.format(now))}</time>
-      </p>
+      <p className="mt-0.5 text-[10px] font-semibold uppercase tracking-widest text-muted">{dateLabel()}</p>
     </div>
   );
 }
