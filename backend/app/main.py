@@ -71,6 +71,7 @@ from app.support.router import router as support_router
 from app.ranking.router import router as ranking_router
 from app.analytics.flash_funnel import router as flash_funnel_router
 from app.links.router import router as links_router
+from app.landing.router import router as landing_router
 from app.workers.scheduler_service import create_scheduler
 
 settings = get_settings()
@@ -236,6 +237,7 @@ def create_app(static_assets_dir: Path | None = None) -> FastAPI:
     application.include_router(x_loops_router)
     application.include_router(x_publications_router)
     application.include_router(x_admin_router)
+    application.include_router(landing_router)
 
     @application.get("/readiness", tags=["health"])
     async def readiness(

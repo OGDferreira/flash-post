@@ -23,6 +23,7 @@ import {
   Wallet,
   BellRing,
   Plug,
+  Globe,
   type LucideIcon,
   Share2,
   Twitter,
@@ -99,6 +100,7 @@ export const adminLinks: NavItem[] = [
   { label: "Notificações", to: "/admin/notifications", icon: BellRing },
   { label: "App Meta DevilPost", short: "DevilPost", to: "/admin/devilpost", icon: Plug },
   { label: "Sistema", to: "/admin/system", icon: Settings2 },
+  { label: "Landing pages", to: "/admin/landing", icon: Globe },
 ];
 
 // ------------------------------------------------------------------ Flash
