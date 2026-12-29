@@ -25,6 +25,10 @@ from urllib.parse import urlsplit
 from app.bots import http
 from app.core.config import get_settings
 
+# Short connect timeout so an unreachable SnakePay falls back to SmokePay quickly.
+# 15 s read because PIX generation can legitimately be slow on the gateway side.
+_TIMEOUT = httpx.Timeout(connect=2.0, read=15.0, write=10.0, pool=2.0)
+
 CENT = Decimal("0.01")
 FEE_PERCENT = Decimal("3")
 FEE_FIXED = Decimal("0.25")
@@ -111,15 +115,16 @@ async def _request(
     method: str, path: str, json_body: dict | None = None, *, api_key: str | None = None, attempts: int = 3
 ) -> dict:
     url = f"{get_settings().snakepay_base_url.rstrip('/')}{path}"
-    headers = {"Authorization": f"Bearer {_api_key()}", "Content-Type": "application/json"}
-    headers["Authorization"] = "Bearer " + _api_key(api_key)
+    key = _api_key(api_key)
+    headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
     last: SnakepayError | None = None
     for attempt in range(attempts):
         if attempt:
             await asyncio.sleep(2 ** attempt)
         try:
-            async with http.client(20.0) as session:
-                response = await session.request(method, url, headers=headers, json=json_body)
+            async with http.client() as session:
+                response = await session.request(method, url, headers=headers, json=json_body,
+                                                 timeout=_TIMEOUT)
         except httpx.HTTPError as exc:
             last = SnakepayError(f"SnakePay unreachable ({type(exc).__name__}).")
             continue
@@ -220,7 +225,7 @@ async def wallet_balance(api_key: str) -> Decimal:
 
 
 async def get_charge(charge_id: str, *, api_key: str | None = None) -> SnakeCharge:
-    body = await _request("GET", f"/charges/{charge_id}", api_key=api_key)
+    body = await _request("GET", f"/charges/{charge_id}", api_key=api_key, attempts=2)
     return _charge(body.get("charge") if isinstance(body.get("charge"), dict) else body)
 
 
