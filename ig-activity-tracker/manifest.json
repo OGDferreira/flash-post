@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "IG Activity Tracker",
+  "version": "1.0.0",
+  "description": "Grava seus cliques, scrolls e navegação no Instagram com horário e exporta tudo em um .txt. Dados ficam só no seu navegador.",
+  "permissions": ["storage", "unlimitedStorage"],
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [
+    {
+      "matches": ["https://www.instagram.com/*"],
+      "js": ["content.js"],
+      "run_at": "document_start"
+    }
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "IG Activity Tracker"
+  }
+}
