@@ -27,7 +27,7 @@ export function AdminLandingPage() {
     mutationFn: (p: { name: string; slug: string }) =>
       apiRequest<LPProject>("/api/admin/landing/projects", {
         method: "POST",
-        body: JSON.stringify(p),
+        body: p,
       }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["landing", "projects"] });

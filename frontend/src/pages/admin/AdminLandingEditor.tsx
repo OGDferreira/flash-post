@@ -135,7 +135,7 @@ export function AdminLandingEditor() {
     mutationFn: (payload: LPConfig) =>
       apiRequest<LPConfig>(`/api/admin/landing/projects/${projectId}/config`, {
         method: "PUT",
-        body: JSON.stringify(payload),
+        body: payload,
       }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["landing", "projects", projectId, "config"] });
