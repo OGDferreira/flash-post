@@ -31,6 +31,10 @@ export function setCsrfToken(token: string | undefined) {
   csrfToken = token;
 }
 
+export function getCsrfToken(): string | undefined {
+  return csrfToken;
+}
+
 export function reportClientError(
   source: "browser" | "client_api",
   message: string,

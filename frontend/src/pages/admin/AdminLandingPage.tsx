@@ -1,7 +1,7 @@
 import { useState, useCallback, useRef } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ExternalLink, Image, RefreshCw, Save } from "lucide-react";
-import { apiRequest } from "@/services/api";
+import { ExternalLink, Image, RefreshCw, Save, Upload } from "lucide-react";
+import { apiRequest, getCsrfToken } from "@/services/api";
 
 type LandingConfig = {
   bg_image: string;
@@ -23,6 +23,29 @@ const DEFAULT_CONFIG: LandingConfig = {
   plan_vip_checkout: "",
 };
 
+async function uploadImage(file: File): Promise<string> {
+  let csrf = getCsrfToken();
+  if (!csrf) {
+    const r = await fetch("/api/auth/csrf", { credentials: "same-origin", headers: { Accept: "application/json" } });
+    const body = (await r.json()) as { csrf_token: string };
+    csrf = body.csrf_token;
+  }
+  const form = new FormData();
+  form.append("file", file);
+  const res = await fetch("/api/admin/landing/upload-image", {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "X-CSRF-Token": csrf },
+    body: form,
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error((err as { detail?: string }).detail ?? "Falha no upload");
+  }
+  const data = (await res.json()) as { url: string };
+  return data.url;
+}
+
 function ImageField({
   label,
   value,
@@ -32,6 +55,23 @@ function ImageField({
   value: string;
   onChange: (v: string) => void;
 }) {
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+
+  const handleFile = async (file: File) => {
+    setUploading(true);
+    setUploadError(null);
+    try {
+      const url = await uploadImage(file);
+      onChange(url);
+    } catch (e) {
+      setUploadError(e instanceof Error ? e.message : "Erro no upload");
+    } finally {
+      setUploading(false);
+    }
+  };
+
   return (
     <div className="space-y-1.5">
       <label className="block text-xs font-medium text-fg-2">{label}</label>
@@ -40,7 +80,7 @@ function ImageField({
           type="url"
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          placeholder="https://..."
+          placeholder="https://... ou selecione arquivo abaixo"
           className="min-w-0 flex-1 rounded-lg border border-line-soft bg-surface-inset px-3 py-2 text-sm text-fg placeholder:text-muted focus:border-accent focus:outline-none"
         />
         {value && (
@@ -53,6 +93,29 @@ function ImageField({
             <ExternalLink size={13} />
           </a>
         )}
+      </div>
+      <div>
+        <input
+          ref={fileRef}
+          type="file"
+          accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
+          className="hidden"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (f) void handleFile(f);
+            e.target.value = "";
+          }}
+        />
+        <button
+          type="button"
+          disabled={uploading}
+          onClick={() => fileRef.current?.click()}
+          className="flex items-center gap-1.5 rounded-lg border border-line-soft bg-surface px-3 py-1.5 text-xs text-muted hover:text-fg disabled:opacity-50"
+        >
+          <Upload size={12} />
+          {uploading ? "Enviando…" : "Selecionar do dispositivo"}
+        </button>
+        {uploadError && <p className="mt-1 text-xs text-red-400">{uploadError}</p>}
       </div>
       {value && (
         <img
