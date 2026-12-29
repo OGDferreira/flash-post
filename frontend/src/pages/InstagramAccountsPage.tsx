@@ -5,6 +5,7 @@ import {
   Clock3,
   Folder,
   Link2,
+  RefreshCw,
   Search,
   Trash2,
   Unlink,
@@ -168,6 +169,17 @@ export function InstagramAccountsPage() {
       void queryClient.invalidateQueries({ queryKey: ["instagram", "accounts"] });
       void queryClient.invalidateQueries({ queryKey: ["loops"] });
       void queryClient.invalidateQueries({ queryKey: ["instagram", "folders"] });
+    },
+  });
+  type VerifyResult = { checked: number; still_active: number; deactivated: number; deactivated_usernames: string[] };
+  const [verifyResult, setVerifyResult] = useState<VerifyResult | null>(null);
+  const verifyAccounts = useMutation({
+    mutationFn: () => apiRequest<VerifyResult>("/api/instagram/accounts/verify", { method: "POST" }),
+    onSuccess: (data) => {
+      setVerifyResult(data);
+      void queryClient.invalidateQueries({ queryKey: ["instagram", "accounts"] });
+      void queryClient.invalidateQueries({ queryKey: ["analytics"] });
+      void queryClient.invalidateQueries({ queryKey: ["loops"] });
     },
   });
 
@@ -376,14 +388,47 @@ export function InstagramAccountsPage() {
       <section className="space-y-4">
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="rounded-xl border border-success/30 bg-success-soft p-4">
-            <p className="text-xs uppercase tracking-wide text-success">Conectadas e ativas</p>
-            <p className="mt-1 text-2xl font-semibold text-success">{activeAccountCount}</p>
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <p className="text-xs uppercase tracking-wide text-success">Conectadas e ativas</p>
+                <p className="mt-1 text-2xl font-semibold text-success">{activeAccountCount}</p>
+              </div>
+              <button
+                className="mt-0.5 flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs text-success hover:bg-success/10 disabled:opacity-50"
+                disabled={verifyAccounts.isPending}
+                onClick={() => verifyAccounts.mutate()}
+                title="Verificar quais contas conectadas ainda estão realmente ativas"
+                type="button"
+              >
+                <RefreshCw className={verifyAccounts.isPending ? "animate-spin" : ""} size={13} />
+                {verifyAccounts.isPending ? "Verificando…" : "Verificar"}
+              </button>
+            </div>
           </div>
           <div className="rounded-xl border border-danger/30 bg-warning-soft p-4">
             <p className="text-xs uppercase tracking-wide text-warning">Precisam de atenção</p>
             <p className="mt-1 text-2xl font-semibold text-warning">{issueAccountCount}</p>
           </div>
         </div>
+        {verifyResult && (
+          <div
+            className={`rounded-lg border px-4 py-3 text-sm ${
+              verifyResult.deactivated > 0
+                ? "border-warning/30 bg-warning-soft text-warning"
+                : "border-success/30 bg-success-soft text-success"
+            }`}
+            role="status"
+          >
+            {verifyResult.deactivated === 0
+              ? `Verificação concluída: todas as ${verifyResult.still_active} conta(s) responderam normalmente.`
+              : `Verificação concluída: ${verifyResult.deactivated} conta(s) suspensa(s) ou bloqueada(s) foram marcadas como desconectadas — ${verifyResult.deactivated_usernames.map((u) => `@${u}`).join(", ")}`}
+          </div>
+        )}
+        {verifyAccounts.error && (
+          <div className="rounded-lg border border-danger/30 bg-danger-soft px-4 py-3 text-sm text-danger" role="alert">
+            Não foi possível verificar as contas. Tente novamente.
+          </div>
+        )}
         {folders.error && (
           <p className="text-sm text-danger">Não foi possível carregar a organização por pastas.</p>
         )}

@@ -1,5 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
-import { UserRoundCheck } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { RefreshCw, UserRoundCheck } from "lucide-react";
 import { useState } from "react";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis } from "recharts";
 import { Link } from "react-router-dom";
@@ -12,18 +12,49 @@ import { ProfileLink } from "@/components/ProfileLink";
 const count = (value: number) => new Intl.NumberFormat("pt-BR").format(value);
 const brl = (value: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(value);
 
+type VerifyResult = { checked: number; still_active: number; deactivated: number; deactivated_usernames: string[] };
+
 /** "Contas Conectadas": current connected/disconnected accounts, one list at a time. */
 export function ConnectedAccountsCard({ summary }: { summary: InstagramAnalyticsSummary | undefined }) {
   const [view, setView] = useState<"connected" | "disconnected">("connected");
+  const [verifyResult, setVerifyResult] = useState<VerifyResult | null>(null);
+  const queryClient = useQueryClient();
+  const verify = useMutation({
+    mutationFn: () => apiRequest<VerifyResult>("/api/instagram/accounts/verify", { method: "POST" }),
+    onSuccess: (data) => {
+      setVerifyResult(data);
+      void queryClient.invalidateQueries({ queryKey: ["analytics"] });
+      void queryClient.invalidateQueries({ queryKey: ["instagram", "accounts"] });
+    },
+  });
   const accounts = summary?.accounts ?? [];
   const connected = accounts.filter(({ status }) => status === "connected");
   const disconnected = accounts.filter(({ status }) => status !== "connected");
   const shown = view === "connected" ? connected : disconnected;
   return (
     <article className="dashboard-card flex h-full min-h-[280px] flex-col gap-3 rounded-xl p-4">
-      <h2 className="flex items-center gap-2 text-base font-semibold text-fg">
-        <UserRoundCheck aria-hidden="true" className="text-accent" size={18} /> Contas Conectadas
-      </h2>
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="flex items-center gap-2 text-base font-semibold text-fg">
+          <UserRoundCheck aria-hidden="true" className="text-accent" size={18} /> Contas Conectadas
+        </h2>
+        <button
+          className="flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-muted hover:bg-surface-raised hover:text-fg disabled:opacity-50"
+          disabled={verify.isPending}
+          onClick={() => verify.mutate()}
+          title="Verificar quais contas ainda estão ativas"
+          type="button"
+        >
+          <RefreshCw className={verify.isPending ? "animate-spin" : ""} size={13} />
+          {verify.isPending ? "Verificando…" : "Verificar"}
+        </button>
+      </div>
+      {verifyResult && (
+        <p className={`rounded-lg px-3 py-2 text-xs ${verifyResult.deactivated > 0 ? "bg-warning-soft text-warning" : "bg-success-soft text-success"}`}>
+          {verifyResult.deactivated === 0
+            ? `Todas as ${verifyResult.still_active} contas estão ativas.`
+            : `${verifyResult.deactivated} conta(s) suspensa(s)/bloqueada(s) desconectada(s): ${verifyResult.deactivated_usernames.map((u) => `@${u}`).join(", ")}`}
+        </p>
+      )}
       <div aria-label="Exibir contas" className="grid grid-cols-2 gap-1 rounded-full bg-well p-1" role="tablist">
         {([
           ["connected", "Conectadas", connected.length],

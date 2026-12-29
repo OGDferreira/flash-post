@@ -179,6 +179,13 @@ class InstagramBulkRemoveResponse(BaseModel):
     meta_revoked: int
 
 
+class InstagramVerifyAccountsResponse(BaseModel):
+    checked: int
+    still_active: int
+    deactivated: int
+    deactivated_usernames: list[str]
+
+
 class InstagramAccountHighlightsRequest(BaseModel):
     has_highlights: bool
 
